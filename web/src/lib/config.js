@@ -52,6 +52,8 @@ export const POSTS_PER_DAY = 3;
 // Bus ticket agencies: 24x7, 5 posts a day, up to 6 routes each, own prices (keep in sync with server util.js / revenue.js)
 export const BUS_POSTS_PER_DAY = 5, BUS_MAX_ROUTES = 6;
 export const BUS_PACKS = [{ days: 15, price: 549 }, { days: 30, price: 999 }];
+export const ADS_PACKS = [{ days: 1, price: 49 }, { days: 5, price: 149 }, { days: 15, price: 349 }, { days: 30, price: 599 }]; // local ads
+export const ADS_POSTS_PER_DAY = 1; // local ads: 1 ad a day, can't be changed once posted
 export const GRIEVANCE_TYPES = ["Offer or business", "My account or data (privacy)", "A review", "Payments or plans", "Something else"];
 export const REVIEW_REPORT_REASONS = ["Fake or paid review", "Abusive or hateful", "Personal information", "Not about this business", "Something else"];
 

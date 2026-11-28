@@ -246,7 +246,7 @@ export const POSTING_RULES = {
     fashion: "Fashion: no fake branded goods or copied labels.",
     appliances: "Home appliances: no stolen, smuggled or fake-warranty goods, and nothing sold above MRP.",
     rentals: "Rentals: only places you own or may rent out, true photos and rent, no discrimination against tenants, and \"Rented out\" as soon as it's taken.",
-    ads: "Local ads: no political, religious, adult, betting or gambling ads, and no ads for anyone else's business.",
+    ads: "Local ads: discount offers only, 1 ad a day, and an ad can't be changed once posted. No political, religious, adult, betting or gambling ads, and no ads for anyone else's business.",
     bus: "Bus tickets: only real seats on buses you are licensed to sell, with the real departure time and price; update seats left and end the offer if the trip is cancelled.",
     other: "Nothing that needs a licence you don't have.",
   },

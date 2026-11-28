@@ -134,7 +134,7 @@ async function checkPack(ctx, u) {
   if (!pack) throw bad(`Pick one of: ${packs.map((x) => `${x.days} days`).join(", ")}`);
   const run = await one("SELECT pack_days FROM subscriptions WHERE user_id = $1 AND plan = $2 AND status IN ('active', 'cancelled') AND current_period_end > now()", [u.id, plan]);
   if (run?.pack_days && run.pack_days !== days) throw precondition(`Your ${run.pack_days}-day plan is running. Top up with ${run.pack_days} more days, or pick another pack after it ends.`);
-  return { plan, days, price: pack.price, listingId: null, bus: category === "bus" };
+  return { plan, days, price: pack.price, listingId: null, kind: category === "bus" || category === "ads" ? category : null };
 }
 const result = async (u, plan) => ({ paid: true, subscription: plan === "rental" ? null : await mySub(u.id, plan) });
 
@@ -145,7 +145,7 @@ export function paymentRoutes(r) {
     const u = needUser(ctx);
     if (!googlePlayOn()) throw precondition("Payments in the app aren't switched on yet. Please try again later.");
     const k = await checkPack(ctx, u);
-    const productId = productFor(k.plan, k.days, k.bus);
+    const productId = productFor(k.plan, k.days, k.kind);
     if (!productId) throw bad("This pack can't be bought in the app");
     await limit(u.id, "payOrder", 20, 3600);
     const ref = "gp_" + crypto.randomUUID().replace(/-/g, "");

@@ -163,8 +163,8 @@ export function CategoryChips({ value, onChange, categories }) {
 }
 
 // fromDay: show "from ₹16.6 a day" (Plans page) instead of the 30-day price
-export function PlanCard({ plan, fromDay }) {
-  const p = PLANS[plan];
+export function PlanCard({ plan, fromDay, p: over }) {
+  const p = over || PLANS[plan];
   return (
     <div className="plan">
       <div style={{ fontWeight: 700, opacity: .8 }}>{p.name}</div>
@@ -377,7 +377,7 @@ export function planBarState({ sub, trialEnd, freeMode, now = Date.now() }) {
     const left = istDayNo(sub.currentPeriodEnd) - istDayNo(now) + 1;
     const total = sub.periodStart ? istDayNo(sub.currentPeriodEnd) - istDayNo(sub.periodStart) + 1 : null;
     const dayNo = sub.periodStart ? istDayNo(now) - istDayNo(sub.periodStart) + 1 : null;
-    return { kind: "pro", title: `${PLANS.owner.name}${sub.packDays ? ` · ${sub.packDays} days` : ""}`, left, total, dayNo, until: sub.currentPeriodEnd, packDays: sub.packDays || null };
+    return { kind: "pro", title: sub.packDays === 1 ? "Local ads · 1 day" : `${PLANS.owner.name}${sub.packDays ? ` · ${sub.packDays} days` : ""}`, left, total, dayNo, until: sub.currentPeriodEnd, packDays: sub.packDays || null };
   }
   if (trialEnd && trialEnd > now) {
     const left = istDayNo(trialEnd) - istDayNo(now) + 1;
@@ -386,21 +386,28 @@ export function planBarState({ sub, trialEnd, freeMode, now = Date.now() }) {
   return { kind: "none", title: "No active plan", left: 0, freeMode };
 }
 export function PlanBar({ topUp = true }) {
-  const { subs, trial, config } = useApp();
+  const { subs, trial, config, business } = useApp();
   const now = useNow(60000);
   const st = planBarState({ sub: subs?.owner, trialEnd: trial?.owner, freeMode: !!config?.freeMode, now });
+  if (st.kind === "pro" && business?.category === "ads") st.title = `Local ads · ${st.packDays === 1 ? "1 day" : `${st.packDays || ""} days`}`;
   const low = st.left > 0 && st.left <= 2;
   const color = st.kind === "none" ? "#A23B2A" : low ? "#B45309" : "#C2410C";
-  const pct = st.total ? Math.min(100, Math.max(4, (st.dayNo / st.total) * 100)) : st.kind === "none" ? 0 : 100;
+  // a 1-day pack (local ads) is 24 hours from payment: show hours left and the exact end time
+  const hourly = st.kind === "pro" && st.packDays === 1 && st.until > now;
+  const msLeft = hourly ? st.until - now : 0, hLeft = Math.floor(msLeft / 3600000), mLeft = Math.floor((msLeft % 3600000) / 60000);
+  const start = subs?.owner?.periodStart || (st.until - 86400000);
+  const endTime = hourly ? new Date(st.until).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }).toUpperCase() : "";
+  const leftText = hourly ? (hLeft ? `${hLeft}h ${mLeft}m left` : `${mLeft} min left`) : `${st.left} day${st.left === 1 ? "" : "s"} left`;
+  const pct = hourly ? Math.min(100, Math.max(4, ((now - start) / (st.until - start)) * 100)) : st.total ? Math.min(100, Math.max(4, (st.dayNo / st.total) * 100)) : st.kind === "none" ? 0 : 100;
   return (
-    <div className="planbar" role="status" aria-label={`Your plan: ${st.title}, ${st.left} day${st.left === 1 ? "" : "s"} left`}>
+    <div className="planbar" role="status" aria-label={`Your plan: ${st.title}, ${leftText}`}>
       <div className="pbtop"><div><div className="pbk">Your plan</div><div className="pbt">{st.title}</div></div>
-        <div className="pbl" style={{ color }}>{st.left} day{st.left === 1 ? "" : "s"} left</div></div>
+        <div className="pbl" style={{ color: hourly && hLeft < 3 ? "#B45309" : color }}>{leftText}</div></div>
       <div className="pbtrack"><div style={{ width: pct + "%", background: color }} /></div>
       <div className="pbsub">
-        <span>{st.kind === "pro" ? `${st.dayNo ? `Day ${st.dayNo} of ${st.total} · ` : ""}till ${shortDay(st.until)}, 11:59 PM`
+        <span>{hourly ? `24 hours · ends ${shortDay(st.until)}, ${endTime}` : st.kind === "pro" ? `${st.dayNo ? `Day ${st.dayNo} of ${st.total} · ` : ""}till ${shortDay(st.until)}, 11:59 PM`
           : st.kind === "free" ? `Till ${shortDay(st.until)}, 11:59 PM`
-            : st.freeMode ? "Posting is free right now" : "Pick 5, 15 or 30 days to post offers"}</span>
+            : st.freeMode ? "Posting is free right now" : (business?.category === "ads" ? "Pick 1, 5, 15 or 30 days to post your ad" : business?.category === "bus" ? "Pick 15 or 30 days to post offers" : "Pick 5, 15 or 30 days to post offers")}</span>
         {topUp && <a href="#/plans">{st.kind === "pro" ? "Top up" : "See packs"}</a>}
       </div>
     </div>

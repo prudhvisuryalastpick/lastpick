@@ -173,7 +173,7 @@ export function partnerRoutes(r) {
         `SELECT (SELECT count(*) FROM offers WHERE owner_id = $1 AND created_at >= $2)
               + (SELECT count(*) FROM offer_archive WHERE owner_id = $1 AND created_at >= $2) AS n`, [u.id, new Date(startOfDayIST())])).rows[0].n;
       const perDay = postsPerDay(category);
-      if (today >= perDay) throw precondition(`You can post ${perDay} offers a day. You can post again tomorrow${category === "bus" || runs24x7(category) ? " (from midnight)" : " from 4 AM"}.`);
+      if (today >= perDay) throw precondition(`You can post ${perDay === 1 ? "1 ad" : `${perDay} offers`} a day. You can post again tomorrow${category === "bus" || runs24x7(category) ? " (from midnight)" : " from 4 AM"}.`);
       const { rows } = await c.query(
         `INSERT INTO offers (owner_id, title, description, category, emoji, photo_thumb, has_photo, orig_price, price, quantity, ends_at, flags, items)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,

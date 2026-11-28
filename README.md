@@ -79,6 +79,8 @@ Test accounts (password = `SEED_PASSWORD`): `admin@test.lastpick.in`, `moderator
 - **Consent checked on the server:** customers can't view numbers, share theirs or review without accepting the current notice. That notice includes "LastPick is only a platform". Partners can't post without accepting the business terms.
 - **Working hours (India time):**
   - Hotels and local ads are 24×7: they can post at any time, and an offer runs for up to 24 hours.
+  - Local ads: 1 ad a day, discount offers only (actual price and offer price), no photo, and an ad can't be changed once posted. Packs: 1 day ₹49 (exactly 24 hours from payment), 5 days ₹149, 15 days ₹349, 30 days ₹599 (revenue.js ADS_PACKS; Play products `ads_1d`, `ads_5d`, `ads_15d`, `ads_30d`).
+- **Check before posting (every category):** "Make offer live" first shows the offer exactly as customers will see it, with "Yes, post it" or "Edit", then the posting rules.
   - Everyone else picks a clock time on the hour for the offer to end (e.g. Till 9 PM, Till 10 PM, Till 11 PM), at least 30 minutes away. Customers see a live "Offer ends in 2h 05m 09s" timer.
   - Everyone else can post from 4 AM to 10:30 PM, so a post at 10 PM can run till 11 PM at most. Their offers are shown 4 AM to 11 PM, end by 11 PM and are removed at 12 midnight.
   - Customers are told this on the home screen.

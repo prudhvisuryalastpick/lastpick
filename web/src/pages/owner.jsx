@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api/index.js";
 import { OwnerRentals } from "./rentals.jsx";
 import { JoinedTicker, StatPair, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, PlanBar, PlanCard, Sheet, Spinner, Toggle } from "../components.jsx";
-import { BUS_MAX_ROUTES, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, CONSENT_VERSION, DURATIONS, EMOJIS, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
+import { ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, CONSENT_VERSION, DURATIONS, EMOJIS, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
 import { RatingBadge } from "./reviews.jsx";
 import { Icon } from "../lib/icons.jsx";
 import { ago, clockIST, day, daysLeft, errText, hoursText, istDayStart, prettyPhone, rupee, telLink, timeLeft, typePhone, validPhone, waLink } from "../lib/format.js";
@@ -341,7 +341,7 @@ export function PostOffer() {
     api.myOffers().then((l) => setPostedToday(l.filter((o) => o.createdAt >= dayStart).length)).catch(() => setPostedToday(0));
   }, []);
   const isBusCat = (allowed[0] === "bus");
-  const perDay = isBusCat ? BUS_POSTS_PER_DAY : POSTS_PER_DAY;
+  const perDay = isBusCat ? BUS_POSTS_PER_DAY : allowed[0] === "ads" ? ADS_POSTS_PER_DAY : POSTS_PER_DAY;
   const postsLeft = postedToday == null ? perDay : Math.max(0, perDay - postedToday);
   // An offer is a list of items (up to 10). Names come from My items (the partner's own list, names only);
   // each day the partner types the actual price, the offer price and, if they like, a quantity ("10 plates").
@@ -356,6 +356,7 @@ export function PostOffer() {
   useEffect(() => { api.myItems().then(setMyItems).catch(() => setMyItems([])); }, []);
   const [adding, setAdding] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [checkOpen, setCheckOpen] = useState(false);
   const units = itemOptions(f.category).units;
   const setItem = (i, k, v) => setF((p) => ({ ...p, items: p.items.map((x, j) => (j === i ? { ...x, [k]: v } : x)) }));
   // Bus tickets: routes instead of items (up to 6): from, to, departure time, seats left, actual and offer price
@@ -440,8 +441,8 @@ export function PostOffer() {
     origPrice: orig || 0, price, quantity: "", endsAt: isBus ? (lastBus || now + 3600000) : endsAtOf(f.hours) - Date.now() + now, status: "live",
   };
 
-  // "Make offer live" first shows the posting rules; posting happens after "I understand, post my offer"
-  const submit = () => { if (!problems.length) setRulesOpen(true); };
+  // "Make offer live" first shows the offer to check (Edit or continue), then the posting rules; posting happens after "I understand, post my offer"
+  const submit = () => { if (!problems.length) setCheckOpen(true); };
   const post = async () => {
     setRulesOpen(false);
     setBusy(true); setErr("");
@@ -494,7 +495,7 @@ export function PostOffer() {
             : allDay
               ? "Hotels, local ads and bus tickets run 24×7: post any time, and your offer can run for up to 24 hours."
               : "You can post only in your registered category. Offers run today only and end by 11 PM (India time)."}</span></div>
-        <div className="fld"><label>Offer name</label><input maxLength={120} value={f.title} onChange={(e) => set("title", e.target.value)} placeholder="e.g. Evening sweets sale" /></div>
+        <div className="fld"><label>{f.category === "ads" ? "Ad title" : "Offer name"}</label><input maxLength={120} value={f.title} onChange={(e) => set("title", e.target.value)} placeholder={f.category === "ads" ? "e.g. Spoken English classes, 50% off" : "e.g. Evening sweets sale"} /></div>
         {isBus ? <>
           <div className="fld"><label>Routes <span className="muted small">({routes.length} of {BUS_MAX_ROUTES})</span></label>
             <div className="routesed">
@@ -524,7 +525,7 @@ export function PostOffer() {
           {realPct != null && <div className="pctline">Best deal: <b>{realPct}% off</b> <span className="muted small">· customers see "Up to {realPct}% off"</span></div>}
           <div className="banner ok" style={{ margin: 0 }}>⏱️<span>{lastBus ? <>Your offer stays live until the last bus leaves: <b>{whenText(lastBus)}</b> (in {hoursText(lastBus - now)}). Each route disappears when its bus leaves.</> : "Each route disappears when its bus leaves. Seats left can be changed later from My offers, free."}</span></div>
         </> : <>
-        <div className="fld"><label>My items <a className="link small" href="#/owner/items" style={{ float: "right", fontWeight: 600 }}>Manage</a></label>
+        <div className="fld"><label>{f.category === "ads" ? "What is on discount" : "My items"} <a className="link small" href="#/owner/items" style={{ float: "right", fontWeight: 600 }}>Manage</a></label>
           {myItems == null ? <Spinner /> : myItems.length
             ? <div className="chips wrap" aria-label="Pick items from My items">{myItems.map((it) => (
                 <button key={it.id} type="button" className={"chip " + (picked(it.name) ? "on" : "")} aria-pressed={picked(it.name)} onClick={() => togglePick(it.name)}>{picked(it.name) ? "✓ " : "+ "}{it.name}</button>))}</div>
@@ -533,7 +534,7 @@ export function PostOffer() {
             ? <div className="card" style={{ marginTop: 8 }}><NewItemForm category={f.category} onAdded={(it) => { setMyItems((l) => [it, ...(l || []).filter((x) => x.id !== it.id)]); if (!picked(it.name)) togglePick(it.name); setAdding(false); }} onCancel={() => setAdding(false)} /></div>
             : <button type="button" className="chip" style={{ marginTop: 8, alignSelf: "flex-start" }} onClick={() => setAdding(true)}>+ Add a new item</button>}
         </div>
-        {f.items.length > 0 && <div className="fld"><label>Today's prices</label>
+        {f.items.length > 0 && <div className="fld"><label>{f.category === "ads" ? "Actual price and discount price" : "Today's prices"}</label>
           <div className="pitems">
             {f.items.map((x, i) => (
               <div className="pitem" key={x.n}>
@@ -568,13 +569,25 @@ export function PostOffer() {
       <div className="pad" style={{ paddingTop: 0 }}>
         {err && <><div className="error">{err}</div><TicketHint style={{ marginBottom: 10 }} /></>}
         <div className={"banner " + (postsLeft > 0 ? "ok" : "warn")} style={{ margin: "0 0 12px" }}>{postsLeft > 0
-          ? `📅 You can post ${postsLeft} more offer${postsLeft > 1 ? "s" : ""} today (${perDay} a day).`
-          : `📅 You've posted ${perDay} offers today. You can post again tomorrow${isBusCat ? " (from midnight)" : " from 4 AM"}.`}</div>
+          ? (perDay === 1 ? "📅 You can post 1 ad today (1 ad a day)." : `📅 You can post ${postsLeft} more offer${postsLeft > 1 ? "s" : ""} today (${perDay} a day).`)
+          : perDay === 1 ? "📅 You've posted your ad today. You can post again tomorrow (from midnight)." : `📅 You've posted ${perDay} offers today. You can post again tomorrow${isBusCat ? " (from midnight)" : " from 4 AM"}.`}</div>
         {!postingOpen && <div className="banner warn" style={{ margin: "0 0 12px" }}>🌙<span>Posting is closed now. Partners can post from 4 AM to 10:30 PM (India time); hotels and local ads can post any time. Post again at 4 AM.</span></div>}
         <button className="btn main" disabled={busy || problems.length > 0 || postsLeft === 0 || !postingOpen} onClick={submit}>{busy ? "Posting…" : job ? "📣 Post job opening" : "🚀 Make offer live"}</button>
         {problems.length > 0 && <div className="note">Add {problems.join(", ")}.</div>}
         <div className="note">By posting, you confirm this offer is genuine and you will honour it. You are responsible for your offer; {APP_NAME} only connects you with customers.</div>
       </div>
+      {checkOpen && (
+        <Sheet onClose={() => setCheckOpen(false)}>
+          <div role="dialog" aria-modal="true" aria-labelledby="check-h">
+            <h2 id="check-h" style={{ marginTop: 0 }}>Are you sure you want to post this?</h2>
+            <div className="muted small" style={{ marginBottom: 10 }}>Check the name, prices and time. This is exactly what customers will see.</div>
+            <OfferCard offer={preview} preview />
+            {f.category === "ads" && <div className="banner warn" style={{ margin: "12px 0 0" }}>Once posted, your ad can't be changed. You can post 1 ad a day.</div>}
+            <button className="btn main" style={{ marginTop: 12 }} onClick={() => { setCheckOpen(false); setRulesOpen(true); }}>Yes, post it</button>
+            <button className="btn ghost" onClick={() => setCheckOpen(false)}>✏️ Edit</button>
+          </div>
+        </Sheet>
+      )}
       {rulesOpen && <PostingRules category={f.category} onAgree={post} onClose={() => setRulesOpen(false)} />}
     </>
   );

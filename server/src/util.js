@@ -15,7 +15,8 @@ export const TRIAL_DAYS = 0;
 export const POSTS_PER_DAY = 3;
 // Bus ticket agencies post any time and have more buses: 5 posts a day, up to 6 routes each
 export const BUS_POSTS_PER_DAY = 5, BUS_MAX_ROUTES = 6;
-export const postsPerDay = (category) => (category === "bus" ? BUS_POSTS_PER_DAY : POSTS_PER_DAY);
+export const ADS_POSTS_PER_DAY = 1; // local ads: 1 ad a day
+export const postsPerDay = (category) => (category === "bus" ? BUS_POSTS_PER_DAY : category === "ads" ? ADS_POSTS_PER_DAY : POSTS_PER_DAY);
 // Every offer must be completed within 24 hours: LastPick is only for same-day offers and discounts.
 export const MAX_OFFER_MS = DAY;
 export const CONSENT_VERSION = "2026-11-22";

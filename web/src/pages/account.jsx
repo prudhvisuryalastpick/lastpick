@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { AdminRevenue } from "./revenue.jsx";
 import { api, isLive, canBuyInApp } from "../api/index.js";
 import { useInstall, TICKET_DAYS, TicketHint, BackButton, Empty, NeedLogin, PlanBar, PlanCard, Sheet, Spinner, useLive } from "../components.jsx";
-import { APP_NAME, INDIAN_STATES, IS_ADMIN_APP, IS_CUSTOMER_APP, IS_NATIVE, IS_OWNER_APP, PLANS, SUPPORT_EMAIL, planLabel, categoryOf, perDay, packCompare, cheapestPerDay, CATEGORIES, BUS_PACKS } from "../lib/config.js";
+import { APP_NAME, INDIAN_STATES, IS_ADMIN_APP, IS_CUSTOMER_APP, IS_NATIVE, IS_OWNER_APP, PLANS, SUPPORT_EMAIL, planLabel, categoryOf, perDay, packCompare, cheapestPerDay, CATEGORIES, BUS_PACKS, ADS_PACKS } from "../lib/config.js";
 import { isInstalled } from "../lib/install.js";
 import { Icon } from "../lib/icons.jsx";
 import { ago, day, daysLeft, errText, prettyPhone, rupee, validPhone } from "../lib/format.js";
@@ -24,8 +24,11 @@ export function Plans({ plan: initial }) {
   const [runInstall, installUi] = useInstall();
   // bus ticket agencies (24x7, 5 posts a day) have their own Business Pro prices
   const busAgency = plan === "owner" && business?.category === "bus";
-  const p = busAgency ? { ...PLANS.owner, packs: BUS_PACKS, tagline: "Post 5 bus offers a day, 24×7",
-    perks: ["Post up to 5 offers a day, any time (24×7)", "Up to 6 routes per offer, each ends when its bus leaves", "Update seats left any time, free", "Customers call you directly, no commission"] } : PLANS[plan];
+  const adsPartner = plan === "owner" && business?.category === "ads";
+  const p = busAgency ? { ...PLANS.owner, packs: BUS_PACKS, tagline: "Post 5 bus offers a day, 24×7", perPost: null, perDay: null,
+    perks: ["Post up to 5 offers a day, any time (24×7)", "Up to 6 routes per offer, each ends when its bus leaves", "Update seats left any time, free", "Customers call you directly, no commission"] }
+    : plan === "owner" && business?.category === "ads" ? { ...PLANS.owner, packs: ADS_PACKS, name: "Local ads", tagline: "Discount offers only · 1 ad a day", perPost: null, perDay: null,
+    perks: ["Post 1 ad a day, any time (24×7)", "Only real discounts: show the actual price and your offer price", "Once posted, an ad can't be changed", "Customers near you call you directly"] } : PLANS[plan];
   const s = subs?.[plan];
   // one pack at a time: while a plan runs, only its own pack is open (a top-up); the others wait till it ends
   const runPack = s?.active && s.packDays ? s.packDays : null;
@@ -40,7 +43,7 @@ export function Plans({ plan: initial }) {
     if (plan === "customer" && !validPhone(profile?.phone)) { setErr("Add your phone number in Account first, so businesses can reach you."); return; }
     setBusy(true); setErr("");
     try {
-      await api.subscribe(plan, profile, opt.days); await refresh(); toast?.(`Payment received. ${p.name} is active for ${opt.days} more days.`);
+      await api.subscribe(plan, profile, opt.days); await refresh(); toast?.(`Payment received. ${p.name} is active for ${opt.days === 1 ? "1 more day" : `${opt.days} more days`}.`);
       if (!IS_NATIVE && !isInstalled()) setPaidSheet(p.name);
     } catch (e) { setErr(errText(e)); }
     setBusy(false);
@@ -76,7 +79,7 @@ export function Plans({ plan: initial }) {
     <>
       <div style={{ position: "relative", height: 62 }}><BackButton /></div>
       <div className="page-h" style={{ paddingTop: 0 }}><h1 className="title">Plans</h1>
-        <div className="muted">Pay once for 5, 15 or 30 days. No auto-renewal: pay again when you want more days.</div></div>
+        <div className="muted">{adsPartner ? "1 ad a day. Pay once for 1, 5, 15 or 30 days. No auto-renewal." : `Pay once for ${p.packs.map((x) => x.days).join(", ").replace(/, (\d+)$/, " or $1")} days. No auto-renewal: pay again when you want more days.`}</div></div>
       {!IS_OWNER_APP && !IS_CUSTOMER_APP && <div className="tabs">
         <button className={plan === "customer" ? "on" : ""} onClick={() => setPlan("customer")}>For customers</button>
         <button className={plan === "owner" ? "on" : ""} onClick={() => setPlan("owner")}>For businesses</button>
@@ -84,37 +87,37 @@ export function Plans({ plan: initial }) {
       {plan === "owner" && business?.status === "verified" && <PlanBar topUp={false} />}
       {status && !(plan === "owner" && business?.status === "verified") && <div className={"status " + status[0]}><span style={{ fontSize: 24 }}>{status[1]}</span><div><b>{status[2]}</b><div className="muted small">{status[3]}</div></div></div>}
       {free && plan !== "owner" && <div className="banner" style={{ margin: "0 16px 12px", background: "var(--ok-soft, #DCFCE7)", color: "var(--ok, #166534)" }}>🎉 <span><b>Free during launch.</b> {plan === "owner" ? "Verified businesses can post offers" : "You can see every business's number"} at no cost right now. No payment is needed.</span></div>}
-      <PlanCard plan={plan} fromDay={cheapestPerDay(plan)} />
+      <PlanCard plan={plan} p={p} fromDay={adsPartner ? Math.min(...p.packs.map(perDay)) : busAgency ? Math.min(...BUS_PACKS.map(perDay)) : cheapestPerDay(plan)} />
       <div className="label-up" style={{ paddingBottom: 14 }}>Choose a pack{plan === "owner" ? " (verified businesses)" : ""}</div>
       <div className="packs">
         {p.packs.map((o, i) => {
           const cmp = packCompare(plan, o, p.packs), best = i === p.packs.length - 1, d = perDay(o);
-          const sub = i === 0 ? `₹${d} a day · try it out` : best ? `Just ₹${d} a day` : `Under ₹${Math.ceil(d)} a day (₹${d})`;
+          const sub = p.packs.length === 1 ? "Post your discount offer · 24×7" : i === 0 ? `₹${d} a day · try it out` : best ? `Just ₹${d} a day` : `Under ₹${Math.ceil(d)} a day (₹${d})`;
           const inactive = runPack && o.days !== runPack;
           return (
             <button key={o.days} type="button" className={"pack " + (o.days === opt.days ? "on" : "") + (inactive ? " inactive" : "")} aria-pressed={o.days === opt.days} aria-disabled={inactive || undefined}
               onClick={() => !inactive && setDays(o.days)}>
               {cmp && !runPack && <span className={"tag " + (best ? "best" : "")}>{best ? "Best value · " : ""}Save {cmp.save}%</span>}
               <span className="rd" aria-hidden="true" />
-              <span className="grow"><span className="d" style={{ display: "block" }}>{o.days} days {runPack && <span className={"ptag " + (inactive ? "ina" : "act")}>{inactive ? "Inactive" : "Active"}</span>}</span>
+              <span className="grow"><span className="d" style={{ display: "block" }}>{o.days === 1 ? "1 day" : `${o.days} days`} {runPack && <span className={"ptag " + (inactive ? "ina" : "act")}>{inactive ? "Inactive" : "Active"}</span>}</span>
                 <span className="pd">{inactive ? `Available after your ${runPack}-day plan ends` : sub}</span></span>
               <span style={{ textAlign: "right" }}>{cmp && <span className="was" style={{ display: "block" }} aria-label={`was ${rupee(cmp.was)}`}>{rupee(cmp.was)}</span>}<span className="pr">{rupee(o.price)}</span></span>
             </button>
           );
         })}
       </div>
-      <div className="note" style={{ padding: "8px 16px 0" }}>Crossed-out price = the same days at the {p.packs[0].days}-day rate (₹{perDay(p.packs[0])} a day).</div>
+      {p.packs.length > 1 && <div className="note" style={{ padding: "8px 16px 0" }}>Crossed-out price = the same days at the {p.packs[0].days}-day rate (₹{perDay(p.packs[0])} a day).</div>}
       <div className="pad">
         {!isLive && <div className="banner warn" style={{ margin: "0 0 12px" }}>Demo mode: no real payment is taken.</div>}
         {err && <div className="error" style={{ marginBottom: 12 }}>{err} {err.includes("phone") && <a className="link" href="#/account">Open Account</a>}<TicketHint payment /></div>}
         {canPay
-          ? <><button className="btn main" disabled={busy} onClick={pay}>{busy ? "Opening payment…" : runPack ? `Top up · ${opt.days} more days · ${rupee(opt.price)}` : `Pay ${rupee(opt.price)} · ${opt.days} days`}</button>
+          ? <><button className="btn main" disabled={busy} onClick={pay}>{busy ? "Opening payment…" : runPack ? `Top up · ${opt.days === 1 ? "1 more day" : `${opt.days} more days`} · ${rupee(opt.price)}` : `Pay ${rupee(opt.price)} · ${opt.days === 1 ? "1 day" : `${opt.days} days`}`}</button>
             {runPack && <div className="note" style={{ textAlign: "center" }}>Your new days start right after {day(s.currentPeriodEnd)}, so you never lose a day.</div>}</>
           : <div className="box small"><b>{opt.days} days: {rupee(opt.price)}.</b> {left > 0
             ? "You already have access. You can buy a plan when your extra days end."
             : IS_NATIVE && !payOn ? "Plans can't be bought in the app right now. Please try again later." : plan === "owner" && business?.status !== "verified" ? "You can pay once we verify your business." : `Online payment is coming soon. Until then, write to ${SUPPORT_EMAIL} and we turn your plan on after you pay.`}</div>}
         <div className="note">{plan === "owner"
-          ? "Business Pro is for business partners we have verified: up to 3 offers a day in your own category."
+          ? (adsPartner ? "Local ads are for partners we have verified." : busAgency ? "Business Pro for bus agencies we have verified: up to 5 offers a day." : "Business Pro is for business partners we have verified: up to 3 offers a day in your own category.")
           : "Customer Pass: see businesses' numbers and contact them."} {APP_NAME} only connects customers and businesses; offers are paid to the business directly. <a className="link" href="#/refund">Refund policy</a></div>
       </div>
       {paidSheet && (
