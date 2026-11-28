@@ -55,7 +55,7 @@ export const TERMS_SECTIONS = [
   ["7. Rules for Partners (businesses)", [
     [
       `Only businesses verified by ${APP_NAME} with an active Business Pro plan can post. Verification is a basic check, not a guarantee of your business.`,
-      `You may post only in the one category you registered (for example, a bakery posts only food offers), up to 3 posts a day.`,
+      `You may post only in the one category you registered (for example, a bakery posts only food offers), up to 3 posts a day (bus agencies 5, local ads 1). Before posting you see the offer exactly as Customers will, and can edit it or confirm. A local ad can't be changed once posted.`,
       `Offers are for the same day only. You can post between 4 AM and 10:30 PM (India time). Every offer ends by 11 PM and is closed automatically, even if you forget to end it, and is removed at 12 midnight. Only hotels and local ads run 24×7: they may post at any time and an offer may run for up to 24 hours.`,
       `Post only genuine offers you can honour. The "normal price" must be the price you really charge; the offer price is the final price with no hidden charges. The discount shown is worked out from these two prices.`,
       `Hold every licence and registration your business needs (for example FSSAI for food, permits for travel operators, GST where it applies) and follow all laws, including consumer protection, weights and measures, and labour laws.`,
@@ -74,8 +74,8 @@ export const TERMS_SECTIONS = [
     ],
   ]],
   ["9. Plans and payments", [
-    `Customers use the Platform free of charge: logged-in Customers can see the contact numbers Partners choose to share. Business Pro lets verified Partners post offers; it is sold as packs of 5, 15 or 30 days at the prices shown on the Plans page, which include any taxes that apply. If ${APP_NAME} ever introduces a paid plan for Customers, it will be announced in the app beforehand and never charged without the Customer choosing to pay. ${APP_NAME} may offer a free period (for example at launch); it is announced in the app, and when it ends a paid plan is needed again.`,
-    `Plans are paid online through Razorpay (UPI, card or netbanking) and a receipt is e-mailed to you. Each payment gives the days of the pack you chose (5, 15 or 30 days). Plans never renew automatically: a plan runs for the period paid and is not renewed without a new payment from you. Fees are for access to the Platform and are not linked to any deal. See the Refund policy for when a refund is possible.`,
+    `Customers use the Platform free of charge: logged-in Customers can see the contact numbers Partners choose to share. Business Pro lets verified Partners post offers; it is sold as packs of 5, 15 or 30 days (bus agencies 15 or 30 days; local ads 1, 5, 15 or 30 days) at the prices shown on the Plans page, which include any taxes that apply. If ${APP_NAME} ever introduces a paid plan for Customers, it will be announced in the app beforehand and never charged without the Customer choosing to pay. ${APP_NAME} may offer a free period (for example at launch); it is announced in the app, and when it ends a paid plan is needed again.`,
+    `Plans are paid online through Razorpay (UPI, card or netbanking) and a receipt is e-mailed to you. Each payment gives the days of the pack you chose; a 1-day local ads pack runs for exactly 24 hours from payment. Plans never renew automatically: a plan runs for the period paid and is not renewed without a new payment from you. Fees are for access to the Platform and are not linked to any deal. See the Refund policy for when a refund is possible.`,
   ]],
   ["10. Reviews, reports and action we may take", [
     `Anyone can report an offer, a review or a user. We review reports, reviews and ratings. If a Partner or Customer breaks these Terms or the law, misleads others or behaves badly, we may, with or without notice: warn them, hide or remove their posts or reviews, pause or remove their business, suspend or close their account, and keep records needed by law. We also act on valid orders from courts and government agencies.`,
@@ -137,7 +137,7 @@ export async function sha256Hex(text) {
 const COMMON_PARTNER = [
   `I am the owner of this business, or authorised by the owner, and the details I give (name, address, shop location, contact number) are true. ${APP_NAME} may verify them and may refuse or remove my business.`,
   `I will post only genuine same-day offers in my registered category, at real prices, with no hidden charges, and I will honour every offer I post.`,
-  `I can post between 4 AM and 10:30 PM (India time), up to 3 posts a day; every offer ends by 11 PM and is closed automatically. Only hotels and local ads may post at any time, for up to 24 hours.`,
+  `I can post between 4 AM and 10:30 PM (India time), up to 3 posts a day (local ads: 1 ad a day, discount offers only, can't be changed once posted); every offer ends by 11 PM and is closed automatically. Only hotels and local ads may post at any time, for up to 24 hours.`,
   `Customers' names and details shared with me are only for replying about my offer. I will not misuse, sell or share them.`,
   `I am solely responsible for my goods, services, staff, premises, licences, taxes and my dealings with customers. ${APP_NAME} is only a platform and is not liable for them.`,
   `Business Pro costs ${rupee(PLANS.owner.price)} a month and is needed to post. ${APP_NAME} may pause or remove my business for breaking these rules, without refund for the period lost.`,
