@@ -109,6 +109,15 @@ jobs:
           out=$(curl -sS -X PUT "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/r2/buckets/$BUCKET/cors" \
             -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" --data "$body")
           echo "$out" | grep -q '"success":true' && echo "R2 upload rules (CORS) set" || echo "::warning::Couldn't set R2 upload rules: $out"
+          # Partner history files (history/) move to the cheaper Infrequent Access storage after 30 days.
+          # Keeps every other lifecycle rule the bucket already has; only our own "history-ia" rule is replaced.
+          LC="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/r2/buckets/$BUCKET/lifecycle"
+          cur=$(curl -sS "$LC" -H "Authorization: Bearer $CF_TOKEN")
+          if echo "$cur" | jq -e '.success == true' >/dev/null 2>&1; then
+            body=$(echo "$cur" | jq -c '{rules: ([(.result.rules // [])[] | select(.id != "history-ia")] + [{id: "history-ia", enabled: true, conditions: {prefix: "history/"}, storageClassTransitions: [{condition: {type: "Age", maxAge: 2592000}, storageClass: "InfrequentAccess"}]}])}')
+            out=$(curl -sS -X PUT "$LC" -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" --data "$body")
+            echo "$out" | grep -q '"success":true' && echo "R2 rule set: history/ to Infrequent Access after 30 days" || echo "::warning::Couldn't set the R2 lifecycle rule: $out"
+          else echo "::warning::Couldn't read R2 lifecycle rules: $cur"; fi
 
       - name: Category photos to Cloudflare R2
         working-directory: server
