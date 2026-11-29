@@ -147,7 +147,8 @@ export default function App() {
   const lostConn = !IS_ADMIN_APP && !!config?.unreachable;
   const serverDown = lostConn && !config?.ok && (typeof navigator === "undefined" || navigator.onLine !== false);
   if (maintOn || serverDown) return <div className={"shell" + (IS_OWNER_APP ? " biz" : "")}><MaintenancePage m={maint} down={!maintOn} /></div>;
-  const maintSoon = !IS_ADMIN_APP && !!maint?.upcoming && (maint.apps || []).includes(myApp);
+  // strip for both apps while any maintenance is scheduled (or running elsewhere, e.g. only lastpick.in paused)
+  const maintSoon = !IS_ADMIN_APP && !!(maint?.upcoming || maint?.active) && (maint.apps || []).length > 0;
 
   return (
     <div className={"shell" + (biz ? " biz" : "") + (IS_ADMIN_APP ? " admin" : "")}>

@@ -1160,3 +1160,15 @@ button.maint-back:disabled { opacity: .85; }
 .soonbanner .soon-btns .btn { flex: 1; min-width: 130px; justify-content: center; gap: 6px; display: inline-flex; align-items: center; }
 .soonbanner .soon-btns .btn.main { background: #D9F99D; color: #06373A; }
 .soonbanner .soon-btns .btn.ghost { background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.35); }
+
+/* Scheduled maintenance: a strip scrolling right to left at the very top of every screen (customer and partner) */
+.maint-ticker { position: sticky; top: 0; z-index: 60; overflow: hidden; background: #FFF3D6; color: #6B4400; border-bottom: 1px solid #F2D58A; font-size: 13px; font-weight: 600; line-height: 1; padding: 9px 0; }
+.maint-ticker .mt-track { display: inline-flex; white-space: nowrap; animation: mt-scroll 22s linear infinite; }
+.maint-ticker .mt-track span { padding: 0 48px; }
+@keyframes mt-scroll { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  .maint-ticker { padding: 9px 14px; line-height: 1.4; }
+  .maint-ticker .mt-track { animation: none; white-space: normal; display: block; }
+  .maint-ticker .mt-track span { padding: 0; }
+  .maint-ticker .mt-track span + span { display: none; }
+}

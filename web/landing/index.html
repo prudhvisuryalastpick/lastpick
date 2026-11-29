@@ -614,9 +614,26 @@
   // maintenance strip: shown while the customer app is paused or a pause is coming up (set in Admin → Settings)
   fetch("https://wgdhcseugaqbbmnkgnxv.supabase.co/functions/v1/customer/api/config").then((r) => r.ok ? r.json() : null).then((c) => {
     const m = c && c.maintenance;
-    if (!m || !(m.apps || []).includes("customer") || !(m.active || m.upcoming)) return;
+    if (!m || !(m.active || m.upcoming) || !(m.apps || []).length) return;
     const t = (ms) => new Date(ms).toLocaleString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }).toUpperCase();
     const day = (ms) => { const k = (d) => new Date(d).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }); return k(ms) === k(Date.now()) ? "today" : k(ms) === k(Date.now() + 864e5) ? "tomorrow" : new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }); };
+    // Website switched to maintenance in Admin: the whole page becomes an "under maintenance" notice
+    if (m.active && (m.apps || []).includes("website")) {
+      const back = m.until ? "Back by " + t(m.until) + (day(m.until) !== "today" ? ", " + day(m.until) : "") + "." : "We'll be back soon.";
+      const page = document.createElement("div");
+      page.setAttribute("role", "main");
+      page.style.cssText = "position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:24px;background:linear-gradient(160deg,#06373A,#0E6B66 60%,#2F9C86);color:#fff;font-family:Inter,system-ui,sans-serif;text-align:center";
+      const box = document.createElement("div"); box.style.maxWidth = "440px";
+      const add = (tag, txt, css) => { const e = document.createElement(tag); e.textContent = txt; e.style.cssText = css; box.appendChild(e); };
+      add("div", "🔧", "font-size:54px;margin-bottom:10px");
+      add("h1", "LastPick is under maintenance", "font:700 30px/1.15 'Bricolage Grotesque',Inter,sans-serif;margin:0 0 10px");
+      add("p", "We're updating LastPick to make it better. " + back, "font-size:17px;line-height:1.5;color:#CDEDE6;margin:0 0 8px");
+      if (m.message) add("p", m.message, "font-size:15px;line-height:1.5;color:#D9F99D;margin:0 0 8px");
+      add("p", "Questions? support@lastpick.in", "font-size:13px;color:#9FD6C9;margin-top:18px");
+      page.appendChild(box); document.body.appendChild(page); document.body.style.overflow = "hidden";
+      return;
+    }
+    if (m.active && !(m.apps || []).includes("customer")) return; // only the partner app is paused: nothing to say here
     const el = document.getElementById("maint");
     el.textContent = m.active
       ? "🔧 LastPick is paused for maintenance. " + (m.until ? "Back by " + t(m.until) + (day(m.until) !== "today" ? ", " + day(m.until) : "") + "." : "We'll be back soon.") + (m.message ? " " + m.message : "")

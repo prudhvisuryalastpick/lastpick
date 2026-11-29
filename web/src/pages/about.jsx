@@ -1,5 +1,5 @@
 // About LastPick (bottom-bar tab in the customer and partner apps): the Udyam (MSME) registration details,
-// the registered address and the support e-mail, then "Thank you, always" (scrolling), the family note and the founder's quote.
+// the registered address and the support e-mail, then the family note and the founder's quote.
 import { APP_NAME, COMPANY, SUPPORT_EMAIL } from "../lib/config.js";
 import { Icon } from "../lib/icons.jsx";
 import { useState } from "react";
@@ -77,34 +77,14 @@ function Faces({ list, className }) {
   );
 }
 
+// Only the family note and the founder's quote are shown (the names, "My special ones", "Thank you, always" and
+// "And to everyone else" were taken off on 29 Nov 2026; their lists above are kept in case they come back).
 function Thanks() {
-  const [order] = useState(() => shuffled(LIFTED));
-  const card = (c, k, hidden) => (
-    <div key={k} className="mcard" aria-hidden={hidden || undefined}>
-      <span className="tpair">{c.people.map((p) => <Avatar key={p.name} {...p} />)}</span>
-      <b>{joinNames(c.people)}</b>
-      <small>{c.line}</small>
-    </div>
-  );
   return (
     <>
       <section className="famcard" aria-label="To my family, with love">
         <div className="jkick fam">To my family, with love</div>
         <p className="fmsg">{FAMILY_NOTE}</p>
-        <Faces list={FAMILY} className="faces" />
-        <div className="jkick fam special">My special ones</div>
-        <Faces list={SPECIAL} className="faces one" />
-      </section>
-      <section className="lifted" aria-label="Thank you, always">
-        <div className="jkick">Thank you, always</div>
-        <div className="marquee"><div className="mtrack" style={{ animationDuration: order.length * 4.5 + "s" }}>
-          {order.map((c, i) => card(c, "a" + i))}
-          {order.map((c, i) => card(c, "b" + i, true))}
-        </div></div>
-      </section>
-      <section className="everyone" aria-label="And to everyone else">
-        <b>And to everyone else</b>
-        <p>{EVERYONE}</p>
       </section>
       <figure className="tquote">
         <span className="qm" aria-hidden="true">“</span>

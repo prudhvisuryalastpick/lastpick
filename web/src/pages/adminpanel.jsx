@@ -278,14 +278,14 @@ function Settings({ toast }) {
   const windowRunning = !!m.from && m.from <= now && (!m.until || m.until > now);
   const maintOn = m.on || windowRunning;
   const apps = m.apps || [];
-  const appNames = [apps.includes("customer") && "Customer app", apps.includes("partner") && "Partner app"].filter(Boolean).join(" + ") || "no app picked";
+  const appNames = [apps.includes("customer") && "Customer app", apps.includes("partner") && "Partner app", apps.includes("website") && "lastpick.in"].filter(Boolean).join(" + ") || "nothing picked";
   const setApps = (a) => {
     const next = apps.includes(a) ? apps.filter((x) => x !== a) : [...apps, a];
     save({ maintenance: { ...m, apps: next } }, `Maintenance applies to: ${[next.includes("customer") && "Customer app", next.includes("partner") && "Partner app"].filter(Boolean).join(" + ") || "no app"}`);
   };
   const boxes = [
     { key: "maint", title: "Maintenance", on: maintOn, status: maintOn ? `ON · ${appNames} paused` : m.from ? `Scheduled · ${toLocal(m.from).replace("T", " ")}` : "OFF · apps working",
-      text: "Shows a \"We'll be right back\" page in the apps picked below. The admin panel keeps working.",
+      text: "Shows a \"We'll be right back\" page in the apps and website picked below. The admin panel keeps working.",
       flip: () => (maintOn ? save({ maintenance: { endNow: true } }, "Maintenance is off") : save({ maintenance: { ...m, on: true, until: qv.until, message: qv.message } }, `Maintenance is on: ${appNames} paused${qv.until ? `, back by ${toLocal(qv.until).slice(11)}` : ""}`)), danger: true },
     { key: "pass", title: "Customer plan (Customer Pass)", on: !!s.customerPass, status: s.customerPass ? "ON · customers pay to see numbers" : "OFF · customers are free",
       text: `When ON, customers need a pass (${PLANS.customer.packs.map((p) => `${rupee(p.price)} / ${p.days} days`).join(", ")}) to see shop numbers.`,
@@ -305,12 +305,11 @@ function Settings({ toast }) {
             <button type="button" role="switch" aria-checked={b.on} aria-label={b.title} className={"sw " + (b.on ? "on" : "")} disabled={busy} onClick={b.flip} /></div>
           <span className={"pill " + (b.on ? (b.danger ? "p-bad" : "p-ok") : "p-mute")}>{b.status}</span>
           <div className="muted small grow">{b.text}</div>
-          {b.key === "maint" && <>
-            <div className="gap" style={{ flexWrap: "wrap" }}>{[["customer", "Customer app"], ["partner", "Partner app"]].map(([a, l]) => (
-              <button key={a} type="button" className={"chip small " + (apps.includes(a) ? "on" : "")} aria-pressed={apps.includes(a)} disabled={busy} onClick={() => setApps(a)}>{l}</button>))}</div>
-          </>}
         </div>))}</div>
       <div className="panel" style={{ marginTop: 22, maxWidth: 760 }}>
+        <b>Maintenance pauses</b>
+        <div className="gap" style={{ flexWrap: "wrap", margin: "8px 0 14px" }}>{[["customer", "Customer app"], ["partner", "Partner app"], ["website", "Website (lastpick.in)"]].map(([a, l]) => (
+          <button key={a} type="button" className={"chip small " + (apps.includes(a) ? "on" : "")} aria-pressed={apps.includes(a)} disabled={busy} onClick={() => setApps(a)}>{l}</button>))}</div>
         <div className="row" style={{ flexWrap: "wrap", gap: 10 }}><b>Maintenance time shown to customers (optional)</b>
           <button type="button" className="link small" onClick={() => setSched(!sched)}>{sched ? "Hide schedule" : "Schedule a window instead"}</button></div>
         <div className="adm-filters" style={{ border: 0, padding: "8px 0 0", margin: 0 }}>

@@ -926,7 +926,8 @@ test("offers are a list of items: the best deal sets the price, bad items are re
   const r = await p.post("/api/owner/offers", { title: "Evening sweets", category: "food", endsAt: Date.now() + 20 * 60000,
     items: [{ n: "Kaju katli", a: 400, p: 200 }, { n: "Samosa (4)", a: 60, p: 40 }] });
   // posting hours, or today's 3 posts already used by earlier tests (ended offers still count)
-  if (r.status === 412 || (r.status === 409 && /offers a day/.test(r.data?.error || ""))) return;
+  // (also skipped after about 10:40 PM India time: an offer 20 minutes away would end after 11 PM)
+  if (r.status === 412 || (r.status === 409 && /offers a day/.test(r.data?.error || "")) || (r.status === 400 && /same day only/.test(r.data?.error || ""))) return;
   assert.equal(r.status, 200, JSON.stringify(r.data));
   const mine = (await p.get("/api/owner/offers")).data.find((o) => o.id === r.data.id);
   assert.equal(mine.price, 200); assert.equal(mine.origPrice, 400);

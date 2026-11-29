@@ -1,5 +1,5 @@
 // Maintenance mode, set by an admin in Admin → Overview → Maintenance.
-// Stored in app_settings "maintenance": { on, from, until, apps: ["customer","partner"], message }.
+// Stored in app_settings "maintenance": { on, from, until, apps: ["customer","partner","website"], message }.
 // While it's active, the customer/partner apps show a full-screen maintenance page and the API refuses changes
 // (anything but GET) from those apps with 503. The admin app is never blocked, so it can always be switched off.
 // It ends by itself at "until". Before a scheduled window the apps show a warning banner (24 hours ahead).
@@ -8,7 +8,8 @@ import { SERVICE } from "./config.js";
 import { getSetting, setSetting } from "./settings.js";
 import { HttpError } from "./util.js";
 
-const APPS = ["customer", "partner"];
+// "website" is lastpick.in (a static page): it reads /api/config and shows a full "under maintenance" page itself
+const APPS = ["customer", "partner", "website"];
 const KEY = "maintenance";
 const toMs = (v) => (v == null || v === "" ? null : Number.isFinite(Number(v)) ? Number(v) : NaN);
 

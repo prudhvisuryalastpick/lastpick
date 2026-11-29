@@ -41,16 +41,16 @@ function TryAgain() {
   );
 }
 
+// Scrolling strip at the very top of every screen (customer and partner apps) from the moment maintenance is
+// scheduled until it ends: exact time and the admin's note. Static (no scrolling) for "reduce motion".
 export function MaintenanceBanner({ m }) {
-  const key = "lp-maint-seen-" + m.from;
-  const [hidden, setHidden] = useState(() => { try { return sessionStorage.getItem(key) === "1"; } catch { return false; } });
-  if (hidden) return null;
-  const until = m.until ? `–${timeText(m.until)}` : "";
+  const when = m.active
+    ? `Maintenance in progress${m.until ? ` until ${timeText(m.until)}${dayText(m.until) !== "today" ? `, ${dayText(m.until)}` : ""}` : ""}`
+    : `Scheduled maintenance · ${dayText(m.from)}, ${timeText(m.from)}${m.until ? ` – ${timeText(m.until)}${dayText(m.until) !== dayText(m.from) ? ` ${dayText(m.until)}` : ""}` : ""}`;
+  const text = `🔧 ${when} · ${m.message ? m.message.trim().replace(/[.]?$/, ".") + " " : ""}${APP_NAME} will be paused during this time.`;
   return (
-    <div className="maint-ban" role="note">
-      <Icon d="clock" size={17} stroke={2.2} />
-      <span>Scheduled maintenance <b>{dayText(m.from)} {timeText(m.from)}{until}</b>. {APP_NAME} will be paused for a short time.</span>
-      <button type="button" aria-label="Hide" onClick={() => { setHidden(true); try { sessionStorage.setItem(key, "1"); } catch { /* ignore */ } }}><Icon d="M6 6l12 12M18 6L6 18" size={14} stroke={2.4} /></button>
+    <div className="maint-ticker" role="status" aria-label={text}>
+      <div className="mt-track" aria-hidden="true"><span>{text}</span><span>{text}</span></div>
     </div>
   );
 }
