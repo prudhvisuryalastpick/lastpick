@@ -46,9 +46,11 @@ export const SECURITY_HEADERS = {
 };
 export const CSP = [
   "default-src 'self'", "base-uri 'self'", "object-src 'none'", "frame-ancestors 'none'",
-  "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org",
+  // photos, videos and direct uploads live in Cloudflare R2 (signed links on <account>.r2.cloudflarestorage.com)
+  "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://*.r2.cloudflarestorage.com",
+  "media-src 'self' blob: https://*.r2.cloudflarestorage.com",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", "font-src 'self' https://fonts.gstatic.com",
-  "script-src 'self' https://checkout.razorpay.com", "connect-src 'self' https://*.supabase.co https://api.postalpincode.in https://nominatim.openstreetmap.org https://overpass-api.de https://maps.mail.ru https://overpass.private.coffee", "frame-src https://api.razorpay.com",
+  "script-src 'self' https://checkout.razorpay.com", "connect-src 'self' https://*.supabase.co https://*.r2.cloudflarestorage.com https://api.postalpincode.in https://nominatim.openstreetmap.org https://overpass-api.de https://maps.mail.ru https://overpass.private.coffee", "frame-src https://api.razorpay.com",
 ].join("; ");
 
 export function clientIp(req) {
