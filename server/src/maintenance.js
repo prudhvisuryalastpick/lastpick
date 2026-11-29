@@ -37,7 +37,9 @@ export async function setMaintenance(body, by) {
   if ("from" in body) next.from = toMs(body.from);
   if ("until" in body) next.until = toMs(body.until);
   // "end now" (the switch turned off while a scheduled window is running) also ends that window
-  if (body.endNow === true) next.on = false;
+  if (body.endNow === true) { if (next.on && (next.from == null || next.from > Date.now())) next.until = null; next.on = false; }
+  // switching on again: a "back by" time that already passed would end it at once, so it's dropped
+  if (body.on === true && !("until" in body) && next.until != null && next.until <= Date.now()) next.until = null;
   if (body.endNow === true && next.from != null && next.from <= Date.now() && (next.until == null || next.until > Date.now())) { next.from = null; next.until = null; }
   if (Number.isNaN(next.from) || Number.isNaN(next.until)) throw new HttpError(400, "Please pick valid times", "invalid-argument");
   if (next.from != null && next.until != null && next.until <= next.from) throw new HttpError(400, "\"Until\" must be after \"From\"", "invalid-argument");

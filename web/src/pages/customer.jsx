@@ -80,6 +80,31 @@ export function WhereChip({ where }) {
   );
 }
 
+// Shown at the top of Home only when no partner has joined this pincode yet and there are no live deals within
+// 30 km. Once even one partner joins, it's gone. The normal home page continues below it.
+function ComingSoonBanner({ place }) {
+  const [install, installUi] = useInstall();
+  const canInstall = useCanInstall();
+  const town = place?.region || place?.city || "your area";
+  const invite = `https://wa.me/?text=${encodeURIComponent(`Post your shop's offers on ${APP_NAME} and reach customers near you: ${PARTNER_URL}`)}`;
+  return (
+    <section className="soonbanner" aria-label={`${APP_NAME} is coming to ${town}`}>
+      <div className="soon-top">
+        <span className="soon-ic" aria-hidden="true"><Icon d="rocket" size={26} stroke={2} /></span>
+        <div>
+          <b>{APP_NAME} will be live in {town} soon</b>
+          <p>We're signing up shops near you. Deals will show here as soon as the first ones go live. Know a shop? Invite them.</p>
+        </div>
+      </div>
+      <div className="soon-btns">
+        {canInstall && <button type="button" className="btn main sm" onClick={install}><Icon d="install" size={16} stroke={2} /> Get the app</button>}
+        <a className="btn ghost sm" href={invite} target="_blank" rel="noopener noreferrer"><Icon d="share" size={16} stroke={2} /> Invite a shop</a>
+      </div>
+      {installUi}
+    </section>
+  );
+}
+
 export function Home() {
   const { location, isCustomer, session, profile, config, place, retryLocation, toast } = useApp();
   const { offers, error, needGps, locationStatus } = useAreaOffers();
@@ -118,6 +143,7 @@ export function Home() {
           stats.partners.area != null ? { icon: "store", n: stats.partners.area, label: `partners in ${place?.pincode}` } : { icon: "store", n: stats.partners.total, label: "partners" },
           { icon: "user", n: stats.customers.total, label: "customers" },
         ] : null} />
+      {offers && live.length === 0 && !noLocation && stats?.partners?.area === 0 && <ComingSoonBanner place={place} />}
       <QuoteStrip variant="inline" />
       <ContactCard style={{ margin: "10px 14px 0" }} />
       <label className="csearch glassbar">
@@ -229,7 +255,7 @@ export function CategoryPage({ id }) {
 }
 
 // Big rotating banner: boosted (paid) offers first, then the biggest discounts.
-const FEATURE_BG = { food: "#7A3410", stay: "#06373A", gym: "#0C447C", beauty: "#6B2350" };
+const FEATURE_BG = { food: "#7A3410", stay: "#06373A", beauty: "#6B2350" };
 function Featured({ offers }) {
   const [i, setI] = useState(0);
   useEffect(() => {

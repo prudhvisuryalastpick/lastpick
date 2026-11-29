@@ -253,7 +253,7 @@ export function OwnerOffers() {
       <div className="tabs"><button className={tab === "current" ? "on" : ""} onClick={() => setTab("current")}>Current</button><button className={tab === "history" ? "on" : ""} onClick={() => setTab("history")}>History</button></div>
       {tab === "history" ? (
         <>
-          <div className="banner ok" style={{ margin: "0 16px 10px" }}>Offers end the same day. Past offers stay here for 1 year as a short one-line record, then they're deleted. "Post again" copies one into today's form (it counts as one of your 3 posts today).</div>
+          <div className="banner ok" style={{ margin: "0 16px 10px" }}>Offers end the same day. The last 30 days show here as short one-line records. Older months are kept for 1 year as files you can download below. "Post again" copies one into today's form ({business?.category === "ads" ? "it counts as your 1 ad today" : `it counts as one of your ${business?.category === "bus" ? 5 : 3} posts today`}).</div>
           {(offers || []).filter((o) => !(o.status === "live" && o.endsAt > now)).map((o) => (
             <div className="item" key={o.id}>
               <OfferImage offer={o} className="ic" />
@@ -272,6 +272,7 @@ export function OwnerOffers() {
               <button className="btn sm line" onClick={() => postAgain(h)}>Post again</button>
             </div>
           ))}
+          <OlderHistory />
         </>
       ) : !offers ? <Spinner /> : !offers.some((o) => o.status === "live" && o.endsAt > now) ? <Empty icon="🗂️" title="No live offers" action={<a className="btn main" href="#/owner/post">Post an offer</a>}>Ended offers are in History. Anything you need to move: rooms, seats, halls, slots, stock…</Empty>
         : offers.filter((o) => o.status === "live" && o.endsAt > now).map((o) => {
@@ -307,6 +308,44 @@ export function OwnerOffers() {
 }
 
 // Bus tickets: change seats left on a live offer as tickets sell (0 = sold out). Free, doesn't use a post.
+// Records older than 30 days are compressed into monthly files (kept 1 year). Pick how many months to download.
+function OlderHistory() {
+  const { toast } = useApp();
+  const [info, setInfo] = useState(null);
+  const [months, setMonths] = useState(3);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { (api.olderHistoryMonths ? api.olderHistoryMonths() : Promise.resolve({ months: [] })).then(setInfo).catch(() => setInfo({ months: [] })); }, []);
+  if (!info) return null;
+  const have = info.months || [];
+  const download = async () => {
+    setBusy(true);
+    try {
+      const r = await api.downloadOlderHistory(months);
+      if (!r.rows) { toast("No records in those months"); return; }
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([r.csv], { type: "text/csv;charset=utf-8" }));
+      a.download = `lastpick-history-last-${months}-months.csv`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      toast(`Downloaded ${r.rows} records`);
+    } catch (e) { toast(errText(e)); } finally { setBusy(false); }
+  };
+  return (
+    <div className="card" style={{ margin: "14px 16px", display: "block" }}>
+      <b style={{ display: "block" }}>Older history</b>
+      <div className="muted small" style={{ margin: "4px 0 10px" }}>
+        {have.length ? `${have.length} month${have.length > 1 ? "s" : ""} saved (${have.reduce((s, m) => s + m.offers, 0)} offers). Opens in Excel or Google Sheets.` : "Nothing older than 30 days yet. Older months will appear here."}
+      </div>
+      {have.length > 0 && <div className="gap" style={{ alignItems: "center", flexWrap: "wrap" }}>
+        <label className="small muted" htmlFor="oh-m">How many months?</label>
+        <select id="oh-m" value={months} onChange={(e) => setMonths(Number(e.target.value))} style={{ maxWidth: 140 }}>
+          {[1, 3, 6, 12].map((n) => <option key={n} value={n}>Last {n} month{n > 1 ? "s" : ""}</option>)}</select>
+        <button type="button" className="btn sm main" disabled={busy} onClick={download}>{busy ? "Preparing…" : "Download"}</button>
+      </div>}
+    </div>
+  );
+}
+
 function SeatsEditor({ offer }) {
   const { toast } = useApp();
   const [seats, setSeats] = useState(() => offer.items.map((x) => String(x.s ?? "")));
@@ -333,7 +372,7 @@ function SeatsEditor({ offer }) {
 export function PostOffer() {
   const { business, toast, config } = useApp();
   // a partner posts ONLY in its own registered categories (a bakery posts bakery offers). No job openings.
-  const own = business?.categories?.length ? business.categories : [business?.category || "other"];
+  const own = business?.categories?.length ? business.categories : [business?.category || "ads"];
   const allowed = own;
   const [postedToday, setPostedToday] = useState(null);
   useEffect(() => {
@@ -657,7 +696,7 @@ export function MyItems() {
 function MyItemsInner() {
   const { business, toast } = useApp();
   const [list, setList] = useState(null);
-  const category = business?.category || "other";
+  const category = business?.category || "ads";
   useEffect(() => { api.myItems().then(setList).catch(() => setList([])); }, []);
   const remove = async (it) => {
     try { await api.removeMyItem(it.id); setList((l) => l.filter((x) => x.id !== it.id)); toast?.(`Removed ${it.name}`); } catch (e) { toast?.(errText(e)); }

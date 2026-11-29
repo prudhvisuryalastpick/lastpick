@@ -6,7 +6,7 @@ import process from "node:process";
 (globalThis as any).__LP_ENV = { SERVICE: "partner", SIGNUP: "open", NODE_ENV: "production" };
 
 const { createEdgeHandler } = await import("./server/src/edge.js");
-const handle = createEdgeHandler({ dbUrl: Deno.env.get("SUPABASE_DB_URL")! });
+const handle = createEdgeHandler({ dbUrl: Deno.env.get("DB_POOLER_URL") || Deno.env.get("SUPABASE_DB_URL")! }) // pooler (Supavisor, transaction mode, port 6543) when set;
 const waitUntil = (p: Promise<unknown>) => (globalThis as any).EdgeRuntime?.waitUntil?.(p) ?? p;
 
 Deno.serve((req: Request) => handle(req, waitUntil));

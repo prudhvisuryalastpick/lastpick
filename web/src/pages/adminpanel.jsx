@@ -264,9 +264,11 @@ function Settings({ toast }) {
   const [s, setS] = useState(null);
   const [busy, setBusy] = useState(false);
   const [sched, setSched] = useState(false);
+  const [quick, setQuick] = useState(null); // "Back by" time and note for the Maintenance switch
   useEffect(() => { api.adminSettings().then(setS).catch((e) => { toast(errText(e)); setS({}); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!s) return <Spinner />;
   const m = s.maintenance || { on: false, from: null, until: null, apps: ["customer", "partner"], message: "" };
+  const qv = quick || { until: m.until && m.until > Date.now() ? m.until : null, message: m.message || "" };
   const save = async (patch, msg) => {
     setBusy(true);
     try { const r = await api.setAdminSettings(patch); setS(r); toast(msg); refresh?.(); } catch (e) { toast(errText(e)); }
@@ -284,7 +286,7 @@ function Settings({ toast }) {
   const boxes = [
     { key: "maint", title: "Maintenance", on: maintOn, status: maintOn ? `ON · ${appNames} paused` : m.from ? `Scheduled · ${toLocal(m.from).replace("T", " ")}` : "OFF · apps working",
       text: "Shows a \"We'll be right back\" page in the apps picked below. The admin panel keeps working.",
-      flip: () => (maintOn ? save({ maintenance: { endNow: true } }, "Maintenance is off") : save({ maintenance: { ...m, on: true } }, `Maintenance is on: ${appNames} paused`)), danger: true },
+      flip: () => (maintOn ? save({ maintenance: { endNow: true } }, "Maintenance is off") : save({ maintenance: { ...m, on: true, until: qv.until, message: qv.message } }, `Maintenance is on: ${appNames} paused${qv.until ? `, back by ${toLocal(qv.until).slice(11)}` : ""}`)), danger: true },
     { key: "pass", title: "Customer plan (Customer Pass)", on: !!s.customerPass, status: s.customerPass ? "ON · customers pay to see numbers" : "OFF · customers are free",
       text: `When ON, customers need a pass (${PLANS.customer.packs.map((p) => `${rupee(p.price)} / ${p.days} days`).join(", ")}) to see shop numbers.`,
       flip: () => save({ customerPass: !s.customerPass }, s.customerPass ? "Customer Pass is off: customers are free" : "Customer Pass is on") },
@@ -306,17 +308,27 @@ function Settings({ toast }) {
           {b.key === "maint" && <>
             <div className="gap" style={{ flexWrap: "wrap" }}>{[["customer", "Customer app"], ["partner", "Partner app"]].map(([a, l]) => (
               <button key={a} type="button" className={"chip small " + (apps.includes(a) ? "on" : "")} aria-pressed={apps.includes(a)} disabled={busy} onClick={() => setApps(a)}>{l}</button>))}</div>
-            <button type="button" className="link small" style={{ textAlign: "left" }} onClick={() => setSched(!sched)}>{sched ? "Hide schedule" : "Schedule a window instead"}</button>
           </>}
         </div>))}</div>
+      <div className="panel" style={{ marginTop: 22, maxWidth: 760 }}>
+        <div className="row" style={{ flexWrap: "wrap", gap: 10 }}><b>Maintenance time shown to customers (optional)</b>
+          <button type="button" className="link small" onClick={() => setSched(!sched)}>{sched ? "Hide schedule" : "Schedule a window instead"}</button></div>
+        <div className="adm-filters" style={{ border: 0, padding: "8px 0 0", margin: 0 }}>
+          <label>Back by (India time)<input type="datetime-local" value={toLocal(qv.until)} onChange={(e) => setQuick({ ...qv, until: fromLocal(e.target.value) })} /></label>
+          <label className="wide">Note for customers<input maxLength={300} value={qv.message} placeholder="Upgrading payments. Back soon." onChange={(e) => setQuick({ ...qv, message: e.target.value })} /></label>
+        </div>
+        {maintOn && quick && <button type="button" className="btn dark sm" style={{ marginTop: 10 }} disabled={busy} onClick={async () => { await save({ maintenance: { until: qv.until, message: qv.message } }, qv.until ? `Customers see: back by ${toLocal(qv.until).slice(11)}` : "Time cleared: customers see \"back soon\""); setQuick(null); }}>Save time and note</button>}
+        <div className="muted small" style={{ marginTop: 6 }}>{qv.until ? `Apps and lastpick.in show "Back by ${toLocal(qv.until).replace("T", " ")}", and maintenance switches off by itself then.` : "No time set: apps and lastpick.in show \"We'll be back soon\"."} Set it before switching Maintenance on, or change it while it's on.</div>
+      </div>
       {sched && <MaintenanceSchedule m={m} busy={busy} save={save} />}
+      <StorageCard toast={toast} />
       <CategoryPhotos toast={toast} />
     </>
   );
 }
 
 // Home category photos: 5 per category, from R2. Tap one to replace it (shrunk to 160 px on this device first).
-const PHOTO_CATS = ["food", "stay", "beauty", "makeup", "gym", "farm", "fashion", "appliances", "rentals", "ads", "other"];
+const PHOTO_CATS = ["food", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "rentals", "ads"];
 function CategoryPhotos({ toast }) {
   const { config } = useApp();
   const [cat, setCat] = useState("food");
@@ -342,6 +354,29 @@ function CategoryPhotos({ toast }) {
             <span>{busy === k + 1 ? "Uploading…" : `Replace ${k + 1}`}</span>
             <input type="file" accept="image/*" style={{ display: "none" }} disabled={!!busy} onChange={(e) => replace(k + 1, e.target.files?.[0])} />
           </label>))}</div>}
+    </div>
+  );
+}
+
+// Database size, partner history files in R2 and the last nightly move (records older than 30 days).
+const mb = (b) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(2)} GB` : b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(0.1, (b || 0) / 1024).toFixed(1)} KB`);
+function StorageCard({ toast }) {
+  const [st, setSt] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.adminStorage?.().then(setSt).catch(() => setSt(false)); }, []);
+  if (!st) return null;
+  const lm = st.lastMove;
+  const moveNow = async () => { setBusy(true); try { setSt(await api.adminStorageMoveNow()); toast("History moved"); } catch (e) { toast(errText(e)); } setBusy(false); };
+  const tiles = [["Database", mb(st.dbBytes), "Free plan 500 MB · Pro 8 GB"], ["Live offers", st.liveOffers, "Removed when the timer ends"],
+    [`Last ${st.dbDays} days`, st.recentRecords, "One-line records in the database"], ["Older history in R2", mb(st.archiveBytes), `${st.archiveFiles} files · ${st.archivedRecords} records · kept ${st.fileMonths} months`]];
+  return (
+    <div className="adm-card" style={{ marginTop: 16 }}>
+      <div className="row" style={{ flexWrap: "wrap", gap: 10 }}><b>Storage</b>
+        <button type="button" className="btn ghost sm" disabled={busy} onClick={moveNow}>{busy ? "Moving…" : "Move old history now"}</button></div>
+      <div className="adm-stats" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10, margin: "10px 0" }}>
+        {tiles.map(([k, v, s]) => <div key={k} className="panel" style={{ padding: 12 }}><div className="muted small">{k}</div><b style={{ fontSize: 20 }}>{v}</b><div className="muted small">{s}</div></div>)}</div>
+      {lm?.failed ? <div className="banner warn">Last move had {lm.failed} problem{lm.failed > 1 ? "s" : ""}: {lm.lastError}. Nothing was deleted for those; it tries again tonight.</div>
+        : <div className="muted small">{lm ? `Last move ${new Date(lm.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })}: ${lm.moved} records moved to R2, ${lm.filesDeleted} old files deleted.` : "History moves every night at 2:30 AM. Nothing moved yet."}</div>}
     </div>
   );
 }

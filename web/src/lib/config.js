@@ -111,14 +111,12 @@ export const CATEGORIES = [
   { id: "stay", label: "Hotels", icon: "🛏️" },
   { id: "beauty", label: "Salon", icon: "💇" },
   { id: "makeup", label: "Makeup", icon: "💄" },
-  { id: "gym", label: "Gym", icon: "🏋️" },
   { id: "farm", label: "Farm fresh", icon: "🥬" },
   { id: "fashion", label: "Fashion", icon: "👗" },
   { id: "appliances", label: "Home appliances", icon: "📺" },
   { id: "bus", label: "Bus tickets", icon: "🚌" },
   { id: "rentals", label: "Rentals (homes and workspaces)", icon: "🏠" },
   { id: "ads", label: "Local ads", icon: "📣" },
-  { id: "other", label: "Other", icon: "📦" },
 ];
 // Not a business category: any shop can post a job opening for workers at its own shop. Shown only to
 // customers in that local area (10 km / same pincode), like an advertisement.
@@ -129,7 +127,6 @@ export const ITEM_OPTIONS = {
   stay: { label: "Room type", options: ["AC", "Non-AC"], units: ["rooms"], example: "Deluxe room, 2 guests" },
   beauty: { label: "For", options: ["Men", "Women", "Kids"], units: ["slots"], example: "Haircut" },
   makeup: { units: ["bookings", "slots"], example: "Party makeup" },
-  gym: { units: ["passes", "slots"], example: "Day pass" },
   farm: { units: ["bags", "kg", "dozen", "bunches"], example: "Sona masoori rice, 25 kg bag" },
   // clothes: who it's for, then every size the shop has (several can be picked)
   fashion: { label: "For", options: ["Men", "Women", "Kids", "Unisex"], sizesLabel: "Sizes", sizes: ["XS", "S", "M", "L", "XL", "XXL", "XXXL", "Free size"], units: ["pieces", "sets"], example: "Cotton kurta" },
@@ -141,7 +138,7 @@ export const ITEM_OPTIONS = {
 export const itemOptions = (category) => ITEM_OPTIONS[category] || ITEM_OPTIONS.other;
 
 export const JOB_CATEGORY = { id: "jobs", label: "Job opening at my shop", icon: "📣" };
-export const normCategory = (id) => (id === "jobs" ? id : CATEGORIES.some((c) => c.id === id) ? id : "other");
+export const normCategory = (id) => (id === "jobs" ? id : CATEGORIES.some((c) => c.id === id) ? id : "ads"); // Gym and Other were removed: unknown counts as Local ads
 export const categoryOf = (id) => (id === "jobs" ? JOB_CATEGORY : CATEGORIES.find((c) => c.id === normCategory(id)));
 
 export const TINTS = {
@@ -181,14 +178,13 @@ export const TEMPLATES = [
   { label: "Closing-time food", category: "food", emoji: "🍰", title: "Fresh stock before closing, half price", origPrice: 500, price: 250, quantity: "Limited stock", hours: 3 },
   { label: "Meals offer", category: "food", emoji: "🍱", title: "Today's meals at 30% off", origPrice: 200, price: 140, quantity: "40 plates", hours: 4 },
   { label: "Tonight's rooms", category: "stay", emoji: "🛏️", title: "Rooms available for tonight", origPrice: 3000, price: 1799, quantity: "3 rooms", hours: 8 },
-  { label: "Gym day pass", category: "gym", emoji: "🏋️", title: "Gym day pass at half price today", origPrice: 200, price: 99, quantity: "10 passes", hours: 6 },
   { label: "Farm vegetables", category: "farm", emoji: "🥬", title: "Fresh vegetables from the farm, 30% off", origPrice: 60, price: 40, quantity: "per kg", hours: 6 },
   { label: "Empty bus seats", category: "travel", emoji: "🚌", title: "Seats left on tonight's bus", origPrice: 1200, price: 700, quantity: "5 seats", hours: 6 },
   { label: "Salon slots today", category: "beauty", emoji: "💇", title: "Haircut slots free this evening, 40% off", origPrice: 400, price: 240, quantity: "5 slots", hours: 6 },
   { label: "Grocery clearance", category: "grocery", emoji: "🥬", title: "Fresh vegetables and fruits, 30% off till closing", origPrice: 300, price: 210, quantity: "Today's stock", hours: 5 },
   { label: "Laundry discount", category: "laundry", emoji: "🧺", title: "Laundry and ironing 30% off today", origPrice: 300, price: 210, quantity: "Today only", hours: 10 },
   { label: "Bike / car service", category: "vehicle", emoji: "🔧", title: "Bike general service at 25% off today", origPrice: 800, price: 600, quantity: "6 slots", hours: 10 },
-  { label: "Gym / turf slot", category: "sports", emoji: "⚽", title: "Turf slot free tonight", origPrice: 1500, price: 900, quantity: "1 slot", hours: 6 },
+  { label: "Turf slot", category: "sports", emoji: "⚽", title: "Turf slot free tonight", origPrice: 1500, price: 900, quantity: "1 slot", hours: 6 },
   { label: "School / college offer", category: "admissions", emoji: "🎓", title: "Admission form fee waived today", origPrice: 1000, price: 0, quantity: "Today only", hours: 10 },
   { label: "Clearance sale", category: "retail", emoji: "🛍️", title: "Clearance sale, today only", origPrice: 1000, price: 499, quantity: "20 pieces", hours: 8 },
   { label: "Photo shoot slot", category: "photo", emoji: "📷", title: "Birthday / family photo shoot, 40% off if booked today", origPrice: 5000, price: 2999, quantity: "2 slots", hours: 8 },
@@ -197,7 +193,7 @@ export const TEMPLATES = [
   { label: "Tailoring", category: "tailor", emoji: "🧵", title: "Blouse stitching ₹350 (normally ₹500), today's orders", origPrice: 500, price: 350, quantity: "15 orders", hours: 10 },
   { label: "Pet grooming", category: "pets", emoji: "🐾", title: "Dog bath & grooming 40% off today", origPrice: 1000, price: 600, quantity: "6 slots", hours: 9 },
   { label: "Cake orders", category: "food", emoji: "🎂", title: "Custom cakes 25% off for orders placed today", origPrice: 1200, price: 900, quantity: "10 orders", hours: 10 },
-  { label: "Event seats", category: "other", emoji: "🎟️", title: "Seats left for tonight's event, 50% off", origPrice: 400, price: 200, quantity: "30 seats", hours: 6 },
+  { label: "Event seats", category: "ads", emoji: "🎟️", title: "Seats left for tonight's event, 50% off", origPrice: 400, price: 200, quantity: "30 seats", hours: 6 },
 ];
 // Job opening templates (any shop can use these). price = pay in rupees; same day only.
 export const JOB_TEMPLATES = [

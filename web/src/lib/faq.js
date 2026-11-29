@@ -7,7 +7,7 @@ const perDayBest = (p) => { const b = PLANS[p].packs[PLANS[p].packs.length - 1];
 
 export const CUSTOMER_FAQ = [
   ["How LastPick works", [
-    ["What is LastPick?", "LastPick shows same-day deals from verified local businesses near you: food, hotels, salons, makeup, gyms, farm-fresh produce, fashion, home appliances, local ads and more."],
+    ["What is LastPick?", "LastPick shows same-day deals from verified local businesses near you: food, hotels, salons, makeup, farm-fresh produce, fashion, home appliances, local ads and more."],
     ["Are deals really for today only?", "Yes. Every offer is valid for today only and is removed at 12 midnight. Hotels can run up to 24 hours."],
     ["What time are offers shown?", "From 4 AM to 11 PM (India time). Hotels are available 24×7."],
     ["How far away are the deals?", "Within 30 km of your live location. The top of the home screen shows your area and pincode."],

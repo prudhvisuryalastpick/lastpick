@@ -4,6 +4,7 @@ import { onJob, schedule } from "./queue.js";
 import { recomputeRating } from "./routes/reviews.js";
 import { ALWAYS_OPEN, RETENTION, isNight } from "./util.js";
 import { expireRentals } from "./routes/rentals.js";
+import { deleteHistoryFiles, moveOldHistory } from "./history.js";
 
 // Ended offers leave the live offers table at once: they are copied to offer_archive (the partner's History, with
 // views and lead counts) and deleted. Customers never see old offers; leads keep their own copy of the offer title.
@@ -25,6 +26,7 @@ export function registerJobs() {
   // Removes everything left of a deleted account (its login already stopped working).
   onJob("purge_user", async ({ uid }) => {
     const reviewed = await many("SELECT DISTINCT business_id FROM reviews WHERE customer_id = $1", [uid]);
+    await deleteHistoryFiles(uid); // compressed history files in R2 (the rows go with the account)
     await q("DELETE FROM users WHERE id = $1", [uid]); // cascades: business, offers, photos, leads, contacts, reviews, plans
     await q("DELETE FROM rate_limits WHERE key = $1", [uid]);
     for (const r of reviewed) await recomputeRating(r.business_id);
@@ -62,13 +64,16 @@ export function registerJobs() {
     return { photosDeleted: r.rowCount };
   });
 
-  // Nightly, 02:30 India time: archive anything left over, then delete old activity (DPDP retention).
+  // Nightly, 02:30 India time: archive anything left over, move partner history older than 30 days to R2, then
+  // delete old activity (DPDP retention). The 365-day delete below only catches records that couldn't be moved.
   schedule("nightly-cleanup", { dailyIST: "02:30" }, async () => {
     const archived = await archiveEnded();
     const del = async (sql, days) => (await q(sql, [days])).rowCount;
     const ago = "now() - make_interval(days => $1)";
+    // partner records older than 30 days: compressed into monthly files in R2, then removed here (history.js)
+    const history = await moveOldHistory().catch((e) => ({ failed: 1, lastError: e.message }));
     return {
-      archived,
+      archived, history,
       archiveDeleted: await del(`DELETE FROM offer_archive WHERE ends_at < ${ago}`, RETENTION.archiveDays),
       leadsDeleted: await del(`DELETE FROM leads WHERE created_at < ${ago}`, RETENTION.leadsDays),
       contactsDeleted: await del(`DELETE FROM customer_contacts WHERE at < ${ago}`, RETENTION.contactsDays),

@@ -7,6 +7,7 @@ import { clearCache } from "../cache.js";
 import { many, one, q, rmany, rone, tx } from "../db.js";
 import { customerPassOn, freeMode, setFreeMode, subActive } from "../plans.js";
 import { maintenanceSetting, setMaintenance } from "../maintenance.js";
+import { moveOldHistory, storageStats } from "../history.js";
 import { addPlanDays, audit } from "../shared.js";
 import { CATEGORY_PHOTO_IDS, R2_ON, deleteFile, fileUrl, newKey, saveFile, storageCheck } from "../storage.js";
 import { getSetting } from "../settings.js";
@@ -69,7 +70,7 @@ export function adminRoutes(r) {
       (SELECT count(*) FROM users u WHERE u.role = 'user' AND u.created_at >= $${bf.params.length + 1} AND NOT EXISTS (SELECT 1 FROM businesses x WHERE x.id = u.id))::int AS customers_today,
       (SELECT count(*) FROM leads l JOIN b ON b.id = l.owner_id WHERE l.created_at > now() - interval '30 days')::int AS leads30,
       (SELECT count(*) FROM reports r WHERE r.status = 'open' AND (r.business_id IS NULL OR r.business_id IN (SELECT id FROM b)))::int AS open_reports,
-      (SELECT count(*) FROM offer_archive a JOIN b ON b.id = a.owner_id)::int AS archived,
+      ((SELECT count(*) FROM offer_archive a JOIN b ON b.id = a.owner_id) + (SELECT coalesce(sum(pm.offers), 0) FROM partner_months pm JOIN b ON b.id = pm.owner_id))::int AS archived,
       (SELECT count(*) FROM offers o JOIN b ON b.id = o.owner_id WHERE o.status = 'live' AND o.ends_at > now() AND b.status = 'verified')::int AS live,
       (SELECT count(*) FROM offers o JOIN b ON b.id = o.owner_id WHERE o.created_at >= $${bf.params.length + 1})::int AS posted_today,
       (SELECT count(*) FROM b WHERE created_at >= $${bf.params.length + 1})::int AS joined_today,
@@ -137,6 +138,14 @@ export function adminRoutes(r) {
 
   // Checks file storage end to end: save a tiny file, read it back through its link, delete it.
   r.get("/api/admin/storage-check", async (ctx) => { superAdmin(ctx); return storageCheck(); });
+  // Storage card in Settings: database size, partner history files in R2, last nightly move (history.js).
+  r.get("/api/admin/storage", async (ctx) => { superAdmin(ctx); return storageStats(); });
+  r.post("/api/admin/storage/move-now", async (ctx) => {
+    const me = superAdmin(ctx);
+    const res = await moveOldHistory();
+    audit("history_moved", me.id, res);
+    return storageStats();
+  });
 
   // A user's Terms acceptances with the exact text they accepted (for disputes). Logged.
   // the partner's shop photo (admins only; every view is logged)
@@ -247,7 +256,7 @@ export function adminRoutes(r) {
       `SELECT b.*, c.phone, u.name AS owner_name, (SELECT count(*) FROM business_contacts c2 WHERE c2.phone = c.phone)::int AS same_phone,
               s.status AS s_status, s.current_period_end AS s_end,
               (SELECT count(*) FROM offers o WHERE o.owner_id = b.id AND o.status = 'live' AND o.ends_at > now())::int AS live,
-              (SELECT count(*) FROM offer_archive a WHERE a.owner_id = b.id)::int AS past
+              ((SELECT count(*) FROM offer_archive a WHERE a.owner_id = b.id) + (SELECT coalesce(sum(pm.offers), 0) FROM partner_months pm WHERE pm.owner_id = b.id))::int AS past
        FROM businesses b JOIN users u ON u.id = b.id LEFT JOIN business_contacts c ON c.business_id = b.id
        LEFT JOIN subscriptions s ON s.user_id = b.id AND s.plan = 'owner'
        WHERE ($1::text IS NULL OR b.status = $1)

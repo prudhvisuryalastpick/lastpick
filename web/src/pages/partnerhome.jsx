@@ -27,8 +27,6 @@ const SLIDES = [
     art: [["bed", "#DBEAFE", "#1D4ED8"], ["stay", "#E0E7FF", "#4338CA"], ["moon", "#FEF3C7", "#92400E"], ["phone", "#DCFCE7", "#15803D"]] },
   { cat: "beauty", tag: "For salons", title: "Fill every free\nchair today", sub: "Quiet afternoon? Post a slot deal in one minute.",
     art: [["scissors", "#FCE7F3", "#BE185D"], ["brush", "#FDE7F3", "#A3245E"], ["clock", "#FEF3C7", "#92400E"], ["star", "#DCFCE7", "#15803D"]] },
-  { cat: "gym", tag: "For gyms", title: "Fill today's\nempty slots", sub: "Post day passes and sessions. People nearby call you.",
-    art: [["dumbbell", "#DBEAFE", "#1D4ED8"], ["clock", "#FEF3C7", "#92400E"], ["user", "#CCFBF1", "#0F766E"], ["phone", "#DCFCE7", "#15803D"]] },
   { cat: "makeup", tag: "For makeup artists", title: "Turn free hours\ninto bookings", sub: "Post a same-day offer. Customers call you directly.",
     art: [["brush", "#FDE7F3", "#A3245E"], ["star", "#FCE7F3", "#BE185D"], ["spark", "#FFE4E6", "#BE123C"], ["phone", "#DCFCE7", "#15803D"]] },
   { cat: "farm", tag: "For farmers", title: "Sell today's\nharvest, today", sub: "Add your vegetables and fruit with prices. Buyers nearby call you.",

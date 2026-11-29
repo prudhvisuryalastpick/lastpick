@@ -94,7 +94,6 @@ export const CAT_STYLE = {
   beauty: { icon: "salon", tint: "#EEF1F5", ink: "#6B2FB3", short: "Salon" },
   makeup: { icon: "brush", tint: "#FDEAF3", ink: "#A3245E", short: "Makeup" },
   fashion: { icon: "bag", tint: "#FFF6D6", ink: "#8A6100", short: "Fashion" },
-  gym: { icon: "dumbbell", tint: "#E6F1FB", ink: "#0C447C", short: "Gym" },
   farm: { icon: "leaf", tint: "#EAF3DE", ink: "#3B6D11", short: "Farm fresh" },
   appliances: { icon: "tv", tint: "#EEF0F6", ink: "#3B4654", short: "Appliances" },
   rentals: { icon: "venue", tint: "#E0F2F1", ink: "#0F5E58", short: "Rentals" },
@@ -109,8 +108,7 @@ export const catStyle = (id) => CAT_STYLE[id] || CAT_STYLE.other;
 // Category tiles on the customer home (Food, Hotels first), with small tags.
 export const HOME_TILES = [
   { id: "food" }, { id: "stay", tag: "24×7", tagBg: "#1E4BB8" }, { id: "beauty" }, { id: "makeup" },
-  { id: "gym" }, { id: "farm" }, { id: "fashion" }, { id: "appliances" }, { id: "bus", tag: "24×7", tagBg: "#0F6E5C" }, { id: "rentals" }, { id: "ads" },
-  { id: "other" },
+  { id: "farm" }, { id: "fashion" }, { id: "appliances" }, { id: "bus", tag: "24×7", tagBg: "#0F6E5C" }, { id: "rentals" }, { id: "ads" },
 ];
 
 // Category icon tile (used instead of emoji when an offer has no photo)

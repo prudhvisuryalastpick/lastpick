@@ -1236,3 +1236,45 @@ test("admin: rename a partner when changing category, edit details, every change
   await pool.end();
   assert.equal(log.data.changes.area.to, "New Area");
 });
+
+test("history: records older than 30 days move to compressed monthly files, totals stay, partners download them", async () => {
+  const a = client("admin"); await a.login("admin@test.lastpick.in");
+  const o = client("partner"); await o.login("owner@test.lastpick.in");
+  const me = (await o.get("/api/me")).data;
+  const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
+  const pool = new Pool({ connectionString: DB });
+  const old = (d) => new Date(Date.now() - d * 86400000);
+  for (const [d, t] of [[40, "Old samosa offer"], [41, "Old, \"quoted\" offer"], [75, "Older cake offer"], [5, "Recent offer"]])
+    await pool.query(`INSERT INTO offer_archive (id, owner_id, business_name, title, category, views, leads, status, created_at, ends_at, items)
+                      VALUES (gen_random_uuid(), $1, 'Shop', $2, 'food', 7, 2, 'ended', $3, $3, 'Samosa 60>40')`, [me.id, t, old(d)]);
+  const before = (await o.get("/api/owner/insights")).data;
+  const moved = await a.post("/api/admin/storage/move-now", {});
+  assert.equal(moved.status, 200, JSON.stringify(moved.data));
+  assert.equal(moved.data.lastMove.failed, 0, moved.data.lastMove.lastError);
+  assert.ok(moved.data.lastMove.moved >= 3);
+  const left = (await pool.query("SELECT title FROM offer_archive WHERE owner_id = $1 AND title LIKE ANY(ARRAY['Old%','Older%','Recent%'])", [me.id])).rows.map((r) => r.title);
+  assert.deepEqual(left, ["Recent offer"], "only the last 30 days stay in the database");
+  const totals = (await pool.query("SELECT sum(offers)::int AS n, sum(views)::int AS v FROM partner_months WHERE owner_id = $1", [me.id])).rows[0];
+  assert.ok(totals.n >= 3 && totals.v >= 21);
+  await pool.end();
+  const after = (await o.get("/api/owner/insights")).data;
+  assert.equal(after.posts, before.posts, "stats include moved months"); assert.equal(after.views, before.views);
+  const months = (await o.get("/api/owner/archive/older")).data.months;
+  assert.ok(months.length >= 2);
+  const dl = await o.post("/api/owner/archive/download", { months: 12 });
+  assert.equal(dl.status, 200, JSON.stringify(dl.data));
+  assert.ok(dl.data.rows >= 3);
+  assert.match(dl.data.csv, /Old samosa offer/); assert.match(dl.data.csv, /"Old, ""quoted"" offer"/); assert.match(dl.data.csv, /Older cake offer/);
+  assert.doesNotMatch(dl.data.csv, /Recent offer/);
+  // a second move adds to the same month's file instead of replacing it
+  const again = await a.post("/api/admin/storage/move-now", {});
+  assert.equal(again.data.lastMove.failed, 0);
+  assert.match((await o.post("/api/owner/archive/download", { months: 12 })).data.csv, /Old samosa offer/);
+});
+
+test("Gym and Other are gone: partners can't register them, unknown categories count as Local ads", async () => {
+  const a = client("admin"); await a.login("admin@test.lastpick.in");
+  const o = client("partner"); await o.login("owner@test.lastpick.in");
+  const me = (await o.get("/api/me")).data;
+  for (const c of ["gym", "other"]) assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: c, reason: "test" })).status, 400);
+});

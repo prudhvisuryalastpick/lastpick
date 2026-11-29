@@ -260,6 +260,8 @@ export const api = {
   async listCities() { return cached("cities", 300000, () => get("/api/cities")); },
   async getOfferPhoto(id) { try { return (await get(`/api/offers/${enc(id)}/photo`)).photo; } catch { return null; } },
   async myArchive() { return get("/api/owner/archive"); },
+  async olderHistoryMonths() { return get("/api/owner/archive/older"); },
+  async downloadOlderHistory(months) { return post("/api/owner/archive/download", { months }); },
   async getOffer(id) { try { return await get(`/api/offers/${enc(id)}`); } catch (e) { if (e.status === 404) return null; throw e; } },
   async myOffers() { return get("/api/owner/offers"); },
   // My items: the partner's list of item names (no prices)
@@ -318,6 +320,8 @@ export const api = {
   async adminSetPlan(email, plan, months) { await post("/api/admin/plans", { email, plan, months }); },
   async adminSetConfig(cfg) { clearCache(); return post("/api/admin/config", cfg); },
   async adminSettings() { return get("/api/admin/settings"); },
+  async adminStorage() { return get("/api/admin/storage"); },
+  async adminStorageMoveNow() { return post("/api/admin/storage/move-now"); },
   async setAdminSettings(v) { const r = await post("/api/admin/settings", v); memo.clear(); return r; },
   async adminCategoryPhoto(category, slot, photo) { await post("/api/admin/category-photo", { category, slot, photo }); },
   async categoryPhotoFrom(file) { return compressPhoto(file, 160, 30000); },

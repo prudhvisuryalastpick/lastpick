@@ -75,8 +75,10 @@ export function insightRoutes(r, { customer, partner }) {
                coalesce(sum(${VALUE}) FILTER (WHERE at > date_trunc('month', now())), 0)::float8 AS value_this_month
              FROM customer_contacts WHERE business_id = $1`, [u.id]),
         one(`SELECT (SELECT coalesce(sum(views), 0) FROM offers WHERE owner_id = $1)
-                  + (SELECT coalesce(sum(views), 0) FROM offer_archive WHERE owner_id = $1) AS views,
-                    (SELECT count(*) FROM offers WHERE owner_id = $1) + (SELECT count(*) FROM offer_archive WHERE owner_id = $1) AS posts`, [u.id]),
+                  + (SELECT coalesce(sum(views), 0) FROM offer_archive WHERE owner_id = $1)
+                  + (SELECT coalesce(sum(views), 0) FROM partner_months WHERE owner_id = $1) AS views,
+                    (SELECT count(*) FROM offers WHERE owner_id = $1) + (SELECT count(*) FROM offer_archive WHERE owner_id = $1)
+                  + (SELECT coalesce(sum(offers), 0) FROM partner_months WHERE owner_id = $1) AS posts`, [u.id]),
         one(`SELECT count(*)::int AS leads, count(*) FILTER (WHERE status <> 'new')::int AS followed_up FROM leads WHERE owner_id = $1`, [u.id]),
         many(`SELECT ${MONTH} AS month, sum(${VALUE})::float8 AS value, count(DISTINCT customer_id)::int AS customers
               FROM customer_contacts WHERE business_id = $1 AND at > now() - interval '6 months' GROUP BY 1`, [u.id]),

@@ -1,0 +1,32 @@
+# Health check every 5 minutes: the three API functions (with their database check) and the websites.
+# If anything doesn't answer after 3 tries, this run fails and GitHub e-mails the repo owner
+# (GitHub → Settings → Notifications → Actions: "Send notifications for failed workflows only").
+# GitHub may start scheduled runs a few minutes late when it is busy.
+name: Health check
+on:
+  schedule: [{ cron: "*/5 * * * *" }]
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: health, cancel-in-progress: true }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: API and database
+        run: |
+          API=https://wgdhcseugaqbbmnkgnxv.supabase.co/functions/v1
+          bad=""
+          for s in customer partner admin; do
+            ok=no
+            for i in 1 2 3; do
+              if curl -fsS --max-time 15 "$API/$s/healthz" | grep -q '"db":true'; then ok=yes; break; fi
+              sleep 10
+            done
+            [ "$ok" = yes ] || bad="$bad $s-api"
+          done
+          for u in https://lastpick.in https://customer.lastpick.in https://partner.lastpick.in https://admin.lastpick.in; do
+            curl -fsS --max-time 15 -o /dev/null "$u" || { sleep 10; curl -fsS --max-time 15 -o /dev/null "$u"; } || bad="$bad $u"
+          done
+          if [ -n "$bad" ]; then echo "::error::Not answering:$bad"; exit 1; fi
+          echo "All up"

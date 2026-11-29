@@ -1148,3 +1148,15 @@ button.maint-back:disabled { opacity: .85; }
 .adm-edit label { display: grid; gap: 3px; font-size: 12px; font-weight: 600; color: var(--muted); min-width: 0; }
 .adm-edit label.wide { grid-column: 1 / -1; }
 .adm-edit input, .adm-edit textarea { min-width: 0; width: 100%; }
+
+/* Home: no live deals within 30 km ("coming soon" / "nothing live right now"); the normal home continues below */
+.soonbanner { margin: 12px 14px 0; padding: 14px; border-radius: 22px; color: #fff;
+  background: linear-gradient(150deg, #06373A 0%, #0E6B66 60%, #2F9C86 100%); box-shadow: 0 10px 24px rgba(6, 55, 58, .18); }
+.soonbanner .soon-top { display: flex; gap: 12px; align-items: flex-start; }
+.soonbanner .soon-ic { flex: none; width: 46px; height: 46px; border-radius: 15px; display: grid; place-items: center; background: rgba(255,255,255,.14); color: #D9F99D; }
+.soonbanner b { font-family: "Bricolage Grotesque", Inter, sans-serif; font-size: 18px; line-height: 1.2; display: block; }
+.soonbanner p { margin: 4px 0 0; font-size: 13px; line-height: 1.45; color: #CDEDE6; }
+.soonbanner .soon-btns { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.soonbanner .soon-btns .btn { flex: 1; min-width: 130px; justify-content: center; gap: 6px; display: inline-flex; align-items: center; }
+.soonbanner .soon-btns .btn.main { background: #D9F99D; color: #06373A; }
+.soonbanner .soon-btns .btn.ghost { background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.35); }

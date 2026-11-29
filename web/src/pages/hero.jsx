@@ -68,8 +68,6 @@ export const CUSTOMER_SLIDES = [
     art: [["bed", "#DBEAFE", "#1D4ED8"], ["stay", "#E0E7FF", "#4338CA"], ["clock", "#FEF3C7", "#92400E"]] },
   { cat: "beauty", tag: "Free slots this evening", title: "Look good,\npay less", sub: "Salons and spas fill their empty slots with today-only prices.", cta: "See salon deals",
     art: [["scissors", "#FCE7F3", "#BE185D"], ["brush", "#FDE7F3", "#A3245E"], ["spark", "#FFE4E6", "#BE123C"]] },
-  { cat: "gym", tag: "Day passes today", title: "Work out today,\npay less", sub: "Gyms near you with day passes and sessions at today-only prices.", cta: "See gym deals",
-    art: [["dumbbell", "#DBEAFE", "#1D4ED8"], ["clock", "#FEF3C7", "#92400E"], ["star", "#DCFCE7", "#15803D"]] },
   { cat: "makeup", tag: "Book for today", title: "Party ready,\nfor less", sub: "Makeup artists near you with free hours today, at lower prices.", cta: "See makeup",
     art: [["brush", "#FDE7F3", "#A3245E"], ["spark", "#FFE4E6", "#BE123C"], ["heart", "#FCE7F3", "#BE185D"]] },
   { cat: "fashion", tag: "Last pieces", title: "Last sizes,\nlowest prices", sub: "Clothes and shoe shops clearing today's stock near you.", cta: "See fashion",

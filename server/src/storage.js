@@ -35,6 +35,7 @@ async function r2(method, key, body, contentType) {
     headers: { ...headers, authorization: `AWS4-HMAC-SHA256 Credential=${R2_ACCESS_KEY_ID}/${scope}, SignedHeaders=${names.join(";")}, Signature=${sig}` },
   });
   if (method === "HEAD") return res.ok ? Number(res.headers.get("content-length") || 0) : null;
+  if (method === "GET") return res.ok ? Buffer.from(await res.arrayBuffer()) : res.status === 404 ? null : Promise.reject(new Error(`R2 GET failed (${res.status})`));
   if (!res.ok && !(method === "DELETE" && res.status === 404)) throw new Error(`R2 ${method} failed (${res.status})`);
 }
 
@@ -84,6 +85,25 @@ export async function fileUrl(ref, seconds = 3600) {
   return null;
 }
 
+// The bytes of a stored file (or null if it isn't there). Used for partner history files.
+export async function readFile(ref) {
+  if (!ref) return null;
+  if (ref.startsWith("r2:")) return R2_ON ? r2("GET", ref.slice(3)) : null;
+  if (ref.startsWith("db:")) {
+    const d = (await one("SELECT data FROM stored_files WHERE key = $1", [ref.slice(3)]))?.data;
+    const m = d && DATA_URL.exec(d);
+    return m ? Buffer.from(m[2], "base64") : null;
+  }
+  return null;
+}
+
+// size of a stored file, to check a write before deleting the rows it holds
+export async function storedSize(ref) {
+  if (ref?.startsWith("r2:")) return R2_ON ? r2("HEAD", ref.slice(3)) : null;
+  const b = await readFile(ref);
+  return b ? b.length : null;
+}
+
 export async function deleteFile(ref) {
   if (!ref) return;
   if (ref.startsWith("r2:") && R2_ON) await r2("DELETE", ref.slice(3));
@@ -110,7 +130,7 @@ export async function storageCheck() {
 // Category photos on Home: 5 per category, at fixed keys categories/<id>-<n>.webp (uploaded at deploy; admins
 // can replace one: the new file gets its own key, kept in the "category_photos" setting, so phones load the new
 // photo instead of a cached old one). Links are signed for the whole day (same link all day, kept cached).
-export const CATEGORY_PHOTO_IDS = ["food", "stay", "beauty", "makeup", "gym", "farm", "fashion", "appliances", "bus", "rentals", "ads", "other"];
+export const CATEGORY_PHOTO_IDS = ["food", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus", "rentals", "ads"];
 export function categoryPhotoUrls(overrides = {}) {
   if (!R2_ON) return null;
   const now = new Date();

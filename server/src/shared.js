@@ -79,7 +79,7 @@ export const addPlanDays = (run, { userId, plan, days, provider, paymentId = nul
   run(ADD_PLAN_DAYS_SQL, [userId, plan, provider, days, paymentId, by, months]);
 
 export const mapBusiness = (b) => b && ({
-  id: b.id, ownerId: b.id, name: b.name, category: b.category, categories: b.categories?.length ? b.categories : [b.category || "other"],
+  id: b.id, ownerId: b.id, name: b.name, category: b.category, categories: b.categories?.length ? b.categories : [b.category || "ads"],
   rating: b.rating_count ? { avg: num(b.rating_avg), count: b.rating_count } : null,
   about: b.about, address: b.address, area: b.area, city: b.city, state: b.state, pincode: b.pincode, lat: b.lat, lng: b.lng,
   status: b.status, statusNote: b.status_note, createdAt: ms(b.created_at), trialEndsAt: ms(b.trial_ends_at),

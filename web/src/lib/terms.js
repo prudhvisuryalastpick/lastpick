@@ -182,10 +182,6 @@ export const PARTNER_RULES = {
     `I will not refuse tenants on the basis of religion, caste, community or gender, and I follow local rent laws (rent agreement, police verification of tenants where required).`,
     `I will mark the listing "Rented out" or "Leased out" as soon as it is taken. LastPick takes no brokerage and is not a party to my rent agreement.`,
   ]],
-  gym: ["Gyms and fitness centres", [
-    `My gym has the licences required locally, safe and maintained equipment, and trainers qualified for what they teach.`,
-    `The offer states exactly what is included (day pass, session, duration, trainer or not) and the final price.`,
-  ]],
   farm: ["Farm fresh (farmers and growers)", [
     `I sell my own fresh produce (vegetables, fruit, milk, eggs, flowers), weighed honestly and priced per kg, litre or piece as stated.`,
     `Produce is fresh and safe to eat; I hold FSSAI registration where the law needs it for what I sell.`,
@@ -241,7 +237,6 @@ export const POSTING_RULES = {
     stay: "Hotels: no rooms without guest ID checks, and nothing illegal on your premises.",
     beauty: "Salon: no fake or expired products, and no medical or treatment claims you can't back up.",
     makeup: "Makeup: no counterfeit or expired cosmetics, and no false \"guaranteed results\" claims.",
-    gym: "Gym: no steroids, banned supplements or unsafe health promises.",
     farm: "Farm fresh: no spoiled produce, banned pesticides or short weights.",
     fashion: "Fashion: no fake branded goods or copied labels.",
     appliances: "Home appliances: no stolen, smuggled or fake-warranty goods, and nothing sold above MRP.",

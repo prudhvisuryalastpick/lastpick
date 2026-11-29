@@ -5,6 +5,7 @@ import { clearCache } from "../cache.js";
 import { many, one, q, tx } from "../db.js";
 import { freeMode, planActive } from "../plans.js";
 import { limit } from "../ratelimit.js";
+import { olderHistoryCsv } from "../history.js";
 import { audit, mapBusiness, mapOffer, mapReview, needConsent, offerSelect } from "../shared.js";
 import {
   POSTING_HOURS, closingTimeIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, postsPerDay, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
@@ -13,9 +14,10 @@ import {
 // Keep in sync with CATEGORIES in web/src/lib/config.js. A business posts offers ONLY in the categories it
 // registered (a bakery posts only bakery offers). Job openings ("jobs") are no longer allowed.
 // Keep in sync with CATEGORIES in web/src/lib/config.js (and migration 010).
-export const CATEGORY_IDS = ["food", "stay", "beauty", "makeup", "gym", "farm", "fashion", "appliances", "bus", "rentals", "ads", "other"];
+export const CATEGORY_IDS = ["food", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus", "rentals", "ads"];
 const DAY = 86400000; // everything posted ends the same day (before midnight, India time)
-export const normCategory = (c) => (CATEGORY_IDS.includes(c) ? c : "other");
+// Gym and Other were removed (Nov 2026): anything unknown counts as Local ads.
+export const normCategory = (c) => (CATEGORY_IDS.includes(c) ? c : "ads");
 const MAX_CATEGORIES = 3;
 
 async function myBusiness(uid) {
@@ -137,7 +139,7 @@ export function partnerRoutes(r) {
     const best = items.reduce((m, it) => (!m || 1 - it.p / it.a > 1 - m.p / m.a ? it : m), null);
     const origPrice = best ? best.a : Number(d.origPrice), price = best ? best.p : Number(d.price), endsAt = Number(d.endsAt);
     if (title.length < 3) throw bad("Title is too short");
-    const allowed = b.categories?.length ? b.categories : [b.category || "other"];
+    const allowed = b.categories?.length ? b.categories : [b.category || "ads"];
     // job openings (hiring) are not offered any more
     if (d.category === "jobs") throw bad("Job openings can't be posted on LastPick any more. Post an offer in your category.");
     const category = d.category ? normCategory(d.category) : allowed[0];
@@ -236,6 +238,18 @@ export function partnerRoutes(r) {
     const r2 = await q("DELETE FROM partner_items WHERE id = $1 AND owner_id = $2", [needUuid(ctx.params.id, "item"), u.id]);
     if (!r2.rowCount) throw notFound("Item not found");
     return { removed: true };
+  });
+
+  // Older history (before the last 30 days) lives in compressed monthly files in R2 (history.js).
+  r.get("/api/owner/archive/older", async (ctx) => {
+    const u = needUser(ctx);
+    const rows = await many("SELECT month, offers FROM partner_months WHERE owner_id = $1 AND file_key IS NOT NULL ORDER BY month DESC", [u.id]);
+    return { months: rows.map((m) => ({ month: m.month, offers: m.offers })) };
+  });
+  r.post("/api/owner/archive/download", async (ctx) => {
+    const u = needUser(ctx);
+    await limit(u.id, "historyDownload", 10, 3600, "Too many downloads. Try again in an hour.");
+    return olderHistoryCsv(u.id, ctx.body?.months);
   });
 
   r.get("/api/owner/archive", async (ctx) => {

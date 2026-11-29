@@ -137,14 +137,14 @@ export function Privacy() {
         <NoticeList />
         <h2>Who can see or receive your data</h2>
         <p><b>Businesses</b> never get your number. They see only your name, and only if you tap "I'm interested" on their offer. <b>Customers</b> who are logged in can see a business's contact number. Reviews show your first name only.</p>
-        <p><b>Service providers</b> who process data for us: Supabase (servers, database and backups, stored in its Mumbai region, India), Cloudflare (delivers the website and app pages securely), Brevo (sends sign-up codes, password-reset codes, receipts and account e-mails; it receives only your e-mail address and the message); and Razorpay (our payment gateway: handles card, UPI and netbanking details when you pay for a plan; it receives your name, e-mail, mobile and the amount). We never see or store them. We share data with government agencies only when Indian law requires it.</p>
+        <p><b>Service providers</b> who process data for us: Supabase (servers, database and backups, stored in its Mumbai region, India), Cloudflare (delivers the website and app pages securely, and stores photos and older offer history in R2), Brevo (sends sign-up codes, password-reset codes, receipts and account e-mails; it receives only your e-mail address and the message); and Razorpay (our payment gateway: handles card, UPI and netbanking details when you pay for a plan; it receives your name, e-mail, mobile and the amount). We never see or store them. We share data with government agencies only when Indian law requires it.</p>
         <h2>How long we keep it</h2>
         <table className="admin small" style={{ width: "100%" }}>
           <tbody>
             {[
               ["Your account and profile", "Until you delete your account"],
               ["Live offers", "Removed from the app as soon as the offer ends (by 11 PM); a short summary stays in the partner's history"],
-              ["Offer history (for businesses)", months(R.archiveDays) + ", as a short one-line record (offer name, items and prices, views, calls)"],
+              ["Offer history (for businesses)", "The last 30 days in the app as a short one-line record (offer name, items and prices, views, calls); older months are compressed into files in Cloudflare R2, which the business can download, and deleted after " + months(R.archiveDays)],
               ["Your History (businesses you contacted)", `${R.contactsDays} days, then deleted automatically`],
               ["Number-exchange records (contacts, leads)", months(R.leadsDays) + " (the law asks us to keep these logs for 1 year)"],
               ["Reviews", "Until you or the business deletes the account, or we remove the review"],

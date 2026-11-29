@@ -23,7 +23,7 @@ export function MaintenancePage({ m, down = false }) {
       <div className="maint-ic" aria-hidden="true"><Icon d="wrench" size={42} stroke={1.8} /></div>
       <h1>{title}</h1>
       <p>{text}</p>
-      {!down && m?.until && <span className="maint-back">Back by {timeText(m.until)}{dayText(m.until) !== "today" ? `, ${dayText(m.until)}` : ""}</span>}
+      {!down && <span className="maint-back">{m?.until ? <>Back by {timeText(m.until)}{dayText(m.until) !== "today" ? `, ${dayText(m.until)}` : ""}</> : "We'll be back soon"}</span>}
       {down && <TryAgain />}
       <small>Questions? {SUPPORT_EMAIL}</small>
     </div>
