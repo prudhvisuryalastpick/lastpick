@@ -4,7 +4,8 @@ import { Brand } from "../lib/brand.jsx";
 import { useEffect, useRef, useState } from "react";
 import { api, isLive } from "../api/index.js";
 import { DEMO_ACCOUNTS } from "../api/index.js";
-import { OtpBoxes, Sheet, SocialLinks, Spinner, WaReplyBox } from "../components.jsx";
+import { Sheet, SocialLinks, Spinner } from "../components.jsx";
+import { SignUp } from "./signup.jsx";
 import { CATEGORIES, APP_NAME, IS_ADMIN_APP, IS_OWNER_APP, IS_SUPPORT_APP, OTP_LOGIN, PLANS } from "../lib/config.js";
 import { errText, indianPhone, mobileProblem, prettyPhone, rupee, typePhone, validPhone } from "../lib/format.js";
 import { navigate, useApp } from "../state.jsx";
@@ -314,111 +315,16 @@ export function Login({ next = "/", start }) {
       </>}
 
       {reason && <div className="banner warn" role="status" style={{ margin: "16px 0 0" }}>🔒<span>{reason}</span></div>}
-      {step === "signup" && <>
-        {codeSent && verifyFirst && details ? <>
-          <h1>{IS_OWNER_APP ? "Your business details" : "Almost done"}</h1>
-          <p className="lead">{IS_OWNER_APP ? "Your e-mail and mobile are verified. Now add your shop details." : "Your e-mail and mobile are verified. Now set your name and password."}</p>
-          <div className="vprog"><span className="vchip ok"><i />E-mail {email.trim()}</span><span className="vchip ok"><i />Mobile {prettyPhone(indianPhone(mobile) || mobile)}</span></div>
-        </> : codeSent && phoneOn && replyMode ? <div className="vhero">
-          <div className="top">
-            <div className="shield" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l8 4v5c0 5-3.5 8.5-8 9-4.5-.5-8-4-8-9V7l8-4z" /><path d="M9 12l2 2 4-4" /></svg></div>
-            <div><h1>{IS_OWNER_APP ? "Verify your business" : "Secure your account"}</h1><p>Two quick checks keep fake accounts out of {APP_NAME}.</p></div>
-          </div>
-          <div className="steps">
-            <div className={"st" + (emailOk === "ok" || !emailSentAt ? " ok" : "")}><small>Step 1</small><b>{emailOk === "ok" || !emailSentAt ? "✓ E-mail" : "E-mail code"}</b><div className="bar"><i /></div></div>
-            <div className={"st" + (waDone ? " ok" : "")}><small>Step 2</small><b>{waDone ? "✓ Mobile" : "Mobile"}</b><div className="bar"><i /></div></div>
-          </div>
-        </div> : codeSent && emailSentAt > 0 ? <>
-          <div aria-hidden="true" style={{ width: 64, height: 64, borderRadius: 20, background: "var(--deep)", display: "grid", placeItems: "center", fontSize: 30, marginTop: 14 }}>✉️</div>
-          <h1>{phoneWanted ? "Enter both codes" : "Check your e-mail"}</h1>
-          <p className="lead">{phoneWanted
-            ? <>We sent two codes at the same time: one to your e-mail <b style={{ color: "var(--ink)" }}>{email.trim()}</b> and one on {phoneWord} to <b style={{ color: "var(--ink)" }}>{prettyPhone(indianPhone(mobile) || mobile)}</b>.</>
-            : <>We sent a 6-digit code to <b style={{ color: "var(--ink)" }}>{email.trim()}</b>. Check spam if you don't see it.</>}</p>
-        </> : <>
-          <h1>{IS_OWNER_APP ? "Register your business" : "Create your account"}</h1>
-          <p className="lead">{verifyFirst ? "First we check your mobile number and e-mail. Then you add the rest." : IS_OWNER_APP ? "Create your partner account. Your business is checked (KYC) before offers go live." : "Sign up with your e-mail. We send a 6-digit code to check it."}</p>
-        </>}
-        <form className="form" style={{ padding: "20px 0 0" }} onSubmit={signUp}>
-          {verifyFirst && <div className="wizstep">
-            <div className="row" style={{ alignItems: "center" }}>
-              {details ? <button type="button" className="link small" onClick={() => { setDetails(false); setErr(""); }}>‹ Back</button> : <span />}
-              <b>Step {details ? 2 : 1} of 2 · {details ? (IS_OWNER_APP ? "Business details" : "Your details") : "Verify mobile and e-mail"}</b>
-            </div>
-            <div className="wizbar"><i style={{ width: details ? "100%" : "50%" }} /></div>
-          </div>}
-          <div style={{ display: codeSent && !(verifyFirst && details) ? "none" : "contents" }}>
-          {(!verifyFirst || details) && IS_OWNER_APP && <div style={{ display: "flex", gap: 14, alignItems: "center", background: "#fff", borderRadius: 16, padding: 14, border: "1.5px dashed var(--brand-2)" }}>
-            {photo ? <img src={photo} alt="Your shop" style={{ width: 72, height: 72, borderRadius: 14, objectFit: "cover", flex: "none" }} />
-              : <div aria-hidden="true" style={{ width: 72, height: 72, borderRadius: 14, background: "var(--soft)", display: "grid", placeItems: "center", flex: "none", fontSize: 28 }}>🏪</div>}
-            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-              <b>Photo of your shop (required)</b>
-              <span className="muted small">Take it from the front so we can see your name board. Good light, no people's faces. Only the LastPick team sees it.</span>
-              <label className="btn dark sm" style={{ alignSelf: "flex-start", cursor: "pointer" }}>{photo ? "Change photo" : "Take photo / Upload"}
-                <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => pickPhoto(e.target.files?.[0])} /></label>
-            </div>
-          </div>}
-          {(!verifyFirst || details) && IS_OWNER_APP && <div className="fld"><label htmlFor="su-cat">Business type</label>
-            <select id="su-cat" value={bizType} onChange={(e) => setBizType(e.target.value)}>
-              <option value="" disabled>Choose what your business is</option>
-              {CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.label}</option>)}
-            </select>
-            <span className="note">You'll post offers in this category. You can change it in your business details.</span></div>}
-          {(!verifyFirst || details) && <div className="fld"><label htmlFor="su-name">{IS_OWNER_APP ? "Owner name" : "Your name"}</label><input id="su-name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></div>}
-          {(!verifyFirst || !codeSent) && <div className="fld"><label htmlFor="su-phone">Mobile number</label><div className="pfx"><span aria-hidden="true">+91</span><input id="su-phone" inputMode="numeric" autoComplete="tel-national" maxLength={14} placeholder="98765 43210" value={typePhone(mobile)} disabled={codeSent} onChange={(e) => { setMobile(typePhone(e.target.value)); mobileOk.current = ""; }} /></div>
-            <span className="hint">{phoneOn && replyMode ? "You'll verify it by sending us one WhatsApp message from this number." : phoneOn ? `We'll send a 6-digit code to this number on ${phoneWord} to check it.` : "Saved for your account. Not checked with a code."}</span></div>}
-          {(!verifyFirst || !codeSent) && <div className="fld"><label htmlFor="su-email">E-mail</label><input id="su-email" type="email" autoComplete="email" value={email} disabled={codeSent} onChange={(e) => setEmail(e.target.value)} /></div>}
-          {(!verifyFirst || details) && <><div className="fld"><label htmlFor="su-pass">Password (8+ characters)</label><input id="su-pass" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></div>
-          <div className="fld"><label htmlFor="su-pass2">Confirm password</label><input id="su-pass2" type="password" autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)}
-            style={password2 ? { borderColor: password2 === password ? "var(--ok)" : "var(--bad)" } : undefined} />
-            {password2 && <span className="hint" style={{ color: password2 === password ? "var(--ok)" : "var(--bad)", fontWeight: 700 }}>{password2 === password ? "✓ Passwords match" : "Passwords don't match"}</span>}</div>
-          <ConsentBoxes value={consent} onChange={setConsent} /></>}
-          {(!verifyFirst || !codeSent) && phoneWanted && viaWa && <label style={{ display: "flex", gap: 10, alignItems: "flex-start", background: "#fff", borderRadius: 14, padding: "11px 12px", fontSize: 12.5, lineHeight: 1.45, cursor: "pointer" }}>
-            <input type="checkbox" checked={waOk} onChange={(e) => setWaOk(e.target.checked)} style={{ width: 20, height: 20, flex: "none", accentColor: "var(--brand-2)" }} />
-            <span>{replyMode ? <>I'll send one WhatsApp message to {APP_NAME} from this number to verify it. It's used <b>only to verify my number</b>: {APP_NAME} doesn't keep the WhatsApp message or chat, and sends everything else by e-mail.</> : <>I agree to get my verification codes and account messages (approvals, receipts) from {APP_NAME} on WhatsApp at this number. I can stop them any time.</>}</span>
-          </label>}
-          </div>
-          {codeSent && !(verifyFirst && details) && emailSentAt > 0 && <div className="vbox">
-            <div className="vh"><b><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></svg>{phoneWanted ? "1. E-mail code" : "E-mail code"}</b>
-              <span className={"vs " + (emailOk === "ok" ? "ok" : emailOk === "bad" ? "bad" : "wait")}>{emailChecking ? "Checking…" : emailOk === "ok" ? "✓ Verified" : emailOk === "bad" ? "✗ Not right" : "Enter code"}</span></div>
-            <div className="vsub">Sent to {email.trim()}</div>
-            <OtpBoxes id="su-otp" value={otp} state={emailOk} autoFocus onChange={(v) => { setOtp(v); setEmailOk(""); if (v.length === 6) checkEmail(v); }} />
-            <CodeTimer sentAt={emailSentAt} hint="Didn't get it? Check spam." onResend={async () => { try { await api.sendEmailOtp(email); setOtp(""); setEmailOk(""); setEmailSentAt(Date.now()); toast("New e-mail code sent"); } catch (x) { setErr(errText(x)); } }} /></div>}
-          {codeSent && phoneOn && replyMode && !details && <div>
-            <WaReplyBox start={waStart} phone={mobile} verified={waDone} onVerified={(c) => { setPhoneCode(c); setWaDone(true); toast("Mobile number verified"); setTimeout(() => document.getElementById("su-create")?.scrollIntoView({ behavior: "smooth", block: "center" }), 300); }}
-              onNewCode={async () => { try { const r = await api.sendSmsOtp(mobile, waOk); if (r?.mode === "reply") { setWaStart(r); setWaDone(false); setPhoneCode(""); toast("New code ready"); } } catch (x) { setErr(errText(x)); } }} /></div>}
-          {codeSent && phoneOn && !replyMode && <div className="fld"><label htmlFor="su-sms">2. {viaWa ? "WhatsApp code" : "Mobile code"} (sent to {prettyPhone(indianPhone(mobile) || mobile)})</label>
-            <input id="su-sms" className="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={phoneCode} onChange={(e) => setPhoneCode(e.target.value.replace(/\D/g, ""))} placeholder="123456" />
-            <CodeTimer sentAt={phoneSentAt} hint="Check the number is right." onResend={async () => { try { await api.sendSmsOtp(mobile, waOk); setPhoneCode(""); setPhoneSentAt(Date.now()); toast(`New ${phoneWord} code sent`); } catch (x) { setErr(errText(x)); } }} /></div>}
-          {codeSent && phoneWanted && phoneSkipped && <div className="fld"><label>2. {phoneWord} code</label>
-            <div className="box small" style={{ background: "#FFF7ED", color: "#7C2D12" }}>We couldn't send the {phoneWord} code just now (our {phoneWord} service is still being approved by Meta). Create your account with the e-mail code; your mobile number shows as "Not verified" and you can verify it later in Account → KYC.
-              <div><button type="button" className="link small" disabled={busy} onClick={async () => { try { const r = await api.sendSmsOtp(mobile, waOk); if (!r?.skipped) { setPhoneSkipped(false); setPhoneSentAt(Date.now()); toast(`${phoneWord} code sent`); } else toast(`Still couldn't send the ${phoneWord} code`); } catch (x) { setErr(errText(x)); } }}>Try {phoneWord} again</button></div></div></div>}
-          {codeSent && phoneWanted && viaWa && !waOk && <label style={{ display: "flex", gap: 10, alignItems: "flex-start", background: "#fff", borderRadius: 14, padding: "11px 12px", fontSize: 12.5, lineHeight: 1.45, cursor: "pointer" }}>
-            <input type="checkbox" checked={waOk} onChange={(e) => setWaOk(e.target.checked)} style={{ width: 20, height: 20, flex: "none", accentColor: "var(--brand-2)" }} />
-            <span>{replyMode ? <>I'll send one WhatsApp message to {APP_NAME} from this number to verify it. It's used <b>only to verify my number</b>: {APP_NAME} doesn't keep the WhatsApp message or chat, and sends everything else by e-mail.</> : <>I agree to get my verification codes and account messages (approvals, receipts) from {APP_NAME} on WhatsApp at this number. I can stop them any time.</>}</span>
-          </label>}
-          {codeSent && <button type="button" className="link small" style={{ alignSelf: "flex-start" }} onClick={() => { setCodeSent(false); setOtp(""); setEmailSentAt(0); setPhoneCode(""); setPhoneSentAt(0); setWaStart(null); setWaDone(false); setDetails(false); setEmailOk(""); setErr(""); }}>Change e-mail or mobile number</button>}
-          {codeSent && !(phoneOn && replyMode) && <div className="box small">🔒 Never share this code. {APP_NAME} and businesses will never ask for it.</div>}
-          {err && <div className="error">{err}</div>}
-          {codeSent && verifyFirst && !details && waDone && (!emailSentAt || emailOk === "ok") && <div className="vdone">✓ Both verified. Tap Continue to add your details.</div>}
-          <button id="su-create" className="btn main" disabled={busy}>{busy ? "Please wait…" : verifyFirst && codeSent && !details ? "Continue →" : verifyFirst && details ? (IS_OWNER_APP ? "Create partner account →" : "Create account →") : codeSent ? "Verify and create account" : verifyFirst ? "Verify mobile and e-mail →" : "Continue →"}</button>
-          <button type="button" className="link" onClick={() => { setStep("password"); setErr(""); }}>Already have an account? Log in</button>
-        </form>
-        {askMobile && <Sheet onClose={() => setAskMobile(false)}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "6px 4px" }}>
-            <h2 style={{ margin: 0, fontFamily: "var(--font-h)" }}>Are these correct?</h2>
-            <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>{phoneOn && replyMode ? "We'll e-mail you a 6-digit code, and you'll verify your mobile with one WhatsApp message. Please check both before we continue." : "We'll send your codes here. Please check both before we continue."}</p>
-            <div className="confirmrow"><span className="ci" aria-hidden="true">📱</span><div><small>Mobile number{viaWa ? " (WhatsApp)" : ""}</small><b>{prettyPhone(indianPhone(mobile) || mobile)}</b></div></div>
-            <div className="confirmrow"><span className="ci" aria-hidden="true">✉️</span><div><small>E-mail</small><b>{email.trim()}</b></div></div>
-            <p className="muted small" style={{ margin: 0, lineHeight: 1.5 }}>{IS_OWNER_APP ? "You'll log in with these, and LastPick uses them to reach you about your business." : "You'll log in with these. Shops never see your number."}</p>
-            <button className="btn main" onClick={() => { mobileOk.current = mobile.replace(/\D/g, "") + "|" + email.trim().toLowerCase(); setAskMobile(false); signUp(); }}>Yes, both are correct</button>
-            <button className="btn ghost" onClick={() => { setAskMobile(false); setTimeout(() => document.getElementById("su-phone")?.focus(), 50); }}>No, edit them</button>
-          </div>
-        </Sheet>}
-      </>}
+      {step === "signup" && <SignUp onLogin={() => { setStep("password"); setErr(""); }} />}
+
       {(step === "password" || step === "reset") && <>
-        <h1>{step === "reset" ? "Reset password" : IS_SUPPORT_APP ? "Support Desk" : IS_ADMIN_APP ? "LastPick Admin" : OTP_LOGIN ? "Log in with password" : IS_OWNER_APP ? "LastPick Partner" : `Welcome to ${APP_NAME}`}</h1>
-        <p className="lead">{step === "reset" ? (resetSent ? `Enter the 6-digit code we e-mailed to ${sentTo || email.trim()} and choose a new password.` : "Enter your e-mail or mobile number. We'll e-mail a 6-digit code to the address on your account.") : IS_SUPPORT_APP ? "For the LastPick support team and area in-charges." : IS_ADMIN_APP ? "For admins and moderators only." : OTP_LOGIN ? "For accounts made with an e-mail and password." : "Log in with your e-mail or mobile number and password."}</p>
-        <form className="form" style={{ padding: "20px 0 0" }} onSubmit={passwordLogin}>
+        {IS_OWNER_APP && step === "password" ? <div className="plogin-hero">
+          <h1>Welcome back</h1>
+          <p>Post today's offers and reach customers near your shop.</p>
+          <div className="chips"><span>No commission</span><span>Verified shops only</span></div>
+        </div> : <><h1>{step === "reset" ? "Reset password" : IS_SUPPORT_APP ? "Support Desk" : IS_ADMIN_APP ? "LastPick Admin" : OTP_LOGIN ? "Log in with password" : IS_OWNER_APP ? "LastPick Partner" : `Welcome to ${APP_NAME}`}</h1>
+        <p className="lead">{step === "reset" ? (resetSent ? `Enter the 6-digit code we e-mailed to ${sentTo || email.trim()} and choose a new password.` : "Enter your e-mail or mobile number. We'll e-mail a 6-digit code to the address on your account.") : IS_SUPPORT_APP ? "For the LastPick support team and area in-charges." : IS_ADMIN_APP ? "For admins and moderators only." : OTP_LOGIN ? "For accounts made with an e-mail and password." : "Log in with your e-mail or mobile number and password."}</p></>}
+        <form className={"form" + (IS_OWNER_APP && step === "password" ? " plogin-card" : "")} style={{ padding: "20px 0 0" }} onSubmit={passwordLogin}>
           <div className="fld"><label htmlFor="pw-email">E-mail or mobile number</label><input id="pw-email" type="text" inputMode="email" autoComplete="username" placeholder="you@example.com or 98765 43210" value={email} disabled={step === "reset" && resetSent} onChange={(e) => setEmail(e.target.value)} /></div>
           {step === "password" && <div className="fld"><label htmlFor="pw-pass">Password</label><input id="pw-pass" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></div>}
           {step === "reset" && resetSent && <>
@@ -434,7 +340,8 @@ export function Login({ next = "/", start }) {
         </form>
         {step === "password" && !IS_ADMIN_APP && <div className="box small" style={{ marginTop: 16, background: "var(--brand-soft)" }}><b>One device at a time.</b> If you're logged in on another phone or browser, it will be logged out when you log in here.</div>}
         {step === "password" && !IS_ADMIN_APP && <button className="btn ghost" style={{ marginTop: 14 }} onClick={() => { setStep("signup"); setErr(""); }}>
-          {IS_OWNER_APP ? "New business? Create an account" : "New here? Create an account"}</button>}
+          {IS_OWNER_APP ? "Register your shop" : "New here? Create an account"}</button>}
+        {step === "password" && IS_OWNER_APP && <div className="su-note" style={{ marginTop: 8 }}>Free to join · takes about 3 minutes</div>}
         {!isLive && !OTP_LOGIN && <div style={{ marginTop: 18 }}>
           <div className="label-up" style={{ padding: "0 0 8px" }}>Demo accounts (one tap)</div>
           {DEMO_ACCOUNTS.filter((a) => (IS_ADMIN_APP ? /admin|moderator/i.test(a.email) : true)).map((a) => <button key={a.email} className="btn ghost" style={{ marginBottom: 8, justifyContent: "space-between" }} disabled={busy} onClick={() => demoLogin(a)}><span>{a.label}</span><span className="muted small">{a.email}</span></button>)}
@@ -506,8 +413,8 @@ export function CompleteProfile() {
 }
 
 // Under a code box: "Code expires in 9:41" and "Resend in 0:28", then a "Resend code" link.
-const CODE_LIFE_S = 600, RESEND_WAIT_S = 30;
-function CodeTimer({ sentAt, onResend, hint, life = CODE_LIFE_S }) {
+export const CODE_LIFE_S = 600, RESEND_WAIT_S = 30;
+export function CodeTimer({ sentAt, onResend, hint, life = CODE_LIFE_S }) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
   const gone = Math.floor((now - sentAt) / 1000);
