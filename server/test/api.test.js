@@ -19,7 +19,9 @@ const DB = process.env.DATABASE_URL;
 if (!DB || !/test/.test(DB)) throw new Error("Set DATABASE_URL to a database whose name contains 'test' (it will be wiped)");
 const PASSWORD = "TestPass1234";
 const procs = [];
-const PORTS = { all: 18080, customer: 18081, partner: 18082, admin: 18083, night: 18084 };
+const PORTS = { all: 18080, customer: 18081, partner: 18082, admin: 18083, night: 18084, inbound: 18085 };
+// "inbound": customer server where the person sends the code TO our WhatsApp (reply mode, webhook signed with WA_APP_SECRET)
+const INBOUND_ENV = { WA_VERIFY: "on", WA_BUSINESS_NUMBER: "918985012473", WA_APP_SECRET: "test-app-secret", WA_WEBHOOK_TOKEN: "test-hook-token" };
 // a fake WhatsApp Cloud API: records every message the servers send (login codes, updates)
 const WA_PORT = 18090;
 const waSent = [];
@@ -49,7 +51,7 @@ async function startServer(service) {
   const target = process.env.LP_TEST_TARGET;
   const entry = target === "worker" ? "test/worker-bridge.js" : target === "edge" || target === "deno" ? "test/edge-bridge.js" : "src/index.js";
   const [cmd, args] = target === "deno" ? ["deno", ["run", "-A", "--config", "deno.json", entry]] : [process.execPath, [entry]];
-  const p = spawn(cmd, args, { cwd: root, env: { ...process.env, ...WA_ENV, SERVICE: service === "night" ? "customer" : service, ...(service === "night" ? { WA_VERIFY: "on" } : { CUSTOMER_PASS: "on" }), PORT: String(PORTS[service]), LOG_LEVEL: "error", SIGNUP: "open", IP_LIMIT_MULTIPLIER: "20", RUN_WORKER: service === "night" ? "0" : "1", ...hours }, stdio: ["ignore", "inherit", "inherit"] });
+  const p = spawn(cmd, args, { cwd: root, env: { ...process.env, ...WA_ENV, SERVICE: service === "night" || service === "inbound" ? "customer" : service, ...(service === "night" ? { WA_VERIFY: "on" } : service === "inbound" ? INBOUND_ENV : { CUSTOMER_PASS: "on" }), PORT: String(PORTS[service]), LOG_LEVEL: "error", SIGNUP: "open", IP_LIMIT_MULTIPLIER: "20", RUN_WORKER: service === "night" || service === "inbound" ? "0" : "1", ...hours }, stdio: ["ignore", "inherit", "inherit"] });
   procs.push(p);
   for (let i = 0; i < 50; i++) {
     try { if ((await fetch(`http://localhost:${PORTS[service]}/healthz`)).ok) return; } catch { /* starting */ }
@@ -784,6 +786,40 @@ test("if Meta refuses the WhatsApp template, sign-up still works with the e-mail
   const me = client("night"); me.token = ok.data.token;
   const prof = (await me.get("/api/me")).data;
   assert.equal(prof.phoneVerified, false); assert.equal(prof.emailVerified, true); assert.equal(prof.whatsappOptIn, true);
+});
+
+test("reply mode: the person sends the code to our WhatsApp, the signed webhook unlocks it, sign-up works", async () => {
+  const { createHmac } = await import("node:crypto");
+  const n = client("inbound");
+  const cfg = (await n.get("/api/config")).data;
+  assert.equal(cfg.phoneChannel, "whatsapp"); assert.equal(cfg.phoneMode, "reply");
+  assert.equal(cfg.whatsappLogin, false, "WhatsApp is only for verifying the number here");
+  // Meta's one-time webhook check
+  const hook = (q) => fetch(`http://localhost:${PORTS.inbound}/api/whatsapp/webhook?${q}`);
+  assert.equal(await (await hook("hub.mode=subscribe&hub.verify_token=test-hook-token&hub.challenge=1158201444")).text(), "1158201444");
+  assert.equal((await hook("hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=1")).status, 403);
+  const s = await n.post("/api/auth/otp/send-phone", { phone: "9812345681", optIn: true });
+  assert.equal(s.status, 200, JSON.stringify(s.data)); assert.equal(s.data.mode, "reply");
+  const code = s.data.code;
+  assert.match(s.data.link, /^https:\/\/wa\.me\/918985012473\?text=LastPick%20code%20\d{6}$/);
+  const base = { email: "reply@test.lastpick.in", password: "longpassword", name: "Reply Mode", phone: "9812345681", consent: fullConsent(), waOptIn: true };
+  // knowing the code is not enough: nothing arrived on WhatsApp yet
+  assert.equal((await n.post("/api/auth/otp/phone-status", { phone: "9812345681", code })).data.verified, false);
+  assert.equal((await n.post("/api/auth/signup", { ...base, phoneOtp: code })).status, 400);
+  const post = (payload, secret = "test-app-secret") => { const raw = JSON.stringify(payload);
+    return fetch(`http://localhost:${PORTS.inbound}/api/whatsapp/webhook`, { method: "POST", headers: { "Content-Type": "application/json", "X-Hub-Signature-256": "sha256=" + createHmac("sha256", secret).update(raw).digest("hex") }, body: raw }); };
+  const msg = (from, text) => ({ object: "whatsapp_business_account", entry: [{ changes: [{ field: "messages", value: { messages: [{ from, type: "text", text: { body: text } }] } }] }] });
+  // a forged webhook (wrong secret) and a message from ANOTHER number change nothing
+  assert.equal((await post(msg("919812345681", `LastPick code ${code}`), "forged")).status, 403);
+  assert.equal((await post(msg("919812345682", `LastPick code ${code}`))).status, 200);
+  assert.equal((await n.post("/api/auth/otp/phone-status", { phone: "9812345681", code })).data.verified, false);
+  // the real message from the person's own WhatsApp
+  assert.equal((await post(msg("919812345681", `LastPick code ${code}`))).status, 200);
+  assert.equal((await n.post("/api/auth/otp/phone-status", { phone: "9812345681", code })).data.verified, true);
+  const ok = await n.post("/api/auth/signup", { ...base, phoneOtp: code });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  const me = client("inbound"); me.token = ok.data.token;
+  assert.equal((await me.get("/api/me")).data.phoneVerified, true);
 });
 
 test("KYC: verify the mobile number later from the account page (WhatsApp code)", async () => {

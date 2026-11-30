@@ -54,7 +54,7 @@ export async function setMaintenance(body, by) {
 
 // called before every API request (both runtimes)
 export async function guardMaintenance(method, pathname) {
-  if (method === "GET" || method === "OPTIONS" || SERVICE === "admin" || pathname.startsWith("/api/admin")) return;
+  if (method === "GET" || method === "OPTIONS" || SERVICE === "admin" || pathname.startsWith("/api/admin") || pathname === "/api/whatsapp/webhook") return;
   const m = await maintenanceNow();
   if (!m.active) return;
   const app = SERVICE === "partner" ? "partner" : SERVICE === "customer" ? "customer" : null;

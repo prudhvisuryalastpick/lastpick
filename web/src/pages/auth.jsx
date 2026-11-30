@@ -4,7 +4,7 @@ import { Brand } from "../lib/brand.jsx";
 import { useEffect, useRef, useState } from "react";
 import { api, isLive } from "../api/index.js";
 import { DEMO_ACCOUNTS } from "../api/index.js";
-import { Sheet, SocialLinks, Spinner } from "../components.jsx";
+import { Sheet, SocialLinks, Spinner, WaReplyBox } from "../components.jsx";
 import { CATEGORIES, APP_NAME, IS_ADMIN_APP, IS_OWNER_APP, IS_SUPPORT_APP, OTP_LOGIN, PLANS } from "../lib/config.js";
 import { errText, indianPhone, mobileProblem, prettyPhone, rupee, typePhone, validPhone } from "../lib/format.js";
 import { navigate, useApp } from "../state.jsx";
@@ -124,6 +124,10 @@ export function Login({ next = "/", start }) {
   const phoneWord = viaWa ? "WhatsApp" : "SMS";
   const [phoneCode, setPhoneCode] = useState("");
   const [phoneSentAt, setPhoneSentAt] = useState(0);
+  // reply mode: the person sends the code to our WhatsApp (works while Meta hasn't approved our code template)
+  const replyMode = config?.phoneMode === "reply";
+  const [waStart, setWaStart] = useState(null);
+  const [waDone, setWaDone] = useState(false);
   const [password2, setPassword2] = useState("");
   const [waOk, setWaOk] = useState(false); // agreed to get codes and account messages on WhatsApp
   // "Is this your correct mobile number?" asked once before the code is sent
@@ -191,7 +195,7 @@ export function Login({ next = "/", start }) {
     if (password.length < 8) return setErr("Password must be at least 8 characters");
     if (password2 !== password) return setErr("Passwords don't match. Type the same password in both boxes.");
     if (IS_OWNER_APP && !photo) return setErr("Please add a photo of your shop");
-    if (phoneWanted && viaWa && !waOk) return setErr("Please tick the WhatsApp box to get your code on WhatsApp");
+    if (phoneWanted && viaWa && !waOk) return setErr(replyMode ? "Please tick the WhatsApp box to verify your mobile number" : "Please tick the WhatsApp box to get your code on WhatsApp");
     if (IS_OWNER_APP && !bizType) return setErr("Choose your business type");
     if (!consent.adult || !consent.agree || !consent.platform) return setErr("Please tick all the boxes to continue");
     try { if (IS_OWNER_APP) localStorage.setItem(BIZ_TYPE_KEY, bizType); } catch { /* ignore */ }
@@ -205,16 +209,17 @@ export function Login({ next = "/", start }) {
         if (sent) setEmailSentAt(Date.now());
         // and an SMS code to the mobile (when switched on)
         if (phoneOn) {
-          try { const r = await api.sendSmsOtp(mobile, waOk); if (r?.skipped) { setPhoneSkipped(true); skippedNow = true; } else setPhoneSentAt(Date.now()); }
+          try { const r = await api.sendSmsOtp(mobile, waOk); if (r?.skipped) { setPhoneSkipped(true); skippedNow = true; } else { setPhoneSentAt(Date.now()); if (r?.mode === "reply") { setWaStart(r); setWaDone(false); setPhoneCode(""); } } }
           catch (x) { setBusy(false); return setErr(errText(x)); }
         }
         if (sent || phoneOn) {
           setCodeSent(true);
-          toast(sent && phoneOn && !skippedNow ? `We sent a code to your e-mail and a ${phoneWord} code to your mobile` : sent ? `We sent a 6-digit code to ${email.trim()}` : `We sent a ${phoneWord} code to your mobile`);
+          toast(sent && phoneOn && !skippedNow && replyMode ? "We sent a code to your e-mail. Now verify your mobile on WhatsApp." : sent && phoneOn && !skippedNow ? `We sent a code to your e-mail and a ${phoneWord} code to your mobile` : sent ? `We sent a 6-digit code to ${email.trim()}` : replyMode ? "Now verify your mobile on WhatsApp" : `We sent a ${phoneWord} code to your mobile`);
           setBusy(false); return;
         }
       } else {
         if (emailSentAt && !/^\d{6}$/.test(otp.trim())) { setBusy(false); return setErr("Enter the 6-digit code from the e-mail"); }
+        if (phoneOn && replyMode && !waDone) { setBusy(false); return setErr("Send the WhatsApp message first (tap \"Open WhatsApp and send\"), then come back here."); }
         if (phoneOn && !/^\d{6}$/.test(phoneCode.trim())) { setBusy(false); return setErr(`Enter the 6-digit code from ${viaWa ? "WhatsApp" : "the SMS"}`); }
       }
       await api.signUp({ email, password, name: name.trim(), phone: mobile, consent: consentPayload(consent), otp: otp.trim(), phoneOtp: phoneOn ? phoneCode.trim() : undefined, photo: IS_OWNER_APP ? photo : undefined, waOptIn: phoneWanted && viaWa ? waOk : undefined });
@@ -323,7 +328,7 @@ export function Login({ next = "/", start }) {
             <span className="note">You'll post offers in this category. You can change it in your business details.</span></div>}
           <div className="fld"><label htmlFor="su-name">{IS_OWNER_APP ? "Owner name" : "Your name"}</label><input id="su-name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></div>
           <div className="fld"><label htmlFor="su-phone">Mobile number</label><div className="pfx"><span aria-hidden="true">+91</span><input id="su-phone" inputMode="numeric" autoComplete="tel-national" maxLength={14} placeholder="98765 43210" value={typePhone(mobile)} disabled={codeSent} onChange={(e) => { setMobile(typePhone(e.target.value)); mobileOk.current = ""; }} /></div>
-            <span className="hint">{phoneOn ? `We'll send a 6-digit code to this number on ${phoneWord} to check it.` : "Saved for your account. Not checked with a code."}</span></div>
+            <span className="hint">{phoneOn && replyMode ? "You'll verify it by sending us one WhatsApp message from this number." : phoneOn ? `We'll send a 6-digit code to this number on ${phoneWord} to check it.` : "Saved for your account. Not checked with a code."}</span></div>
           <div className="fld"><label htmlFor="su-email">E-mail</label><input id="su-email" type="email" autoComplete="email" value={email} disabled={codeSent} onChange={(e) => setEmail(e.target.value)} /></div>
           <div className="fld"><label htmlFor="su-pass">Password (8+ characters)</label><input id="su-pass" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></div>
           <div className="fld"><label htmlFor="su-pass2">Confirm password</label><input id="su-pass2" type="password" autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)}
@@ -332,13 +337,16 @@ export function Login({ next = "/", start }) {
           <ConsentBoxes value={consent} onChange={setConsent} />
           {phoneWanted && viaWa && <label style={{ display: "flex", gap: 10, alignItems: "flex-start", background: "#fff", borderRadius: 14, padding: "11px 12px", fontSize: 12.5, lineHeight: 1.45, cursor: "pointer" }}>
             <input type="checkbox" checked={waOk} onChange={(e) => setWaOk(e.target.checked)} style={{ width: 20, height: 20, flex: "none", accentColor: "var(--brand-2)" }} />
-            <span>I agree to get my verification codes and account messages (approvals, receipts) from {APP_NAME} on WhatsApp at this number. I can stop them any time.</span>
+            <span>{replyMode ? <>I'll send one WhatsApp message to {APP_NAME} from this number to verify it. It's used <b>only to verify my number</b>: {APP_NAME} doesn't keep the WhatsApp message or chat, and sends everything else by e-mail.</> : <>I agree to get my verification codes and account messages (approvals, receipts) from {APP_NAME} on WhatsApp at this number. I can stop them any time.</>}</span>
           </label>}
           </div>
           {codeSent && emailSentAt > 0 && <div className="fld"><label htmlFor="su-otp">{phoneWanted ? "1. E-mail code" : "6-digit code"}</label>
             <input id="su-otp" className="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))} placeholder="••••••" autoFocus />
             <CodeTimer sentAt={emailSentAt} hint="Didn't get it? Check spam." onResend={async () => { try { await api.sendEmailOtp(email); setOtp(""); setEmailSentAt(Date.now()); toast("New e-mail code sent"); } catch (x) { setErr(errText(x)); } }} /></div>}
-          {codeSent && phoneOn && <div className="fld"><label htmlFor="su-sms">2. {viaWa ? "WhatsApp code" : "Mobile code"} (sent to {prettyPhone(indianPhone(mobile) || mobile)})</label>
+          {codeSent && phoneOn && replyMode && <div className="fld"><label>2. Verify your mobile on WhatsApp</label>
+            <WaReplyBox start={waStart} phone={mobile} verified={waDone} onVerified={(c) => { setPhoneCode(c); setWaDone(true); toast("Mobile number verified"); }}
+              onNewCode={async () => { try { const r = await api.sendSmsOtp(mobile, waOk); if (r?.mode === "reply") { setWaStart(r); setWaDone(false); setPhoneCode(""); toast("New code ready"); } } catch (x) { setErr(errText(x)); } }} /></div>}
+          {codeSent && phoneOn && !replyMode && <div className="fld"><label htmlFor="su-sms">2. {viaWa ? "WhatsApp code" : "Mobile code"} (sent to {prettyPhone(indianPhone(mobile) || mobile)})</label>
             <input id="su-sms" className="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={phoneCode} onChange={(e) => setPhoneCode(e.target.value.replace(/\D/g, ""))} placeholder="123456" />
             <CodeTimer sentAt={phoneSentAt} hint="Check the number is right." onResend={async () => { try { await api.sendSmsOtp(mobile, waOk); setPhoneCode(""); setPhoneSentAt(Date.now()); toast(`New ${phoneWord} code sent`); } catch (x) { setErr(errText(x)); } }} /></div>}
           {codeSent && phoneWanted && phoneSkipped && <div className="fld"><label>2. {phoneWord} code</label>
@@ -346,9 +354,9 @@ export function Login({ next = "/", start }) {
               <div><button type="button" className="link small" disabled={busy} onClick={async () => { try { const r = await api.sendSmsOtp(mobile, waOk); if (!r?.skipped) { setPhoneSkipped(false); setPhoneSentAt(Date.now()); toast(`${phoneWord} code sent`); } else toast(`Still couldn't send the ${phoneWord} code`); } catch (x) { setErr(errText(x)); } }}>Try {phoneWord} again</button></div></div></div>}
           {codeSent && phoneWanted && viaWa && !waOk && <label style={{ display: "flex", gap: 10, alignItems: "flex-start", background: "#fff", borderRadius: 14, padding: "11px 12px", fontSize: 12.5, lineHeight: 1.45, cursor: "pointer" }}>
             <input type="checkbox" checked={waOk} onChange={(e) => setWaOk(e.target.checked)} style={{ width: 20, height: 20, flex: "none", accentColor: "var(--brand-2)" }} />
-            <span>I agree to get my verification codes and account messages (approvals, receipts) from {APP_NAME} on WhatsApp at this number. I can stop them any time.</span>
+            <span>{replyMode ? <>I'll send one WhatsApp message to {APP_NAME} from this number to verify it. It's used <b>only to verify my number</b>: {APP_NAME} doesn't keep the WhatsApp message or chat, and sends everything else by e-mail.</> : <>I agree to get my verification codes and account messages (approvals, receipts) from {APP_NAME} on WhatsApp at this number. I can stop them any time.</>}</span>
           </label>}
-          {codeSent && <button type="button" className="link small" style={{ alignSelf: "flex-start" }} onClick={() => { setCodeSent(false); setOtp(""); setEmailSentAt(0); setPhoneCode(""); setPhoneSentAt(0); setErr(""); }}>Change e-mail or mobile number</button>}
+          {codeSent && <button type="button" className="link small" style={{ alignSelf: "flex-start" }} onClick={() => { setCodeSent(false); setOtp(""); setEmailSentAt(0); setPhoneCode(""); setPhoneSentAt(0); setWaStart(null); setWaDone(false); setErr(""); }}>Change e-mail or mobile number</button>}
           {codeSent && <div className="box small">🔒 Never share this code. {APP_NAME} and businesses will never ask for it.</div>}
           {err && <div className="error">{err}</div>}
           <button className="btn main" disabled={busy}>{busy ? "Please wait…" : codeSent ? "Verify and create account" : phoneOn ? "Continue →" : "Continue →"}</button>

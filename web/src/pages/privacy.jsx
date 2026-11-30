@@ -16,7 +16,7 @@ const operator = LEGAL.operator || `${APP_NAME} (operator name to be added)`;
 
 // What we collect and why: shown at sign-up, in the consent gate and in the full notice.
 export const NOTICE_ITEMS = [
-  { data: "Name, e-mail and mobile number", why: "To create your account and log you in. Your e-mail is checked with a one-time code; your mobile number is saved for login and contact, and is not checked with a code for now. Businesses never get your number; they see only your name if you tap \"I'm interested\"." },
+  { data: "Name, e-mail and mobile number", why: "To create your account and log you in. Your e-mail is checked with a one-time code; your mobile number is saved for login and contact, and is checked once: you send one WhatsApp message with a code from your number to LastPick. That message is used only to check the number; we don't keep the WhatsApp message or chat, and we don't send you WhatsApp messages (all our messages come by e-mail). Businesses never get your number; they see only your name if you tap \"I'm interested\"." },
   { data: "Business details: name, address, pincode, map location, contact number (business accounts)", why: "To show your offers to customers nearby. Your business contact number is shown to logged-in customers." },
   { data: "Photo of the shop (business accounts)", why: "For KYC: to check the business is real. Seen only by you and the LastPick team, never shown to customers." },
   { data: "Your location", why: "Needed to show offers within 30 km of you. Sent only rounded to about 1 km to find offers, and to OpenStreetMap to show your area name and pincode. We don't store it." },
@@ -137,7 +137,7 @@ export function Privacy() {
         <NoticeList />
         <h2>Who can see or receive your data</h2>
         <p><b>Businesses</b> never get your number. They see only your name, and only if you tap "I'm interested" on their offer. <b>Customers</b> who are logged in can see a business's contact number. Reviews show your first name only.</p>
-        <p><b>Service providers</b> who process data for us: Supabase (servers, database and backups, stored in its Mumbai region, India), Cloudflare (delivers the website and app pages securely, and stores photos and older offer history in R2), Brevo (sends sign-up codes, password-reset codes, receipts and account e-mails; it receives only your e-mail address and the message); and Razorpay (our payment gateway: handles card, UPI and netbanking details when you pay for a plan; it receives your name, e-mail, mobile and the amount). We never see or store them. We share data with government agencies only when Indian law requires it.</p>
+        <p><b>Service providers</b> who process data for us: Supabase (servers, database and backups, stored in its Mumbai region, India), Cloudflare (delivers the website and app pages securely, and stores photos and older offer history in R2), Brevo (sends sign-up codes, password-reset codes, receipts and account e-mails; it receives only your e-mail address and the message); Meta (WhatsApp, only to check your mobile number: it passes us the code you send from your WhatsApp and the number it came from); and Razorpay (our payment gateway: handles card, UPI and netbanking details when you pay for a plan; it receives your name, e-mail, mobile and the amount). We never see or store them. We share data with government agencies only when Indian law requires it.</p>
         <h2>How long we keep it</h2>
         <table className="admin small" style={{ width: "100%" }}>
           <tbody>

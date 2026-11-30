@@ -100,8 +100,9 @@ function readBody(req) {
     });
     req.on("end", () => {
       if (chunks.tooBig) return;
-      if (!chunks.length) return resolve({});
-      try { resolve(JSON.parse(Buffer.concat(chunks).toString("utf8"))); } catch { reject(new HttpError(400, "Bad request", "invalid-argument")); }
+      if (!chunks.length) return resolve({ body: {}, raw: "" });
+      const raw = Buffer.concat(chunks).toString("utf8");
+      try { resolve({ body: JSON.parse(raw), raw }); } catch { reject(new HttpError(400, "Bad request", "invalid-argument")); }
     });
     req.on("error", reject);
   });
@@ -182,9 +183,9 @@ export function makeHandler(router, { webDir, guard } = {}) {
       const cls = route.opts.limit || (req.method === "GET" ? "default" : "write");
       if (!ipAllow(ip, "default") || (cls !== "default" && !ipAllow(ip, cls))) throw tooMany();
 
-      const body = ["POST", "PUT", "PATCH"].includes(req.method) ? await readBody(req) : {};
+      const { body, raw } = ["POST", "PUT", "PATCH"].includes(req.method) ? await readBody(req) : { body: {}, raw: "" };
       const auth = await userFromRequest(req);
-      const ctx = { req, res, ip, params, body, query: Object.fromEntries(url.searchParams), user: auth.user || null, authReason: auth.reason || null, userAgent: String(req.headers["user-agent"] || "").slice(0, 200) };
+      const ctx = { req, res, ip, params, body, raw, query: Object.fromEntries(url.searchParams), user: auth.user || null, authReason: auth.reason || null, userAgent: String(req.headers["user-agent"] || "").slice(0, 200) };
       await guardMaintenance(req.method, pathname);
       const out = await route.handler(ctx);
       if (res.headersSent) return;
@@ -237,15 +238,15 @@ export async function handleFetch(router, request, { ip: givenIp, guard } = {}) 
     const cls = route.opts.limit || (request.method === "GET" ? "default" : "write");
     if (!ipAllow(ip, "default") || (cls !== "default" && !ipAllow(ip, cls))) throw tooMany();
 
-    let body = {};
+    let body = {}, text = "";
     if (["POST", "PUT", "PATCH"].includes(request.method)) {
-      const text = await request.text();
+      text = await request.text();
       if (text.length > MAX_BODY) throw new HttpError(413, "That's too large.", "invalid-argument");
       if (text) { try { body = JSON.parse(text); } catch { throw new HttpError(400, "Bad request", "invalid-argument"); } }
     }
     const auth = await userFromRequest(req);
     const res = { headersSent: false, setHeader() {} };
-    const ctx = { req, res, ip, params, body, query: Object.fromEntries(url.searchParams), user: auth.user || null, authReason: auth.reason || null, userAgent: String(request.headers.get("user-agent") || "").slice(0, 200) };
+    const ctx = { req, res, ip, params, body, raw: text, query: Object.fromEntries(url.searchParams), user: auth.user || null, authReason: auth.reason || null, userAgent: String(request.headers.get("user-agent") || "").slice(0, 200) };
     await guardMaintenance(request.method, pathname);
     const out = await route.handler(ctx);
     return json(200, out === undefined ? { ok: true } : out, { ...cors, ...(route.opts.cache ? { "Cache-Control": route.opts.cache } : {}) });

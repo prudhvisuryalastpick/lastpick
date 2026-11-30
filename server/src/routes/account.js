@@ -4,13 +4,16 @@ import { singleDeviceOn } from "../settings.js";
 import { notify } from "../notify.js";
 import crypto from "node:crypto";
 import { checkPassword, hashPassword, issueToken, needUser } from "../auth.js";
-import { MAIL_FROM, SERVICE, SIGNUP, SMS_SENDER, WA_DAILY_CAP, WA_LOGIN, WA_VERIFY } from "../config.js";
+import { MAIL_FROM, SERVICE, SIGNUP, SMS_SENDER, WA_BUSINESS_NUMBER, WA_DAILY_CAP, WA_LOGIN, WA_VERIFY, WA_WEBHOOK_TOKEN } from "../config.js";
 import { mailProvider, sendEmail, sendSms } from "../mail.js";
-import { sendWhatsAppCode, whatsappOn } from "../whatsapp.js";
+import { inboundLink, inboundOn, inboundText, replyText, sendWhatsAppCode, webhookSignatureOk, whatsappOn } from "../whatsapp.js";
 // WhatsApp login is kept but only used when WA_LOGIN=on (and the WhatsApp keys are set)
-const waLogin = () => WA_LOGIN && whatsappOn();
+// while "send us the code on WhatsApp" is on, WhatsApp is used ONLY to verify mobile numbers (no WhatsApp login, no updates)
+const waLogin = () => WA_LOGIN && whatsappOn() && !inboundOn();
 // how the mobile number is checked at sign-up: a WhatsApp code (WA_VERIFY=on), or not at all
-const phoneChannel = () => (WA_VERIFY && whatsappOn() ? "whatsapp" : "");
+const phoneChannel = () => (WA_VERIFY && (inboundOn() || whatsappOn()) ? "whatsapp" : "");
+// "reply": the customer sends the code to our WhatsApp number (works without Meta's template approval); "send": we send it
+const phoneMode = () => (phoneChannel() === "whatsapp" && inboundOn() ? "reply" : phoneChannel() ? "send" : "");
 const PHOTO_MAX = 1_400_000; // data URL characters (~1 MB); the apps shrink photos to about 200 KB first
 import { many, one, q, tx } from "../db.js";
 import { log } from "../log.js";
@@ -42,7 +45,7 @@ async function profile(id) {
   return {
     id: u.id, name: u.name, phone: u.phone, email: u.email || "", role: u.role, regions: u.regions || [], areaCities: u.area_cities || [], areaPincodes: u.area_pincodes || [],
     trialEndsAt: ms(u.trial_ends_at), consentVersion: u.consent?.version || null, partnerConsentVersion: u.partner_consent?.version || null,
-    phoneVerified: !!u.phone_verified_at, emailVerified: !!u.email, whatsappOptIn: !!u.whatsapp_optin_at, phoneCheck: phoneChannel(), needsProfile: !u.name, lastLoginAt: ms(u.last_login_at), lastLoginDevice: u.last_login_device || "",
+    phoneVerified: !!u.phone_verified_at, emailVerified: !!u.email, whatsappOptIn: !!u.whatsapp_optin_at, phoneCheck: phoneChannel(), phoneMode: phoneMode(), needsProfile: !u.name, lastLoginAt: ms(u.last_login_at), lastLoginDevice: u.last_login_device || "",
     hasPhoto: !!(await one("SELECT 1 FROM user_photos WHERE user_id = $1", [id])),
   };
 }
@@ -148,6 +151,61 @@ export function accountRoutes(r) {
     return { sent: true, to: maskEmail(email), expiresIn: 600 };
   }, { limit: "auth" });
 
+  // ---------- "send us the code on WhatsApp" (reply mode) ----------
+  // 1. the app gets a code and a wa.me link; the person sends "LastPick code 123456" from THEIR WhatsApp to ours.
+  //    The code waits as "wain:+91…" (not usable yet).
+  // 2. Meta posts the message to /api/whatsapp/webhook. If it came from that same number with that code, the code
+  //    becomes a normal "wav:+91…" code, exactly as if we had sent it, and sign-up / KYC check it as before.
+  //    Knowing the code alone is useless: only a message from the number's own WhatsApp unlocks it.
+  const startInbound = async (phone) => {
+    const code = String(crypto.randomInt(100000, 1000000));
+    const key = "wain:" + phone;
+    await q("DELETE FROM otp_codes WHERE email = $1", ["wav:" + phone]);
+    await q(`INSERT INTO otp_codes (email, code_hash, expires_at) VALUES ($1, $2, now() + interval '10 minutes')
+             ON CONFLICT (email) DO UPDATE SET code_hash = $2, expires_at = now() + interval '10 minutes', attempts = 0, created_at = now()`,
+      [key, codeHash(key, code)]);
+    return { sent: true, channel: "whatsapp", mode: "reply", code, text: inboundText(code), link: inboundLink(code), number: "+" + WA_BUSINESS_NUMBER, to: maskPhone(phone), expiresIn: 600 };
+  };
+  // the app asks every few seconds: has the WhatsApp message arrived?
+  r.post("/api/auth/otp/phone-status", async ({ body }) => {
+    const phone = indianPhone(body?.phone);
+    const code = String(body?.code || "").trim();
+    if (!phone || !/^\d{6}$/.test(code)) throw bad("Bad request");
+    const key = "wav:" + phone;
+    const row = await one("SELECT code_hash FROM otp_codes WHERE email = $1 AND expires_at > now()", [key]);
+    return { verified: !!row && row.code_hash === codeHash(key, code) };
+  }, { limit: "default" });
+  // Meta checks the webhook once when it's set up (GET with hub.challenge)
+  r.get("/api/whatsapp/webhook", async ({ query }) => {
+    if (!WA_WEBHOOK_TOKEN || query["hub.mode"] !== "subscribe" || query["hub.verify_token"] !== WA_WEBHOOK_TOKEN) throw denied("Forbidden");
+    const ch = String(query["hub.challenge"] || "");
+    return /^\d{1,15}$/.test(ch) ? Number(ch) : ch;
+  });
+  // Meta delivers incoming WhatsApp messages here (signed with the app secret)
+  r.post("/api/whatsapp/webhook", async ({ req, raw, body }) => {
+    if (!webhookSignatureOk(raw, req.headers["x-hub-signature-256"])) { log.warn("whatsapp webhook bad signature"); throw denied("Forbidden"); }
+    for (const entry of body?.entry || []) for (const ch of entry?.changes || []) for (const m of ch?.value?.messages || []) {
+      try {
+        const phone = indianPhone(m.from);
+        const code = String(m?.text?.body || m?.button?.text || "").match(/\b(\d{6})\b/)?.[1];
+        if (!phone || !code) continue;
+        const inKey = "wain:" + phone;
+        const row = await one("SELECT code_hash FROM otp_codes WHERE email = $1 AND expires_at > now()", [inKey]);
+        if (!row || row.code_hash !== codeHash(inKey, code)) {
+          if (row) await replyText(m.from, "That code doesn't match. Please go back to LastPick and tap \"Open WhatsApp and send\" again.\n\nNeed help? support@lastpick.in");
+          continue;
+        }
+        const key = "wav:" + phone;
+        await q(`INSERT INTO otp_codes (email, code_hash, expires_at) VALUES ($1, $2, now() + interval '10 minutes')
+                 ON CONFLICT (email) DO UPDATE SET code_hash = $2, expires_at = now() + interval '10 minutes', attempts = 0, created_at = now()`,
+          [key, codeHash(key, code)]);
+        await q("DELETE FROM otp_codes WHERE email = $1", [inKey]);
+        await replyText(m.from, "✅ Your mobile number is verified. Go back to LastPick to continue.\n\nNeed help? support@lastpick.in");
+      } catch (e) { log.error("whatsapp webhook message failed", { error: e.message }); }
+    }
+    return { ok: true };
+  }, { limit: "default" });
+
   // Mobile number check at sign-up: a random 6-digit code on WhatsApp ("wav:+91…") or by SMS ("sms:+91…"),
   // stored like the e-mail codes. The app calls /api/auth/otp/send-phone; send-sms is the older name.
   const sendPhoneCode = async ({ body, ip }) => {
@@ -162,6 +220,7 @@ export function accountRoutes(r) {
     await limit("phone:" + phone, "sms", 4, 3600, "Too many codes for this number. Try again in an hour.");
     await limit("phone:" + phone, "smsGap", 1, 30, "Please wait 30 seconds before asking for another code.");
     if (channel === "whatsapp") await limit("all", "waDay", WA_DAILY_CAP, 86400, "Codes are busy right now. Please try again in a little while.");
+    if (phoneMode() === "reply") return startInbound(phone);
     const code = String(crypto.randomInt(100000, 1000000));
     const key = (channel === "whatsapp" ? "wav:" : "sms:") + phone;
     await q(`INSERT INTO otp_codes (email, code_hash, expires_at) VALUES ($1, $2, now() + interval '10 minutes')
@@ -209,7 +268,7 @@ export function accountRoutes(r) {
     if (photo !== null && !isDataImage(photo, PHOTO_MAX)) throw bad("Please add a clear JPEG or PNG photo of your shop (under 1 MB)");
     if (SERVICE === "partner" && !photo) throw bad("Please add a photo of your shop");
     const channel = phoneChannel(); // the mobile number is checked with a WhatsApp or SMS code, when switched on
-    if (channel === "whatsapp" && body.waOptIn !== true) throw bad("Please tick the WhatsApp box to get your code on WhatsApp");
+    if (channel === "whatsapp" && body.waOptIn !== true) throw bad("Please tick the WhatsApp box to verify your mobile number on WhatsApp");
     // WhatsApp sending was skipped for this number (our side not ready): sign up without the mobile code
     const waSkipped = channel === "whatsapp" && !!(await one(
       "SELECT 1 FROM rate_limits WHERE key = $1 AND action = 'waSkip' AND window_start > now() - interval '30 minutes'", ["phone:" + phone]));
@@ -349,6 +408,7 @@ export function accountRoutes(r) {
     if (channel === "whatsapp" && ctx.body?.optIn !== true) throw bad("Please agree to get your code on WhatsApp");
     await limit("phone:" + u.phone, "sms", 4, 3600, "Too many codes for this number. Try again in an hour.");
     await limit("phone:" + u.phone, "smsGap", 1, 30, "Please wait 30 seconds before asking for another code.");
+    if (phoneMode() === "reply") { await q("UPDATE users SET whatsapp_optin_at = COALESCE(whatsapp_optin_at, now()) WHERE id = $1", [me.id]); return startInbound(u.phone); }
     if (channel === "whatsapp") await limit("all", "waDay", WA_DAILY_CAP, 86400, "Codes are busy right now. Please try again in a little while.");
     const code = String(crypto.randomInt(100000, 1000000));
     const key = (channel === "whatsapp" ? "wav:" : "sms:") + u.phone;
@@ -430,7 +490,7 @@ export function accountRoutes(r) {
   });
   r.get("/api/config", async () => ({
     freeMode: await freeMode(), customersFree: await customersFree(), maintenance: await maintenanceNow(),
-    categoryPhotos: categoryPhotoUrls(await getSetting("category_photos", {})), night: isNight(), hours: BUSINESS_HOURS, alwaysOpen: ALWAYS_OPEN, emailCodes: !!(MAIL_FROM && mailProvider()), phoneCodes: !!phoneChannel(), phoneChannel: phoneChannel(), whatsappLogin: waLogin(), payments: paymentsOn(), googlePlay: googlePlayOn(),
+    categoryPhotos: categoryPhotoUrls(await getSetting("category_photos", {})), night: isNight(), hours: BUSINESS_HOURS, alwaysOpen: ALWAYS_OPEN, emailCodes: !!(MAIL_FROM && mailProvider()), phoneCodes: !!phoneChannel(), phoneChannel: phoneChannel(), phoneMode: phoneMode(), whatsappLogin: waLogin(), payments: paymentsOn(), googlePlay: googlePlayOn(),
   }), { cache: "public, max-age=5" }); // short: a maintenance switch must reach the apps quickly
 
   // ---------- consent ----------

@@ -69,6 +69,11 @@ export const WA_API_VERSION = env.WA_API_VERSION || "v23.0";
 // Most WhatsApp login codes the whole app may send in 24 hours (Meta bills each one, about Rs 0.12). Raise as you grow.
 export const WA_DAILY_CAP = Number(env.WA_DAILY_CAP || 1000);
 export const WA_API_BASE = env.WA_API_BASE || "https://graph.facebook.com"; // tests point this at a fake server
+// "Verify by sending us a WhatsApp message": the customer sends the code TO LastPick's WhatsApp number (no template,
+// no Meta approval, free). Meta tells us through the webhook /api/whatsapp/webhook; WA_APP_SECRET checks it's really Meta.
+export const WA_BUSINESS_NUMBER = String(env.WA_BUSINESS_NUMBER || "").replace(/\D/g, ""); // e.g. 918985012473
+export const WA_APP_SECRET = env.WA_APP_SECRET || "";
+export const WA_WEBHOOK_TOKEN = env.WA_WEBHOOK_TOKEN || "";
 // Razorpay (online payments for Customer Pass and Business Pro). Test keys (rzp_test_…) take no real money.
 export const RAZORPAY_KEY_ID = env.RAZORPAY_KEY_ID || "";
 export const RAZORPAY_KEY_SECRET = env.RAZORPAY_KEY_SECRET || "";

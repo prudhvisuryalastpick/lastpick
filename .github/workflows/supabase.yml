@@ -176,9 +176,17 @@ jobs:
           # Amazon SES is not used: its keys are removed from the functions
           $S unset --yes --project-ref "$SUPABASE_PROJECT_ID" AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SES_REGION >/dev/null 2>&1 || true
           # WhatsApp login switch (off unless the variable WA_LOGIN is "on").
-          # Mobile check by WhatsApp code is switched OFF for now (owner's choice, Nov 2026: e-mail only).
-          # To bring it back, change WA_VERIFY=off below to: WA_VERIFY=${{ vars.WA_VERIFY || 'off' }}
-          $S set --yes --project-ref "$SUPABASE_PROJECT_ID" "WA_LOGIN=${{ vars.WA_LOGIN || 'off' }}" "WA_VERIFY=off" >/dev/null
+          # Mobile number check: the person sends a code FROM their WhatsApp TO LastPick's number (no template, no Meta
+          # approval). It switches on only when the WA_APP_SECRET secret is saved (it proves each message really came from
+          # Meta). WhatsApp is then used ONLY for this check; everything else goes by e-mail (Brevo).
+          # WA_WEBHOOK_TOKEN is not a password: Meta shows it once when the webhook is connected; messages are checked
+          # with WA_APP_SECRET, which stays in GitHub secrets.
+          if [ -n "${{ secrets.WA_APP_SECRET }}" ]; then
+            $S set --yes --project-ref "$SUPABASE_PROJECT_ID" "WA_LOGIN=off" "WA_VERIFY=on" "WA_APP_SECRET=${{ secrets.WA_APP_SECRET }}" \
+              "WA_BUSINESS_NUMBER=${{ vars.WA_BUSINESS_NUMBER || '918985012473' }}" "WA_WEBHOOK_TOKEN=${{ vars.WA_WEBHOOK_TOKEN || 'lastpick-wa-verify-2026' }}" >/dev/null
+          else
+            $S set --yes --project-ref "$SUPABASE_PROJECT_ID" "WA_LOGIN=${{ vars.WA_LOGIN || 'off' }}" "WA_VERIFY=off" >/dev/null
+          fi
           # WhatsApp login codes (Meta Cloud API), only when both secrets are saved in GitHub
           if [ -n "${{ secrets.WA_PHONE_NUMBER_ID }}" ] && [ -n "${{ secrets.WA_ACCESS_TOKEN }}" ]; then
             $S set --yes --project-ref "$SUPABASE_PROJECT_ID" "WA_PHONE_NUMBER_ID=${{ secrets.WA_PHONE_NUMBER_ID }}" "WA_ACCESS_TOKEN=${{ secrets.WA_ACCESS_TOKEN }}" \

@@ -4,7 +4,7 @@ import { SponsoredBanner } from "./revenue.jsx";
 import { StickerHero, IconSticker, PhotoSticker } from "./hero.jsx";
 import { ContactCard } from "./contactus.jsx";
 import { Logo } from "../lib/brand.jsx";
-import { InstallTopButton, useCanInstall, useInstall, JoinedTicker, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, Disclaimer, Empty, MapView, NeedLogin, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip } from "../components.jsx";
+import { InstallTopButton, useCanInstall, useInstall, JoinedTicker, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, Disclaimer, Empty, MapView, NeedLogin, WaReplyBox, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip } from "../components.jsx";
 import { APP_NAME, CATEGORIES, IS_CUSTOMER_APP, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, PARTNER_URL, PLANS, REPORT_REASONS, categoryOf, cityKey } from "../lib/config.js";
 import { HOME_TILES, Icon, catStyle } from "../lib/icons.jsx";
 import { RatingBadge, ReviewSheet, ReviewsBlock } from "./reviews.jsx";
@@ -656,6 +656,7 @@ export function KycStatus({ compact }) {
   const [sent, setSent] = useState(false);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  const [waStart, setWaStart] = useState(null); // reply mode: the person sends the code to our WhatsApp
   if (!profile) return null;
   const viaWa = profile.phoneCheck === "whatsapp";
   const canVerify = !!profile.phoneCheck && !!profile.phone && !profile.phoneVerified;
@@ -664,13 +665,13 @@ export function KycStatus({ compact }) {
   const send = async () => {
     if (viaWa && !agree) return toast("Please tick the WhatsApp box first");
     setBusy(true);
-    try { const r = await api.sendMyPhoneCode(agree); if (r?.verified) { await refresh(); setOpen(false); } else { setSent(true); toast(`Code sent on ${viaWa ? "WhatsApp" : "SMS"}`); } } catch (x) { toast(errText(x)); }
+    try { const r = await api.sendMyPhoneCode(agree); if (r?.verified) { await refresh(); setOpen(false); } else if (r?.mode === "reply") { setWaStart(r); setSent(true); } else { setSent(true); toast(`Code sent on ${viaWa ? "WhatsApp" : "SMS"}`); } } catch (x) { toast(errText(x)); }
     setBusy(false);
   };
-  const verify = async () => {
-    if (!/^\d{6}$/.test(code.trim())) return toast("Enter the 6-digit code");
+  const verify = async (c = code) => {
+    if (!/^\d{6}$/.test(String(c).trim())) return toast("Enter the 6-digit code");
     setBusy(true);
-    try { await api.verifyMyPhone(code); await refresh(); toast("Mobile number verified"); setOpen(false); } catch (x) { toast(errText(x)); }
+    try { await api.verifyMyPhone(c); await refresh(); toast("Mobile number verified"); setOpen(false); } catch (x) { toast(errText(x)); }
     setBusy(false);
   };
   const rows = [
@@ -693,15 +694,15 @@ export function KycStatus({ compact }) {
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <h2 style={{ margin: 0 }}>Verify {prettyPhone(profile.phone)}</h2>
           {!sent ? <>
-            <p className="muted" style={{ margin: 0 }}>We'll send a 6-digit code to this number {viaWa ? "on WhatsApp" : "by SMS"}.</p>
+            <p className="muted" style={{ margin: 0 }}>{profile.phoneMode === "reply" ? "You'll send us one WhatsApp message from this number to prove it's yours." : `We'll send a 6-digit code to this number ${viaWa ? "on WhatsApp" : "by SMS"}.`}</p>
             {viaWa && <label style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: 13, lineHeight: 1.45 }}>
               <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} style={{ width: 20, height: 20, flex: "none" }} />
-              <span>I agree to get my verification codes and account messages from {APP_NAME} on WhatsApp at this number.</span></label>}
-            <button className="btn main" disabled={busy} onClick={send}>{busy ? "Sending…" : "Send code"}</button>
-          </> : <>
+              <span>{profile.phoneMode === "reply" ? <>I'll send one WhatsApp message to {APP_NAME} from this number. It's used <b>only to verify my number</b>: {APP_NAME} doesn't keep the WhatsApp message or chat.</> : `I agree to get my verification codes and account messages from ${APP_NAME} on WhatsApp at this number.`}</span></label>}
+            <button className="btn main" disabled={busy} onClick={send}>{busy ? "Please wait…" : profile.phoneMode === "reply" ? "Continue" : "Send code"}</button>
+          </> : waStart ? <WaReplyBox start={waStart} phone={profile.phone} verified={false} onVerified={(c) => verify(c)} onNewCode={send} /> : <>
             <div className="fld"><label htmlFor="kyc-code">6-digit code from {viaWa ? "WhatsApp" : "SMS"}</label>
               <input id="kyc-code" className="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} placeholder="••••••" autoFocus /></div>
-            <button className="btn main" disabled={busy} onClick={verify}>{busy ? "Checking…" : "Verify"}</button>
+            <button className="btn main" disabled={busy} onClick={() => verify()}>{busy ? "Checking…" : "Verify"}</button>
             <button className="link small" onClick={send} disabled={busy}>Send a new code</button>
           </>}
         </div>
@@ -765,7 +766,10 @@ function AccountInner() {
       <div className="form panel" style={{ margin: "0 14px 6px", padding: 14 }}>
         <div className="fld"><label>Name</label><input value={name} onChange={(e) => setName(e.target.value)} /></div>
         <div className="fld"><label>Phone number</label><div className="pfx"><span aria-hidden="true">+91</span><input inputMode="numeric" autoComplete="tel-national" maxLength={14} value={typePhone(phone)} onChange={(e) => setPhone(typePhone(e.target.value))} placeholder="10-digit mobile number" /></div>
-          <span className="hint">Never shown to businesses.</span></div>
+          {profile?.phoneCheck && profile?.phone && !profile?.phoneVerified
+            ? <span className="hint" style={{ color: "var(--warn)", fontWeight: 800 }}>⚠️ Mobile number is not verified. Tap "Verify mobile number" in KYC.</span>
+            : profile?.phoneCheck && profile?.phoneVerified ? <span className="hint" style={{ color: "var(--ok)", fontWeight: 800 }}>✓ Mobile number verified · Never shown to businesses.</span>
+            : <span className="hint">Never shown to businesses.</span>}</div>
         {dirty && <button className="btn dark" disabled={saving} onClick={save}>{saving ? "Saving…" : "Save changes"}</button>}
       </div>
 
