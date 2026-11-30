@@ -6,7 +6,7 @@ import crypto from "node:crypto";
 import { checkPassword, hashPassword, issueToken, needUser } from "../auth.js";
 import { MAIL_FROM, SERVICE, SIGNUP, SMS_SENDER, WA_BUSINESS_NUMBER, WA_DAILY_CAP, WA_LOGIN, WA_VERIFY, WA_WEBHOOK_TOKEN } from "../config.js";
 import { mailProvider, sendEmail, sendSms } from "../mail.js";
-import { inboundLink, inboundOn, inboundText, replyText, sendWhatsAppCode, webhookSignatureOk, whatsappOn } from "../whatsapp.js";
+import { appUrl, inboundLink, inboundOn, inboundText, replyText, sendWhatsAppCode, webhookSignatureOk, whatsappOn } from "../whatsapp.js";
 // WhatsApp login is kept but only used when WA_LOGIN=on (and the WhatsApp keys are set)
 // while "send us the code on WhatsApp" is on, WhatsApp is used ONLY to verify mobile numbers (no WhatsApp login, no updates)
 const waLogin = () => WA_LOGIN && whatsappOn() && !inboundOn();
@@ -142,6 +142,8 @@ export function accountRoutes(r) {
     const email = normEmail(body?.email);
     if (!validEmail(email)) throw bad("Please enter a valid email");
     await checkCode(email, body?.code, true);
+    // checked codes stay usable for 30 minutes, so there's time to fill in the rest of the sign-up form
+    await q("UPDATE otp_codes SET expires_at = greatest(expires_at, now() + interval '30 minutes') WHERE email = $1", [email]);
     return { ok: true };
   }, { limit: "auth" });
   r.post("/api/auth/otp/send", async ({ body, ip }) => {
@@ -171,7 +173,7 @@ export function accountRoutes(r) {
     await q(`INSERT INTO otp_codes (email, code_hash, expires_at) VALUES ($1, $2, now() + interval '10 minutes')
              ON CONFLICT (email) DO UPDATE SET code_hash = $2, expires_at = now() + interval '10 minutes', attempts = 0, created_at = now()`,
       [key, codeHash(key, code)]);
-    return { sent: true, channel: "whatsapp", mode: "reply", code, text: inboundText(code), link: inboundLink(code), number: "+" + WA_BUSINESS_NUMBER, to: maskPhone(phone), expiresIn: 600 };
+    return { sent: true, channel: "whatsapp", mode: "reply", code, text: inboundText(code, SERVICE), link: inboundLink(code, SERVICE), number: "+" + WA_BUSINESS_NUMBER, to: maskPhone(phone), expiresIn: 600 };
   };
   // the app asks every few seconds: has the WhatsApp message arrived?
   r.post("/api/auth/otp/phone-status", async ({ body }) => {
@@ -199,15 +201,15 @@ export function accountRoutes(r) {
         const inKey = "wain:" + phone;
         const row = await one("SELECT code_hash FROM otp_codes WHERE email = $1 AND expires_at > now()", [inKey]);
         if (!row || row.code_hash !== codeHash(inKey, code)) {
-          if (row) await replyText(m.from, "That code doesn't match. Please go back to LastPick and tap \"Open WhatsApp and send\" again.\n\nNeed help? support@lastpick.in");
+          if (row) await replyText(m.from, `❌ That code doesn't match.\n\n👉 Go back to the LastPick sign-up page and tap "Open WhatsApp and send" again:\n${appUrl(m?.text?.body)}\n\nNeed help? support@lastpick.in`);
           continue;
         }
         const key = "wav:" + phone;
-        await q(`INSERT INTO otp_codes (email, code_hash, expires_at) VALUES ($1, $2, now() + interval '10 minutes')
-                 ON CONFLICT (email) DO UPDATE SET code_hash = $2, expires_at = now() + interval '10 minutes', attempts = 0, created_at = now()`,
+        await q(`INSERT INTO otp_codes (email, code_hash, expires_at) VALUES ($1, $2, now() + interval '30 minutes')
+                 ON CONFLICT (email) DO UPDATE SET code_hash = $2, expires_at = now() + interval '30 minutes', attempts = 0, created_at = now()`,
           [key, codeHash(key, code)]);
         await q("DELETE FROM otp_codes WHERE email = $1", [inKey]);
-        await replyText(m.from, "✅ Your mobile number is verified. Go back to LastPick to continue.\n\nNeed help? support@lastpick.in");
+        await replyText(m.from, `✅ Your mobile number is verified.\n\n👉 Now go back to the LastPick sign-up page and tap "Create account" to finish:\n${appUrl(m?.text?.body)}\n\nNeed help? support@lastpick.in`);
       } catch (e) { log.error("whatsapp webhook message failed", { error: e.message }); }
     }
     return { ok: true };

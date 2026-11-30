@@ -184,8 +184,9 @@ export function Toggle({ on, onChange, title, sub }) {
   );
 }
 
-// Mobile check by "send us the code on WhatsApp": a big button opens WhatsApp with the message typed in;
-// the app asks the server every 3 seconds until the message has arrived, then calls onVerified(code).
+// Mobile check by "send us the code on WhatsApp" (sign-up and KYC): a WhatsApp-style card with the exact message,
+// a big button that opens WhatsApp with it typed in, and the app asking the server every 3 seconds until it arrives.
+const WaIcon = ({ size = 20 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.1 5.1 0 0 0 1.1 2.7 11.7 11.7 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3z"/></svg>;
 export function WaReplyBox({ start, phone, verified, onVerified, onNewCode }) {
   const [checking, setChecking] = useState(false);
   const [notYet, setNotYet] = useState(false);
@@ -206,15 +207,39 @@ export function WaReplyBox({ start, phone, verified, onVerified, onNewCode }) {
     document.addEventListener("visibilitychange", vis);
     return () => { stop = true; clearInterval(t); document.removeEventListener("visibilitychange", vis); };
   }, [start?.code, phone, verified]);
-  if (verified) return <div className="box small" style={{ background: "var(--ok-soft)", color: "var(--ok)", fontWeight: 800 }}>✓ Mobile number verified on WhatsApp</div>;
+  const num = String(start?.number || "").replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2");
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10, background: "#fff", borderRadius: 14, padding: "12px 14px", border: "1.5px solid #25D366" }}>
-      <div style={{ fontSize: 13.5, lineHeight: 1.45 }}>Tap the button, then press <b>Send</b> in WhatsApp. Don't change the message. It goes to {APP_NAME}'s WhatsApp ({String(start?.number || "").replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2")}).</div>
-      <a className="btn main" href={start?.link} target="_blank" rel="noopener noreferrer" style={{ background: "#25D366", textAlign: "center", textDecoration: "none" }}>💬 Open WhatsApp and send</a>
-      <div style={{ fontSize: 12.5, color: "var(--muted)", display: "flex", alignItems: "center", gap: 8 }}>⏳ Waiting for your WhatsApp message… Come back here after sending.</div>
-      <button type="button" className="btn ghost" disabled={checking} onClick={checkNow}>{checking ? "Checking…" : "I've sent it · Check now"}</button>
-      {notYet && <div style={{ fontSize: 12.5, color: "var(--warn)", fontWeight: 700 }}>Not received yet. Make sure you pressed Send in WhatsApp from this same number, then check again in a few seconds.</div>}
-      <div style={{ fontSize: 12, color: "var(--muted)" }}>Message to send: <b>{start?.text}</b>{onNewCode && <> · <button type="button" className="link small" onClick={onNewCode}>Get a new code</button></>}</div>
+    <div className="wacard">
+      <div className="wahead">
+        <div className="av" aria-hidden="true">LP</div>
+        <div><b>{APP_NAME}</b><small>{num} · business</small></div>
+        <span className="vs">{verified ? "✓ Verified" : "Step 2"}</span>
+      </div>
+      <div className="chat" aria-label="Preview of the WhatsApp message">
+        <div className="me">{start?.text}<small>now <i>✓✓</i></small></div>
+        {verified && <div className="them">✅ Your mobile number is verified.</div>}
+      </div>
+      <div className="foot">
+        {verified ? <div className="vdone">✓ Mobile number verified on WhatsApp</div> : <>
+          <a className="wa-btn" href={start?.link} target="_blank" rel="noopener noreferrer"><WaIcon size={22} /> Open WhatsApp and send</a>
+          <div className="vwait"><i className="dot" aria-hidden="true" /> Waiting for your message · <button type="button" disabled={checking} onClick={checkNow}>{checking ? "Checking…" : "Check now"}</button>{onNewCode && <> · <button type="button" onClick={onNewCode}>New code</button></>}</div>
+          {notYet && <div className="vwarn">Not received yet. Press Send in WhatsApp from {phone ? "this same number" : "your number"}, then tap Check now.</div>}
+          <div className="vtrust"><span aria-hidden="true">🔒</span><span>Send it from the number you entered. We use this message only to check your number and never message you on WhatsApp.</span></div>
+        </>}
+      </div>
+    </div>
+  );
+}
+
+// 6 code boxes over one real input (so paste and the phone's code autofill still work)
+export function OtpBoxes({ value, onChange, state, id, autoFocus }) {
+  const [focus, setFocus] = useState(false);
+  const v = String(value || "");
+  return (
+    <div className={"otpboxes" + (state ? " " + state : "")}>
+      {[0, 1, 2, 3, 4, 5].map((i) => <span key={i} className={focus && !state && i === Math.min(v.length, 5) ? "cur" : ""}>{v[i] || ""}</span>)}
+      <input id={id} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={v} autoFocus={autoFocus} aria-label="6-digit code"
+        onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 6))} />
     </div>
   );
 }

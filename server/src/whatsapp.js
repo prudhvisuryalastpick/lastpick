@@ -14,8 +14,10 @@ export const whatsappOn = () => !!(WA_PHONE_NUMBER_ID && WA_ACCESS_TOKEN);
 // "Send us the code on WhatsApp": needs our number, the app secret (to trust the webhook) and the webhook token
 export const inboundOn = () => !!(WA_BUSINESS_NUMBER && WA_APP_SECRET && WA_WEBHOOK_TOKEN);
 // the message the customer sends us, and the wa.me link that opens WhatsApp with it typed in
-export const inboundText = (code) => `LastPick code ${code}`;
-export const inboundLink = (code) => `https://wa.me/${WA_BUSINESS_NUMBER}?text=${encodeURIComponent(inboundText(code))}`;
+// The partner app's message says "partner", so our WhatsApp reply can link back to the right app.
+export const inboundText = (code, app = "customer") => `LastPick ${app === "partner" ? "partner " : ""}code ${code}`;
+export const appUrl = (text) => (/partner\s+code/i.test(String(text || "")) ? "https://partner.lastpick.in" : "https://customer.lastpick.in");
+export const inboundLink = (code, app = "customer") => `https://wa.me/${WA_BUSINESS_NUMBER}?text=${encodeURIComponent(inboundText(code, app))}`;
 // Meta signs every webhook with the app secret (header X-Hub-Signature-256: sha256=<hex of the raw body>)
 export function webhookSignatureOk(raw, header) {
   if (!WA_APP_SECRET) return false;
