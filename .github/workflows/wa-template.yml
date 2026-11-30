@@ -1,8 +1,10 @@
-# One-off helper: asks Meta to create the WhatsApp OTP template "lastpick_otp"
-# (Authentication, English, Copy code button) on the Lastpick WhatsApp account,
-# then lists the account's templates. Prints only Meta's replies, never the token.
-# Runs when this file changes, or by hand from the Actions tab. (re-check 23 Nov evening)
-name: WhatsApp OTP template
+# One-off WhatsApp helper (prints only Meta's replies, never the token):
+#  - checks the token can see the Lastpick WhatsApp account
+#  - links ("subscribes") the account to our Meta app, so incoming messages reach our webhook
+#    (needed for the mobile check where people send "LastPick code 123456" to our number)
+#  - lists the account's templates
+# Runs when this file changes, or by hand from the Actions tab.
+name: WhatsApp account check
 
 on:
   workflow_dispatch:
@@ -11,7 +13,7 @@ on:
     paths: [".github/workflows/wa-template.yml"]
 
 jobs:
-  template:
+  check:
     runs-on: ubuntu-latest
     env:
       WABA_ID: "1311021787831879"
@@ -23,20 +25,14 @@ jobs:
             --data-urlencode "fields=id,name,account_review_status,business_verification_status" \
             -H "Authorization: Bearer $TOKEN"; echo
 
-      - name: Create the lastpick_otp template
-        run: |
-          curl -sS -X POST "https://graph.facebook.com/v23.0/$WABA_ID/message_templates" \
-            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-            -d '{
-              "name": "lastpick_otp",
-              "language": "en",
-              "category": "AUTHENTICATION",
-              "components": [
-                { "type": "BODY", "add_security_recommendation": true },
-                { "type": "FOOTER", "code_expiration_minutes": 10 },
-                { "type": "BUTTONS", "buttons": [ { "type": "OTP", "otp_type": "COPY_CODE", "text": "Copy code" } ] }
-              ]
-            }'; echo
+      - name: Apps linked to the account (before)
+        run: curl -sS "https://graph.facebook.com/v23.0/$WABA_ID/subscribed_apps" -H "Authorization: Bearer $TOKEN"; echo
+
+      - name: Link the account to our app (incoming messages -> webhook)
+        run: curl -sS -X POST "https://graph.facebook.com/v23.0/$WABA_ID/subscribed_apps" -H "Authorization: Bearer $TOKEN"; echo
+
+      - name: Apps linked to the account (after)
+        run: curl -sS "https://graph.facebook.com/v23.0/$WABA_ID/subscribed_apps" -H "Authorization: Bearer $TOKEN"; echo
 
       - name: List the account's templates
         run: |
