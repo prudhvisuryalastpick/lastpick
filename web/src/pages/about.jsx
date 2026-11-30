@@ -79,6 +79,8 @@ function Faces({ list, className }) {
 
 // Only the family note and the founder's quote are shown (the names, "My special ones", "Thank you, always" and
 // "And to everyone else" were taken off on 29 Nov 2026; their lists above are kept in case they come back).
+// Not shown since 30 Nov 2026 (About keeps only the Udyam details); kept here in case it comes back.
+// eslint-disable-next-line no-unused-vars
 function Thanks() {
   return (
     <>
@@ -114,7 +116,6 @@ export function About() {
         {rows.map(([k, v]) => <div key={k} className="arow"><span>{k}</span><span>{v}</span></div>)}
         <div className="arow"><span>Support e-mail</span><a className="link" href={"mailto:" + SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a></div>
       </div>
-      <Thanks />
     </div>
   );
 }
