@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LastPick – Play reviewer partner login (SQL maker)</title>
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#EEF5F2;color:#06363B;margin:0;padding:24px}
+.card{max-width:760px;margin:0 auto;background:#fff;border-radius:18px;padding:22px 24px;box-shadow:0 6px 24px rgba(6,54,59,.08)}
+h1{font-size:22px;margin:0 0 6px}p{line-height:1.5;margin:8px 0}label{font-weight:700;display:block;margin:14px 0 6px}
+input{width:100%;box-sizing:border-box;font-size:16px;padding:12px 14px;border:1.5px solid #cfdcd8;border-radius:12px}
+button{margin-top:14px;background:#06363B;color:#fff;border:0;border-radius:999px;padding:12px 20px;font-size:15px;font-weight:700;cursor:pointer}
+button.ghost{background:#E2EFEA;color:#06363B}
+textarea{width:100%;box-sizing:border-box;height:300px;font:12.5px ui-monospace,Menlo,Consolas,monospace;padding:12px;border-radius:12px;border:1.5px solid #cfdcd8;margin-top:10px}
+.note{background:#FFF7ED;color:#7C2D12;border-radius:12px;padding:10px 12px;font-size:13.5px}
+.ok{color:#15803D;font-weight:700}.bad{color:#B91C1C;font-weight:700}ol{padding-left:20px;line-height:1.6}
+</style></head><body><div class="card">
+<h1>Play reviewer partner login: SQL maker</h1>
+<p>Makes the SQL that creates <b>partner.test@lastpick.in</b> (verified test shop "Test Sweets", Bengaluru 560038, 365 free days, mobile marked verified) with the password you type here.</p>
+<p class="note">Your password stays in this page: it is scrambled here in your browser (scrypt, the same way the LastPick server does it) and is not sent anywhere. The SQL holds only the scrambled form. Use the <b>same password</b> as in Play Console → LastPick Partner → App content → Sign in details.</p>
+<label for="pw">Password (8+ characters)</label><input id="pw" type="password" autocomplete="new-password">
+<label for="pw2">Type it again</label><input id="pw2" type="password" autocomplete="new-password">
+<button id="go">Make the SQL</button> <span id="msg"></span>
+<textarea id="out" readonly placeholder="The SQL appears here"></textarea>
+<button class="ghost" id="copy">Copy SQL</button>
+<ol><li>Copy the SQL and paste it into Supabase → SQL Editor → Run.</li>
+<li>Log in to the partner app with partner.test@lastpick.in and this password to check.</li>
+<li>Make sure Play Console has the same e-mail and password.</li></ol>
+</div>
+<script>
+// scrypt (RFC 7914) in plain JS, same result as Node's crypto.scrypt. PBKDF2-SHA256 comes from WebCrypto.
+async function pbkdf2(pass, salt, len) {
+  const key = await crypto.subtle.importKey("raw", pass, "PBKDF2", false, ["deriveBits"]);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 1 }, key, len * 8));
+}
+function salsa(B) {
+  const x = new Uint32Array(B);
+  const R = (a, b) => (a << b) | (a >>> (32 - b));
+  for (let i = 0; i < 8; i += 2) {
+    x[4] ^= R(x[0] + x[12], 7); x[8] ^= R(x[4] + x[0], 9); x[12] ^= R(x[8] + x[4], 13); x[0] ^= R(x[12] + x[8], 18);
+    x[9] ^= R(x[5] + x[1], 7); x[13] ^= R(x[9] + x[5], 9); x[1] ^= R(x[13] + x[9], 13); x[5] ^= R(x[1] + x[13], 18);
+    x[14] ^= R(x[10] + x[6], 7); x[2] ^= R(x[14] + x[10], 9); x[6] ^= R(x[2] + x[14], 13); x[10] ^= R(x[6] + x[2], 18);
+    x[3] ^= R(x[15] + x[11], 7); x[7] ^= R(x[3] + x[15], 9); x[11] ^= R(x[7] + x[3], 13); x[15] ^= R(x[11] + x[7], 18);
+    x[1] ^= R(x[0] + x[3], 7); x[2] ^= R(x[1] + x[0], 9); x[3] ^= R(x[2] + x[1], 13); x[0] ^= R(x[3] + x[2], 18);
+    x[6] ^= R(x[5] + x[4], 7); x[7] ^= R(x[6] + x[5], 9); x[4] ^= R(x[7] + x[6], 13); x[5] ^= R(x[4] + x[7], 18);
+    x[11] ^= R(x[10] + x[9], 7); x[8] ^= R(x[11] + x[10], 9); x[9] ^= R(x[8] + x[11], 13); x[10] ^= R(x[9] + x[8], 18);
+    x[12] ^= R(x[15] + x[14], 7); x[13] ^= R(x[12] + x[15], 9); x[14] ^= R(x[13] + x[12], 13); x[15] ^= R(x[14] + x[13], 18);
+  }
+  for (let i = 0; i < 16; i++) B[i] = (B[i] + x[i]) >>> 0;
+}
+function blockMix(B, Y, r) {
+  const X = B.slice((2 * r - 1) * 16, 2 * r * 16);
+  for (let i = 0; i < 2 * r; i++) {
+    for (let j = 0; j < 16; j++) X[j] ^= B[i * 16 + j];
+    salsa(X);
+    const off = (i % 2 === 0 ? i / 2 : r + (i - 1) / 2) * 16;
+    Y.set(X, off);
+  }
+  B.set(Y);
+}
+async function scrypt(password, salt, N, r, p, dkLen) {
+  const enc = new TextEncoder();
+  const pass = typeof password === "string" ? enc.encode(password) : password;
+  const B = await pbkdf2(pass, salt, p * 128 * r);
+  const words = 32 * r;
+  for (let k = 0; k < p; k++) {
+    const X = new Uint32Array(words);
+    const dv = new DataView(B.buffer, k * 128 * r, 128 * r);
+    for (let i = 0; i < words; i++) X[i] = dv.getUint32(i * 4, true);
+    const V = new Uint32Array(words * N), Y = new Uint32Array(words);
+    for (let i = 0; i < N; i++) { V.set(X, i * words); blockMix(X, Y, r); }
+    for (let i = 0; i < N; i++) {
+      const j = X[(2 * r - 1) * 16] & (N - 1);
+      for (let t = 0; t < words; t++) X[t] ^= V[j * words + t];
+      blockMix(X, Y, r);
+    }
+    for (let i = 0; i < words; i++) dv.setUint32(i * 4, X[i], true);
+  }
+  return pbkdf2(pass, B, dkLen);
+}
+
+const b64 = (u) => btoa(String.fromCharCode(...u));
+const msg = (t, c) => { const m = document.getElementById("msg"); m.textContent = t; m.className = c || ""; };
+document.getElementById("go").onclick = async () => {
+  const pw = document.getElementById("pw").value, pw2 = document.getElementById("pw2").value;
+  if (pw.length < 8) return msg("Use 8 or more characters", "bad");
+  if (pw !== pw2) return msg("The two passwords don't match", "bad");
+  msg("Working… (a few seconds)");
+  await new Promise((r) => setTimeout(r, 30));
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await scrypt(pw, salt, 16384, 8, 1, 64);
+  const hash = `scrypt$16384$8$1$${b64(salt)}$${b64(key)}`;
+  document.getElementById("out").value = `-- LastPick: Google Play reviewer partner login (partner.test@lastpick.in)
+-- Safe to run again: it only resets the password and keeps the test shop verified.
+WITH u AS (
+  INSERT INTO users (email, password_hash, name, phone, role, consent, partner_consent, trial_ends_at, phone_verified_at)
+  VALUES ('partner.test@lastpick.in', '${hash}', 'Test Partner', '+919999900005', 'user',
+          '{"version":"2026-11-22"}', '{"version":"2026-11-22"}', now() + interval '365 days', now())
+  ON CONFLICT (lower(email)) WHERE email IS NOT NULL
+  DO UPDATE SET password_hash = EXCLUDED.password_hash, token_version = users.token_version + 1,
+                trial_ends_at = now() + interval '365 days'
+  RETURNING id
+)
+INSERT INTO businesses (id, name, category, categories, about, address, area, city, state, city_key,
+                        pincode, lat, lng, status, trial_ends_at, reviewed_at)
+SELECT id, 'Test Sweets', 'food', '{food}', 'Test shop for app review.', '12, 4th Cross', 'Indiranagar',
+       'Bengaluru', 'Karnataka', 'bengaluru', '560038', 12.9719, 77.6412, 'verified',
+       now() + interval '365 days', now()
+FROM u
+ON CONFLICT (id) DO UPDATE SET status = 'verified', trial_ends_at = now() + interval '365 days';`;
+  document.getElementById("pw").value = ""; document.getElementById("pw2").value = "";
+  msg("✓ SQL ready. Copy it and run it in Supabase.", "ok");
+};
+document.getElementById("copy").onclick = async () => {
+  const t = document.getElementById("out").value; if (!t) return msg("Make the SQL first", "bad");
+  try { await navigator.clipboard.writeText(t); msg("✓ Copied", "ok"); } catch { document.getElementById("out").select(); msg("Select all and copy (Ctrl+C)", ""); }
+};
+</script></body></html>

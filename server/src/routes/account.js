@@ -137,6 +137,13 @@ export function accountRoutes(r) {
     if (!validEmail(email)) throw bad("Please enter a valid email");
     return email;
   };
+  // "Check" button beside the e-mail code at sign-up: says right away if the code is right (it isn't used up)
+  r.post("/api/auth/otp/check", async ({ body }) => {
+    const email = normEmail(body?.email);
+    if (!validEmail(email)) throw bad("Please enter a valid email");
+    await checkCode(email, body?.code, true);
+    return { ok: true };
+  }, { limit: "auth" });
   r.post("/api/auth/otp/send", async ({ body, ip }) => {
     if (!MAIL_FROM) throw precondition("E-mail codes aren't switched on yet.");
     await limit("ip:" + ip, "otp", 10, 3600);

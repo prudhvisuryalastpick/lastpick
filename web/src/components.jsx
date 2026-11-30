@@ -187,6 +187,13 @@ export function Toggle({ on, onChange, title, sub }) {
 // Mobile check by "send us the code on WhatsApp": a big button opens WhatsApp with the message typed in;
 // the app asks the server every 3 seconds until the message has arrived, then calls onVerified(code).
 export function WaReplyBox({ start, phone, verified, onVerified, onNewCode }) {
+  const [checking, setChecking] = useState(false);
+  const [notYet, setNotYet] = useState(false);
+  const checkNow = async () => {
+    setChecking(true); setNotYet(false);
+    try { const r = await api.phoneStatus(phone, start.code); if (r?.verified) onVerified(start.code); else setNotYet(true); } catch { setNotYet(true); }
+    setChecking(false);
+  };
   useEffect(() => {
     if (!start?.code || verified) return undefined;
     let stop = false;
@@ -205,6 +212,8 @@ export function WaReplyBox({ start, phone, verified, onVerified, onNewCode }) {
       <div style={{ fontSize: 13.5, lineHeight: 1.45 }}>Tap the button, then press <b>Send</b> in WhatsApp. Don't change the message. It goes to {APP_NAME}'s WhatsApp ({String(start?.number || "").replace(/^\+91(\d{5})(\d{5})$/, "+91 $1 $2")}).</div>
       <a className="btn main" href={start?.link} target="_blank" rel="noopener noreferrer" style={{ background: "#25D366", textAlign: "center", textDecoration: "none" }}>💬 Open WhatsApp and send</a>
       <div style={{ fontSize: 12.5, color: "var(--muted)", display: "flex", alignItems: "center", gap: 8 }}>⏳ Waiting for your WhatsApp message… Come back here after sending.</div>
+      <button type="button" className="btn ghost" disabled={checking} onClick={checkNow}>{checking ? "Checking…" : "I've sent it · Check now"}</button>
+      {notYet && <div style={{ fontSize: 12.5, color: "var(--warn)", fontWeight: 700 }}>Not received yet. Make sure you pressed Send in WhatsApp from this same number, then check again in a few seconds.</div>}
       <div style={{ fontSize: 12, color: "var(--muted)" }}>Message to send: <b>{start?.text}</b>{onNewCode && <> · <button type="button" className="link small" onClick={onNewCode}>Get a new code</button></>}</div>
     </div>
   );

@@ -263,6 +263,7 @@ export const api = {
   async myPhoto() { return null; },
   async setMyPhoto() {},
   async adminUserPhoto() { return null; },
+  async checkEmailCode() { return { ok: true }; },
   async phoneStatus() { return { verified: false }; },
   async sendMyPhoneCode() { return { sent: true, channel: "whatsapp", expiresIn: 600 }; },
   async verifyMyPhone() { return { verified: true }; },

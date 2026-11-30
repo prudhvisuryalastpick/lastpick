@@ -128,6 +128,14 @@ export function Login({ next = "/", start }) {
   const replyMode = config?.phoneMode === "reply";
   const [waStart, setWaStart] = useState(null);
   const [waDone, setWaDone] = useState(false);
+  const [emailOk, setEmailOk] = useState(""); // "ok" | "bad" | "" : result of the Check button beside the e-mail code
+  const [emailChecking, setEmailChecking] = useState(false);
+  const checkEmail = async () => {
+    if (!/^\d{6}$/.test(otp.trim())) return setErr("Enter the 6-digit code from the e-mail");
+    setEmailChecking(true); setErr("");
+    try { await api.checkEmailCode(email, otp); setEmailOk("ok"); } catch (x) { setEmailOk("bad"); setErr(errText(x)); }
+    setEmailChecking(false);
+  };
   const [password2, setPassword2] = useState("");
   const [waOk, setWaOk] = useState(false); // agreed to get codes and account messages on WhatsApp
   // "Is this your correct mobile number?" asked once before the code is sent
@@ -341,7 +349,12 @@ export function Login({ next = "/", start }) {
           </label>}
           </div>
           {codeSent && emailSentAt > 0 && <div className="fld"><label htmlFor="su-otp">{phoneWanted ? "1. E-mail code" : "6-digit code"}</label>
-            <input id="su-otp" className="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))} placeholder="••••••" autoFocus />
+            <input id="su-otp" className="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={otp} onChange={(e) => { setOtp(e.target.value.replace(/\D/g, "")); setEmailOk(""); }} placeholder="••••••" autoFocus />
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <button type="button" className="btn ghost" style={{ padding: "8px 16px" }} disabled={emailChecking || otp.length !== 6} onClick={checkEmail}>{emailChecking ? "Checking…" : "Check code"}</button>
+              {emailOk === "ok" && <b style={{ color: "var(--ok)", fontSize: 13.5 }}>✓ E-mail verified</b>}
+              {emailOk === "bad" && <b style={{ color: "var(--bad)", fontSize: 13.5 }}>✗ Code not right</b>}
+            </div>
             <CodeTimer sentAt={emailSentAt} hint="Didn't get it? Check spam." onResend={async () => { try { await api.sendEmailOtp(email); setOtp(""); setEmailSentAt(Date.now()); toast("New e-mail code sent"); } catch (x) { setErr(errText(x)); } }} /></div>}
           {codeSent && phoneOn && replyMode && <div className="fld"><label>2. Verify your mobile on WhatsApp</label>
             <WaReplyBox start={waStart} phone={mobile} verified={waDone} onVerified={(c) => { setPhoneCode(c); setWaDone(true); toast("Mobile number verified"); }}

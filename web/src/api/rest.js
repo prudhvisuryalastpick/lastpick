@@ -147,6 +147,7 @@ export const api = {
   async sendEmailOtp(email) { return post("/api/auth/otp/send", { email: String(email || "").trim() }); },
   async sendSmsOtp(phone, optIn) { return post("/api/auth/otp/send-phone", { phone: String(phone || "").trim(), optIn: optIn === true }); },
   // KYC: verify the saved mobile number from the account page
+  async checkEmailCode(email, code) { return post("/api/auth/otp/check", { email: String(email || "").trim(), code: String(code || "").trim() }); },
   async phoneStatus(phone, code) { return post("/api/auth/otp/phone-status", { phone: String(phone || "").trim(), code }); },
   async sendMyPhoneCode(optIn) { return post("/api/me/phone/send", { optIn: optIn === true }); },
   async verifyMyPhone(code) { return post("/api/me/phone/verify", { code: String(code || "").trim() }); },
