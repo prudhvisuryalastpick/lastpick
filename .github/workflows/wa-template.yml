@@ -26,13 +26,16 @@ jobs:
             -H "Authorization: Bearer $TOKEN"; echo
 
       - name: Apps linked to the account (before)
-        run: curl -sS "https://graph.facebook.com/v23.0/$WABA_ID/subscribed_apps" -H "Authorization: Bearer $TOKEN"; echo
+        run: |
+          curl -sS "https://graph.facebook.com/v23.0/$WABA_ID/subscribed_apps" -H "Authorization: Bearer $TOKEN"; echo
 
       - name: Link the account to our app (incoming messages -> webhook)
-        run: curl -sS -X POST "https://graph.facebook.com/v23.0/$WABA_ID/subscribed_apps" -H "Authorization: Bearer $TOKEN"; echo
+        run: |
+          curl -sS -X POST "https://graph.facebook.com/v23.0/$WABA_ID/subscribed_apps" -H "Authorization: Bearer $TOKEN"; echo
 
       - name: Apps linked to the account (after)
-        run: curl -sS "https://graph.facebook.com/v23.0/$WABA_ID/subscribed_apps" -H "Authorization: Bearer $TOKEN"; echo
+        run: |
+          curl -sS "https://graph.facebook.com/v23.0/$WABA_ID/subscribed_apps" -H "Authorization: Bearer $TOKEN"; echo
 
       - name: List the account's templates
         run: |
