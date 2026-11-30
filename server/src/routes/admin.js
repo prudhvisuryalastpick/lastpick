@@ -13,7 +13,7 @@ import { CATEGORY_PHOTO_IDS, R2_ON, deleteFile, fileUrl, newKey, saveFile, stora
 import { getSetting } from "../settings.js";
 import { platformImpact } from "./insights.js";
 import { CATEGORY_IDS } from "./partner.js";
-import { PAY_PACKS, planPrice } from "./revenue.js";
+import { packsFor, PAY_PACKS, planPrice } from "./revenue.js";
 import { recomputeRating } from "./reviews.js";
 import { DAY, PLANS, STATUSES, TRIAL_DAYS, bad, cityKey, denied, maskEmail, maskPhone, ms, needUuid, normEmail, notFound, precondition, startOfDayIST, str, isDataImage, indianPhone } from "../util.js";
 
@@ -418,7 +418,7 @@ export function adminRoutes(r) {
   r.post("/api/admin/businesses/:id/plan", async (ctx) => {
     const me = superAdmin(ctx);
     const id = needUuid(ctx.params.id, "business");
-    const b = await one("SELECT status, trial_ends_at FROM businesses WHERE id = $1", [id]);
+    const b = await one("SELECT status, trial_ends_at, category FROM businesses WHERE id = $1", [id]);
     if (!b) throw notFound("Business not found");
     const action = ctx.body.action;
     if (action === "unlock") {
@@ -427,9 +427,11 @@ export function adminRoutes(r) {
       await grantPlan(id, "owner", months, me.id);
       await planEmail(id, "owner", months);
     } else if (action === "pack") {
-      // a Business Pro pack paid outside the app (UPI, cash): 5, 15 or 30 days, added to the current end date
-      const pack = PAY_PACKS.owner.find((p) => p.days === Number(ctx.body.days));
-      if (!pack) throw bad("Pick 5, 15 or 30 days");
+      // a pack paid outside the app (UPI, cash), added to the current end date: the partner's own packs
+      // (Business Pro 5/15/30 days, bus agencies 15/30, local ads 1/5/15/30)
+      const packs = packsFor("owner", b.category);
+      const pack = packs.find((p) => p.days === Number(ctx.body.days));
+      if (!pack) throw bad(`Pick ${packs.map((p) => p.days).join(", ")} days`);
       await grantDays(id, "owner", pack.days, pack.price, me.id);
       const s2 = await one("SELECT current_period_end FROM subscriptions WHERE user_id = $1 AND plan = 'owner'", [id]);
       await notify(id, "plan_active", { planName: PLAN_NAMES.owner, days: pack.days, amount: pack.price, until: s2?.current_period_end });

@@ -1279,3 +1279,21 @@ test("Gym and Other are gone: partners can't register them, unknown categories c
   const me = (await o.get("/api/me")).data;
   for (const c of ["gym", "other"]) assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: c, reason: "test" })).status, 400);
 });
+
+test("admin: payment-received packs follow the partner's category; free days let any category post", async () => {
+  const a = client("admin"); await a.login("admin@test.lastpick.in");
+  const o = client("partner"); await o.login("owner@test.lastpick.in");
+  const me = (await o.get("/api/me")).data;
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "ads", reason: "test packs" })).status, 200);
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "pack", days: 1 })).status, 200, "local ads: 1-day pack");
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "pack", days: 5 })).status, 200);
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "bus", reason: "test packs" })).status, 200);
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "pack", days: 5 })).status, 400, "bus agencies have no 5-day pack");
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "pack", days: 15 })).status, 200);
+  await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "end" });
+  const free = await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "extendTrial", days: 365 });
+  assert.equal(free.status, 200); assert.ok(free.data.trialEndsAt > Date.now() + 364 * 86400000);
+  const r = await o.post("/api/owner/offers", { title: "Tonight's buses", category: "bus", routes: [{ from: "Hyderabad", to: "Vijayawada", departs: Date.now() + 3 * 3600000, seats: 10, a: 900, p: 650 }] });
+  assert.notEqual(r.status, 402, "free days count as an active plan: " + JSON.stringify(r.data));
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", reason: "test done" })).status, 200);
+});
