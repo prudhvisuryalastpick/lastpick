@@ -737,6 +737,8 @@ function BusinessForm({ first = false }) {
   const [busy, setBusy] = useState(false);
   const [locating, setLocating] = useState(false);
   const [termsDoc, setTermsDoc] = useState(null); // set once the partner has scrolled through the whole Terms
+  // first-time registration (or no pincode saved yet): GPS fills the pincode, and the partner can correct it by typing
+  const pinEditable = first || !validPincode(business?.pincode || "");
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
 
   // Pincode first: a valid pincode fills state, city and the list of areas (post offices) for that pincode.
@@ -809,7 +811,7 @@ function BusinessForm({ first = false }) {
   if (!f.city.trim()) missing.push("city");
   if (!f.state) missing.push("state");
   if (f.lat == null) missing.push("your shop's location (tap Detect my shop location while at your shop)");
-  else if (!validPincode(f.pincode)) missing.push("the pincode (tap Detect my shop location again)");
+  else if (!validPincode(f.pincode)) missing.push(pinEditable ? "a correct 6-digit pincode" : "the pincode (tap Detect my shop location again)");
   if (!validPhone(f.phone)) missing.push("a valid Indian contact number");
   if (needsConsent && (!termsDoc || termsDoc.category !== f.category)) missing.push("reading your whole Partner Agreement (scroll to the end)");
   else if (needsConsent && !f.agree) missing.push("agreement to the Terms and Conditions");
@@ -849,8 +851,15 @@ function BusinessForm({ first = false }) {
           <div><b style={{ fontSize: 14 }}>Shop location (required)</b><div className="muted small">{locating ? "Finding your shop's location…" : f.lat != null ? "Found from your phone's GPS. Do this while you are at your shop." : "Turn on location and be at your shop. We fill the pincode, state, city and area from it."}</div></div>
           <button className="btn ghost sm" type="button" disabled={locating} onClick={locate}>{locating ? "Finding…" : f.lat != null ? "📍 Detect again" : "📍 Detect my shop location"}</button>
         </div>
-        <div className="fld"><label>Pincode (from your location)</label><input inputMode="numeric" value={f.pincode} readOnly placeholder="Filled from your location" style={{ background: "var(--soft)" }} />
-          <span className="hint">{pinState === "looking" ? "Finding your area…" : f.pincode ? "Customers within 30 km of your shop see your offers." : "Tap Detect my shop location at your shop. The pincode can't be typed, so it is always right."}</span></div>
+        <div className="fld"><label>{pinEditable ? "Pincode" : "Pincode (from your location)"}</label>
+          {pinEditable
+            ? <input inputMode="numeric" maxLength={6} value={f.pincode} placeholder="6-digit pincode of your shop"
+                onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 6); set("pincode", v); if (v.length === 6) fillFromPincode(v); else { setAreas([]); setPinState(""); } }} />
+            : <input inputMode="numeric" value={f.pincode} readOnly placeholder="Filled from your location" style={{ background: "var(--soft)" }} />}
+          <span className="hint">{pinState === "looking" ? "Finding your area…"
+            : pinEditable && pinState === "unknown" ? "We couldn't find this pincode. Please check the 6 digits."
+            : pinEditable ? (f.pincode ? "Filled from your GPS. If it's wrong, type your shop's correct pincode. Your offers are shown by pincode." : "Tap Detect my shop location, or type your shop's 6-digit pincode.")
+            : f.pincode ? "Customers within 30 km of your shop see your offers. To change the pincode, contact LastPick support." : "Tap Detect my shop location at your shop."}</span></div>
         <div className="two">
           <div className="fld"><label>State</label>
             <input value={f.state} readOnly placeholder="Filled from your location" style={{ background: "var(--soft)" }} /></div>

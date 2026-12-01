@@ -93,7 +93,7 @@ Test accounts (password = `SEED_PASSWORD`): `admin@test.lastpick.in`, `moderator
 - **Names only:** partners see the names of interested customers, never their numbers. Customers see the shop's number as text (no call or WhatsApp buttons).
 - **Offer times:** customers see "Offer ends in 4 hours" with the time, the normal price struck off, the offer price and the % off.
 - **Views and reviews:** partners see how many customers saw each offer, and read and reply to reviews. There is no Boost button in the partner app (featuring an offer is admin-only, under Admin → Revenue).
-- **Shop location from GPS:** the partner taps "Detect my shop location" at the shop (done automatically for a new business). It saves the map point and fills pincode, state, city and address (OpenStreetMap), then the area list from the pincode (India Post). The pincode and state can't be typed.
+- **Shop location from GPS:** the partner taps "Detect my shop location" at the shop (done automatically for a new business). It saves the map point and fills pincode, state, city and address (OpenStreetMap), then the area list from the pincode (India Post). At first registration (or while no pincode is saved) the partner can correct the GPS pincode by typing the 6 digits; state, city and areas then refill from the typed pincode. After that the pincode is locked (support or admin can change it). The state can't be typed.
 - **No dashboards** for customers or partners; admins see platform totals.
 - **No combos:** removed (migration 011 closes old combo offers and drops the column).
 - **Automatic discount:** the % off is worked out from the prices; any "40% off" in the title is corrected automatically (app and server).
