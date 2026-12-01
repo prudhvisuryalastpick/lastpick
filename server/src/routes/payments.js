@@ -176,6 +176,12 @@ export function paymentRoutes(r) {
     if (!order || order.user_id !== u.id) throw notFound("Payment not found. Please contact support with the Google order number.");
     const want = GOOGLE_PRODUCTS[productId];
     if (order.plan !== want.plan || order.days !== want.days) throw bad("This purchase is for a different pack");
+    // bus agencies and local-ads partners have their own products and prices: the product bought must match the shop's category
+    if (want.plan === "owner") {
+      const b = await one("SELECT category FROM businesses WHERE id = $1", [u.id]);
+      const kind = b?.category === "bus" || b?.category === "ads" ? b.category : null;
+      if ((want.kind || null) !== kind) { log.warn("google purchase wrong kind", { userId: u.id, productId }); throw bad("This purchase is for a different pack"); }
+    }
     if (order.status !== "paid") {
       await q("UPDATE payments SET purchase_token = $2, test = $3 WHERE id = $1 AND purchase_token IS NULL", [order.id, purchaseToken, g.purchaseType === 0]);
       await fulfil({ order_id: order.order_id }, g.orderId || purchaseToken.slice(0, 60));
