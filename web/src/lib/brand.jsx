@@ -33,7 +33,7 @@ export function Brand({ light = false, style }) {
   return (
     <div className={"brand brandmark" + (light ? " light" : "")} style={style}>
       <Logo size={40} />
-      <span><b>{BRAND.label}</b><small>{BRAND.sub}</small></span>
+      <span><b>{BRAND.label.startsWith("LastPick") ? <>LastPick<sup className="tm" aria-label="trademark">™</sup>{BRAND.label.slice(8)}</> : BRAND.label}</b><small>{BRAND.sub}</small></span>
     </div>
   );
 }
