@@ -97,3 +97,12 @@ export async function watchLoad() {
   }
   return r;
 }
+
+// test e-mail: INSERT INTO jobs (type) VALUES ('load_alert_test'); in the SQL editor sends one sample alert
+export async function sendTestAlert() {
+  const to = (await getSetting("ops_alert_email", null)) || env.OPS_ALERT_EMAIL;
+  if (!to || !mailProvider()) throw new Error("No alert e-mail address or e-mail isn't set up");
+  const last = (await getSetting(KEY, null))?.last || {};
+  await sendEmail(to, "✅ LastPick: test of the database load alert",
+    `This is a test. Alerts for the LastPick database come to this address.\n\nLatest reading: CPU ${last.cpu ?? "?"}% · RAM ${last.ram ?? "?"}% · connections ${last.conns ?? "?"}%\n\nYou'll get a 🟡 e-mail at ${WARN}% for 30 minutes and a 🔴 e-mail at ${URGENT}% for 10 minutes.`);
+}
