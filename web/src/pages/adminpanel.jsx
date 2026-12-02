@@ -10,6 +10,7 @@ import { navigate, useApp } from "../state.jsx";
 import { AdminComplaints, AdminReports, AdminUsers, Reveal } from "./account.jsx";
 import { AdminSupport } from "./impact.jsx";
 import { AdminRevenue } from "./revenue.jsx";
+import { DEFAULT_OFFER_LISTS, SALE_CATEGORIES, useOfferLists } from "../lib/offerlists.js";
 
 const NOFILTER = { state: "", city: "", pincode: "", category: "", q: "" };
 
@@ -27,7 +28,7 @@ function AdminPanel() {
   const tabs = [
     ["overview", "Overview"], ["partners", "Partners", pendingCount || ""], ["areas", "Areas"],
     ["reports", "Reports"], ["support", "Support"],
-    ...(isAdmin ? [["complaints", "Complaints"], ["customers", "Customers"], ["banners", "Banners and boosts"], ["settings", "Settings"]] : []),
+    ...(isAdmin ? [["complaints", "Complaints"], ["customers", "Customers"], ["banners", "Banners and boosts"], ["lists", "Offer lists"], ["settings", "Settings"]] : []),
   ];
   const filtered = ["overview", "partners", "areas"].includes(tab);
   const pickPincode = (pin) => { setF((x) => ({ ...x, pincode: pin })); setTab("partners"); };
@@ -52,6 +53,7 @@ function AdminPanel() {
         {tab === "complaints" && isAdmin && <AdminComplaints toast={toast} />}
         {tab === "customers" && isAdmin && <AdminUsers toast={toast} />}
         {tab === "banners" && isAdmin && <AdminRevenue toast={toast} />}
+        {tab === "lists" && isAdmin && <OfferLists toast={toast} />}
         {tab === "settings" && isAdmin && <Settings toast={toast} />}
       </main>
     </div>
@@ -395,6 +397,79 @@ function MaintenanceSchedule({ m, busy, save }) {
         {(m.from || m.until) && <button type="button" className="btn ghost sm" disabled={busy} onClick={() => save({ maintenance: { ...m, from: null, until: null } }, "Schedule cleared")}>Clear schedule</button>}
       </div>
       <div className="muted small" style={{ marginTop: 6 }}>Customers see a warning banner up to 24 hours before. It ends by itself at "Until".</div>
+    </div>
+  );
+}
+
+// ---------- Offer lists: the dropdowns partners pick from when posting, and festivals (no app update needed) ----------
+const LIST_CATS = ["food", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus"];
+const toLines = (a) => (a || []).join("\n");
+const fromLines = (t) => [...new Set(String(t || "").split("\n").map((x) => x.trim()).filter(Boolean))];
+const festToText = (l) => (l || []).map((f) => `${f.name} | ${f.date} | ${(f.cats || []).join(", ")}`).join("\n");
+const festFromText = (t) => String(t || "").split("\n").map((x) => x.split("|").map((y) => y.trim())).filter((x) => x[0] && /^\d{4}-\d{2}-\d{2}$/.test(x[1] || ""))
+  .map(([name, date, cats]) => ({ name, date, cats: (cats || "").split(",").map((c) => c.trim()).filter(Boolean) }));
+
+function OfferLists({ toast }) {
+  const { refresh } = useApp();
+  const lists = useOfferLists();
+  const [cat, setCat] = useState("food");
+  const [ed, setEd] = useState(() => ({
+    names: Object.fromEntries(LIST_CATS.map((c) => [c, toLines(lists.names[c])])),
+    items: Object.fromEntries(LIST_CATS.map((c) => [c, toLines(lists.items[c])])),
+    brands: Object.fromEntries(SALE_CATEGORIES.map((c) => [c, toLines(lists.brands[c])])),
+    festivals: festToText(lists.festivals),
+  }));
+  const [busy, setBusy] = useState(false);
+  const [names, setNames] = useState(null);
+  useEffect(() => { api.adminOfferNames().then(setNames).catch(() => setNames([])); }, []);
+  const setPart = (part, v) => setEd((e) => ({ ...e, [part]: { ...e[part], [cat]: v } }));
+  const save = async () => {
+    setBusy(true);
+    try {
+      const offerLists = {
+        names: Object.fromEntries(LIST_CATS.map((c) => [c, fromLines(ed.names[c])])),
+        items: Object.fromEntries(LIST_CATS.filter((c) => c !== "bus").map((c) => [c, fromLines(ed.items[c])])),
+        brands: Object.fromEntries(SALE_CATEGORIES.map((c) => [c, fromLines(ed.brands[c])])),
+        festivals: festFromText(ed.festivals),
+      };
+      await api.setAdminSettings({ offerLists });
+      await refresh?.();
+      toast("Offer lists saved. Partners see them right away.");
+    } catch (e) { toast(errText(e)); }
+    setBusy(false);
+  };
+  const inList = (n) => [...fromLines(ed.items[cat] || ""), ...fromLines(ed.names[cat] || "")].some((x) => x.toLowerCase() === n);
+  const others = (names || []).filter((x) => x.category === cat && !inList(x.name)).slice(0, 30);
+  const box = { width: "100%", minHeight: 160, fontFamily: "inherit", fontSize: 14 };
+  return (
+    <div className="pad">
+      <h2 style={{ marginTop: 0 }}>Offer lists</h2>
+      <p className="muted small">The dropdowns partners pick from when posting. One option per line. Partners can always choose "Other" and type their own. Local ads have no lists (partners type freely).</p>
+      <div className="chips wrap" style={{ marginBottom: 12 }}>{LIST_CATS.map((c) => <button key={c} className={"chip " + (cat === c ? "on" : "")} onClick={() => setCat(c)}>{categoryOf(c)?.label || c}</button>)}</div>
+      <div className="two">
+        <label className="fld"><span>Offer names</span><textarea style={box} value={ed.names[cat] || ""} onChange={(e) => setPart("names", e.target.value)} /></label>
+        {cat !== "bus" && <label className="fld"><span>{SALE_CATEGORIES.includes(cat) ? "What's on sale" : "Items"}</span><textarea style={box} value={ed.items[cat] || ""} onChange={(e) => setPart("items", e.target.value)} /></label>}
+      </div>
+      {SALE_CATEGORIES.includes(cat) && <label className="fld"><span>Brands</span><textarea style={{ ...box, minHeight: 110 }} value={ed.brands[cat] || ""} onChange={(e) => setPart("brands", e.target.value)} /></label>}
+      <h3>What partners type under "Other" ({categoryOf(cat)?.label}, last 30 days)</h3>
+      {names == null ? <Spinner /> : others.length === 0 ? <p className="muted small">Nothing new: partners find what they need in the lists.</p> : (
+        <div className="list">{others.map((x) => (
+          <div key={x.name} className="row" style={{ justifyContent: "space-between", padding: "6px 0", borderBottom: "1px solid var(--line, #eee)" }}>
+            <span><b>{x.name}</b> <span className="muted small">· {x.partners} partner{x.partners > 1 ? "s" : ""}, {x.times} time{x.times > 1 ? "s" : ""}</span></span>
+            {cat !== "bus" && <button className="btn ghost sm" onClick={() => setPart("items", (ed.items[cat] ? ed.items[cat] + "\n" : "") + x.name.replace(/\b\w/g, (c) => c.toUpperCase()))}>Add to list</button>}
+          </div>))}</div>)}
+      <h3>Festivals</h3>
+      <p className="muted small">One per line: <b>Name | YYYY-MM-DD | categories</b>. Partners see a festival from 14 days before its date until the day after. Please check the dates each year. Categories: food, stay, beauty, makeup, farm, fashion, appliances.</p>
+      <textarea style={{ ...box, minHeight: 220 }} value={ed.festivals} onChange={(e) => setEd((x) => ({ ...x, festivals: e.target.value }))} />
+      <div className="row" style={{ gap: 8, marginTop: 12 }}>
+        <button className="btn main" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save offer lists"}</button>
+        <button className="btn ghost" onClick={() => setEd({
+          names: Object.fromEntries(LIST_CATS.map((c) => [c, toLines(DEFAULT_OFFER_LISTS.names[c])])),
+          items: Object.fromEntries(LIST_CATS.map((c) => [c, toLines(DEFAULT_OFFER_LISTS.items[c])])),
+          brands: Object.fromEntries(SALE_CATEGORIES.map((c) => [c, toLines(DEFAULT_OFFER_LISTS.brands[c])])),
+          festivals: festToText(DEFAULT_OFFER_LISTS.festivals),
+        })}>Reset to the built-in lists</button>
+      </div>
     </div>
   );
 }

@@ -324,6 +324,7 @@ export const api = {
   async adminSettings() { return get("/api/admin/settings"); },
   async adminStorage() { return get("/api/admin/storage"); },
   async adminStorageMoveNow() { return post("/api/admin/storage/move-now"); },
+  async adminOfferNames() { return get("/api/admin/offer-names"); },
   async setAdminSettings(v) { const r = await post("/api/admin/settings", v); memo.clear(); return r; },
   async adminCategoryPhoto(category, slot, photo) { await post("/api/admin/category-photo", { category, slot, photo }); },
   async categoryPhotoFrom(file) { return compressPhoto(file, 160, 30000); },

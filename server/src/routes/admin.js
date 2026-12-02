@@ -16,6 +16,7 @@ import { CATEGORY_IDS } from "./partner.js";
 import { packsFor, PAY_PACKS, planPrice } from "./revenue.js";
 import { recomputeRating } from "./reviews.js";
 import { DAY, PLANS, STATUSES, TRIAL_DAYS, bad, cityKey, denied, maskEmail, maskPhone, ms, needUuid, normEmail, notFound, precondition, startOfDayIST, str, isDataImage, indianPhone } from "../util.js";
+import { locateShop } from "../geocode.js";
 
 function staff(ctx, { superOnly = false } = {}) {
   const u = needUser(ctx);
@@ -371,6 +372,12 @@ export function adminRoutes(r) {
       }
       if (phone) await c.query(`INSERT INTO business_contacts (business_id, phone, whatsapp) VALUES ($1, $2, true) ON CONFLICT (business_id) DO UPDATE SET phone = $2, updated_at = now()`, [id, phone]);
     });
+    // a new pincode or address moves the shop's map point too (customers within 30 km of the shop see its offers)
+    if (["pincode", "address", "area", "city"].some((k) => k in set)) {
+      const nb = await one("SELECT address, area, city, state, pincode FROM businesses WHERE id = $1", [id]);
+      const pt = await locateShop(nb);
+      if (pt) { await q("UPDATE businesses SET lat = $2, lng = $3 WHERE id = $1", [id, pt.lat, pt.lng]); changes.mapPoint = { exact: pt.exact }; }
+    }
     clearCache("feed:"); clearCache("cities:");
     await audit("admin_details_changed", me.id, { businessId: id, changes, reason });
     return { changed: Object.keys(changes) };
@@ -402,9 +409,30 @@ export function adminRoutes(r) {
   // Super admins: app switches (one device at a time for customers).
   const settingsNow = async () => ({ singleDevice: await singleDeviceOn(), freeMode: await freeMode(), customerPass: await customerPassOn(), maintenance: await maintenanceSetting() });
   r.get("/api/admin/settings", async (ctx) => { staff(ctx); return settingsNow(); });
+  // What partners name their offers and items, most used first (last 30 days): shows what to add to the dropdowns
+  r.get("/api/admin/offer-names", async (ctx) => {
+    superAdmin(ctx);
+    // live offers keep their items as a list; archived ones as one line "Kaju katli 400>200; Samosa 60>40"
+    const rows = await many(`SELECT category, name, count(DISTINCT owner_id)::int AS partners, count(*)::int AS times FROM (
+        SELECT o.owner_id, o.category, lower(trim(x->>'n')) AS name FROM offers o, jsonb_array_elements(COALESCE(o.items, '[]'::jsonb)) x
+          WHERE o.created_at > now() - interval '30 days'
+        UNION ALL
+        SELECT a.owner_id, a.category, lower(trim(regexp_replace(part, '\\s+[0-9.]+>[0-9.]+.*$', ''))) FROM offer_archive a, regexp_split_to_table(a.items, ';\\s*') part
+          WHERE a.created_at > now() - interval '30 days' AND a.items <> ''
+      ) t WHERE category <> 'bus' AND name <> '' GROUP BY 1, 2 ORDER BY partners DESC, times DESC LIMIT 300`);
+    return rows;
+  });
+
   r.post("/api/admin/settings", async (ctx) => {
     const me = superAdmin(ctx);
-    const { singleDevice, freeMode: free, customerPass, maintenance } = ctx.body || {};
+    const { singleDevice, freeMode: free, customerPass, maintenance, offerLists } = ctx.body || {};
+    if (offerLists && typeof offerLists === "object") {
+      // dropdown lists for posting (offer names, items, brands, festivals): stored whole, read by the apps from /api/config
+      if (JSON.stringify(offerLists).length > 200000) throw bad("The lists are too long");
+      await setSetting("offer_lists", offerLists, me.id);
+      audit("offer_lists_changed", me.id, {});
+      return { ...(await settingsNow()), offerLists };
+    }
     if (typeof singleDevice !== "boolean" && typeof free !== "boolean" && typeof customerPass !== "boolean" && !maintenance) throw bad("Say which switch to turn on or off");
     if (typeof customerPass === "boolean") await setSetting("customer_pass", customerPass, me.id);
     if (maintenance && typeof maintenance === "object") { await setMaintenance(maintenance, me.id); audit("maintenance_changed", me.id, maintenance); }

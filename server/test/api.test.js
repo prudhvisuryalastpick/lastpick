@@ -33,7 +33,7 @@ const GP_PORT = 18092;
 const gpKeys = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const GP_ACCOUNT = JSON.stringify({ client_email: "lastpick@test.iam.gserviceaccount.com", private_key: gpKeys.privateKey.export({ type: "pkcs8", format: "pem" }) });
 const gpPurchases = new Map(), gpConsumed = [];
-const WA_ENV = { GOOGLE_PLAY_SERVICE_ACCOUNT: Buffer.from(GP_ACCOUNT).toString("base64"), GOOGLE_PLAY_API_BASE: `http://localhost:${GP_PORT}`, GOOGLE_OAUTH_URL: `http://localhost:${GP_PORT}/token`,
+const WA_ENV = { NO_GEOCODE: "1", GOOGLE_PLAY_SERVICE_ACCOUNT: Buffer.from(GP_ACCOUNT).toString("base64"), GOOGLE_PLAY_API_BASE: `http://localhost:${GP_PORT}`, GOOGLE_OAUTH_URL: `http://localhost:${GP_PORT}/token`,
   RAZORPAY_KEY_ID: "rzp_test_key", RAZORPAY_KEY_SECRET: RZ_SECRET, RAZORPAY_API_BASE: `http://localhost:${RZ_PORT}`, WA_LOGIN: "on", WA_PHONE_NUMBER_ID: "123456", WA_ACCESS_TOKEN: "test-token", WA_UPDATE_TEMPLATE: "lastpick_update", WA_API_BASE: `http://localhost:${WA_PORT}` };
 
 async function sh(cmd, args, env = {}) {
@@ -241,7 +241,16 @@ test("partner: business, verification, offers, daily limit", async () => {
   // a business posts only in its registered categories (food, stay here), 3 posts a day
   assert.equal((await p.post("/api/owner/offers", { title: "Phone accessories sale", category: "appliances", origPrice: 100, price: 50, endsAt: ends })).status, 403);
   assert.equal((await p.post("/api/owner/offers", { title: "Second", category: "food", origPrice: 100, price: 50, endsAt: ends })).status, 200);
-  assert.equal((await p.post("/api/owner/offers", { title: "Third", category: "stay", origPrice: 100, price: 50, endsAt: ends })).status, 200);
+  // a sale line (type of offer + discount + brands), a festival tag, and a later start: saved as "scheduled"
+  assert.equal((await p.post("/api/owner/offers", { title: "Third", category: "stay", items: [{ n: "Deluxe room", t: "flat", d: 0 }], endsAt: ends })).status, 400);
+  const third = await p.post("/api/owner/offers", { title: "Third", category: "stay", items: [{ n: "Deluxe room", t: "flat", d: 20, b: "All brands" }, { n: "Suite", t: "b1g1" }],
+    festival: "Diwali", startsAt: soon(30), endsAt: ends });
+  assert.equal(third.status, 200, JSON.stringify(third.data));
+  assert.equal(third.data.scheduled, true);
+  const mine = (await p.get("/api/owner/offers")).data.find((x) => x.id === third.data.id);
+  assert.equal(mine.status, "scheduled"); assert.equal(mine.festival, "Diwali");
+  assert.deepEqual(mine.items.map((x) => [x.n, x.t, x.d, x.p]), [["Deluxe room", "flat", 20, 80], ["Suite", "b1g1", 50, 50]]);
+  assert.equal(mine.price, 50); // best deal: Buy 1 Get 1 (50%)
   const fourth = await p.post("/api/owner/offers", { title: "Fourth", category: "food", origPrice: 100, price: 50, endsAt: ends });
   assert.equal(fourth.status, 409);
   assert.match(fourth.data.error, /3 offers a day/);
@@ -564,6 +573,7 @@ test("no combos, automatic % in the title, 24-hour hotel offers", async () => {
   const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
   const pool = new Pool({ connectionString: DB });
   await pool.query("UPDATE offers SET created_at = now() - interval '2 days'"); // lift today's post limit
+  await pool.query("UPDATE offer_archive SET created_at = now() - interval '2 days'");
   await pool.end();
   const p = client("partner"); await p.login("owner@test.lastpick.in");
   // combos are removed: a "combo" offer is refused like any other category the business isn't registered in

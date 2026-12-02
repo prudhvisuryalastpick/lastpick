@@ -10,6 +10,10 @@ import { audit, mapBusiness, mapOffer, mapReview, needConsent, offerSelect } fro
 import {
   POSTING_HOURS, closingTimeIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, postsPerDay, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
 } from "../util.js";
+import { locateShop } from "../geocode.js";
+
+// sale line types for shops (fashion, appliances). fixed = the discount the type itself means.
+const SALE_TYPES = { flat: {}, upto: {}, b1g1: { fixed: 50 }, b2g1: { fixed: 33 }, exchange: {}, emi: {} };
 
 // Keep in sync with CATEGORIES in web/src/lib/config.js. A business posts offers ONLY in the categories it
 // registered (a bakery posts only bakery offers). Job openings ("jobs") are no longer allowed.
@@ -55,6 +59,11 @@ export function partnerRoutes(r) {
     if (pincode && pincode.length !== 6) throw bad("Enter a 6-digit pincode");
     const city = str(b.city, 80);
     const fields = [name, category, categories, str(b.about, 1000), str(b.address, 300), str(b.area, 100), city, str(b.state, 60), cityKey(city), pincode, lat, lng];
+    // no map point sent (registration from home): place the shop from its typed pincode and address
+    if (fields[10] == null && /^\d{6}$/.test(pincode)) {
+      const pt = await locateShop({ address: fields[4], area: fields[5], city, state: fields[7], pincode });
+      if (pt) { fields[10] = pt.lat; fields[11] = pt.lng; }
+    }
     let isNew = false;
     await tx(async (c) => {
       const prev = (await c.query("SELECT categories, pincode, lat, lng, state, city, city_key FROM businesses WHERE id = $1 FOR UPDATE", [u.id])).rows[0];
@@ -110,6 +119,16 @@ export function partnerRoutes(r) {
     // An offer is a list of items: name, actual price, offer price (up to 10). The offer's own price is its best deal.
     // ";" and ">" are taken out of item names: the one-line History record is "Kaju katli 400>200; Samosa 60>40"
     const items = Array.isArray(d.items) ? d.items.map((x) => {
+      // shop sale lines (fashion, appliances): what is on sale, type of offer, discount %, brands. Kept with an
+      // actual/offer pair of 100 → (100 − discount) so the % and the History line work like every other offer.
+      if (x?.t && SALE_TYPES[x.t]) {
+        const t = x.t, pct = SALE_TYPES[t].fixed ?? Math.round(Number(x?.d));
+        const it = { n: cleanItemName(x?.n ?? x?.name), t, d: pct, a: 100, p: 100 - pct };
+        const brands = cleanItemName(x?.b ?? "", 120);
+        if (brands) it.b = brands;
+        if (!(pct >= 1 && pct <= 95)) it.p = NaN; // caught below: "enter the discount"
+        return it;
+      }
       const it = { n: cleanItemName(x?.n ?? x?.name), a: Number(x?.a ?? x?.actual), p: Number(x?.p ?? x?.price) };
       const qty = cleanItemName(x?.q ?? x?.qty ?? "", 30); // optional: "10 plates", "3 rooms", "100 bags"
       if (qty) it.q = qty;
@@ -138,6 +157,7 @@ export function partnerRoutes(r) {
     if (items.length > 10) throw bad("Add up to 10 items");
     for (const it of items) {
       if (it.n.length < 2) throw bad("Give every item a name");
+      if (it.t && !(it.p >= 0)) throw bad(`${it.n}: enter the discount (1 to 95%)`);
       if (!(it.a > 0) || !(it.p >= 0) || !(it.p < it.a) || it.a > 1e9) throw bad(`${it.n}: the offer price must be lower than the actual price`);
     }
     const best = items.reduce((m, it) => (!m || 1 - it.p / it.a > 1 - m.p / m.a ? it : m), null);
@@ -164,6 +184,14 @@ export function partnerRoutes(r) {
       // the % in the title is always the real discount, worked out from the prices
       title = fixTitlePercent(title, Math.round((1 - price / origPrice) * 100));
     }
+    // optional: a festival tag (the partner's choice) and a later start time (goes live from the 5-minute timer)
+    const festival = str(d.festival, 40) || null;
+    const startsAt = Number(d.startsAt) || 0;
+    if (startsAt) {
+      if (category === "bus") throw bad("Bus offers go live straight away");
+      if (!(startsAt > Date.now() + 5 * 60000)) throw bad("Pick a start time at least 10 minutes from now");
+      if (!(endsAt > startsAt + 30 * 60000)) throw bad("The offer must run for at least 30 minutes after it starts");
+    }
     if (allDay) {
       if (!(endsAt > Date.now()) || endsAt > Date.now() + MAX_OFFER_MS + 60000) throw bad("Hotel offers can run for up to 24 hours");
     } else if (!(endsAt > Date.now()) || endsAt > closingTimeIST(category)) throw bad("Offers are for the same day only: they must end by 11 PM (India time)");
@@ -181,10 +209,11 @@ export function partnerRoutes(r) {
       const perDay = postsPerDay(category);
       if (today >= perDay) throw precondition(`You can post ${perDay === 1 ? "1 ad" : `${perDay} offers`} a day. You can post again tomorrow${category === "bus" || runs24x7(category) ? " (from midnight)" : " from 4 AM"}.`);
       const { rows } = await c.query(
-        `INSERT INTO offers (owner_id, title, description, category, emoji, photo_thumb, has_photo, orig_price, price, quantity, ends_at, flags, items)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+        `INSERT INTO offers (owner_id, title, description, category, emoji, photo_thumb, has_photo, orig_price, price, quantity, ends_at, flags, items, festival, starts_at, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id`,
         [u.id, title, str(d.description, 1000), category, str(d.emoji, 8) || "📦", photoThumb, !!photo, hiring ? price : origPrice, price, str(d.quantity, 60),
-          new Date(endsAt), !hiring && 1 - price / origPrice >= 0.9 ? ["very-high-discount"] : [], JSON.stringify(items)]);
+          new Date(endsAt), !hiring && 1 - price / origPrice >= 0.9 ? ["very-high-discount"] : [], JSON.stringify(items),
+          festival, startsAt ? new Date(startsAt) : null, startsAt ? "scheduled" : "live"]);
       if (photo) await c.query("INSERT INTO offer_photos (offer_id, data) VALUES ($1, $2)", [rows[0].id, photo]);
       return { id: rows[0].id, postsLeftToday: perDay - today - 1 };
     });
@@ -193,7 +222,7 @@ export function partnerRoutes(r) {
     await saveMyItems(u.id, items.map((x) => x.n)).catch(() => {});
     // the posting rules pop-up (unlawful posts: partnership cancelled, legal action) was shown and accepted
     audit("offer_created", u.id, { offerId: result.id, category, rulesAccepted: d.rulesAccepted === true, rulesVersion: str(d.rulesVersion, 20) || null });
-    return { ...result, visible: b.status === "verified" };
+    return { ...result, visible: b.status === "verified", scheduled: !!startsAt };
   });
 
   // Bus tickets: update seats left on a live offer as tickets sell (0 = sold out). Free: doesn't use a post.
@@ -214,7 +243,7 @@ export function partnerRoutes(r) {
   r.post("/api/owner/offers/:id/end", async (ctx) => {
     const u = needUser(ctx);
     needUuid(ctx.params.id, "offer");
-    const r2 = await q("UPDATE offers SET status = 'ended' WHERE id = $1 AND owner_id = $2 AND status = 'live'", [ctx.params.id, u.id]);
+    const r2 = await q("UPDATE offers SET status = 'ended' WHERE id = $1 AND owner_id = $2 AND status IN ('live', 'scheduled')", [ctx.params.id, u.id]);
     if (!r2.rowCount) throw notFound("Offer not found");
     await q("DELETE FROM offer_photos WHERE offer_id = $1", [ctx.params.id]); // full photo goes as soon as the offer ends
     await q("UPDATE offers SET has_photo = false WHERE id = $1", [ctx.params.id]);

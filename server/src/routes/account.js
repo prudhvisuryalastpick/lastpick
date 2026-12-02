@@ -499,7 +499,7 @@ export function accountRoutes(r) {
   });
   r.get("/api/config", async () => ({
     freeMode: await freeMode(), customersFree: await customersFree(), maintenance: await maintenanceNow(),
-    categoryPhotos: categoryPhotoUrls(await getSetting("category_photos", {})), night: isNight(), hours: BUSINESS_HOURS, alwaysOpen: ALWAYS_OPEN, emailCodes: !!(MAIL_FROM && mailProvider()), phoneCodes: !!phoneChannel(), phoneChannel: phoneChannel(), phoneMode: phoneMode(), whatsappLogin: waLogin(), payments: paymentsOn(), googlePlay: googlePlayOn(),
+    categoryPhotos: categoryPhotoUrls(await getSetting("category_photos", {})), offerLists: await getSetting("offer_lists", null), night: isNight(), hours: BUSINESS_HOURS, alwaysOpen: ALWAYS_OPEN, emailCodes: !!(MAIL_FROM && mailProvider()), phoneCodes: !!phoneChannel(), phoneChannel: phoneChannel(), phoneMode: phoneMode(), whatsappLogin: waLogin(), payments: paymentsOn(), googlePlay: googlePlayOn(),
   }), { cache: "public, max-age=5" }); // short: a maintenance switch must reach the apps quickly
 
   // ---------- consent ----------

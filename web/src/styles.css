@@ -1283,3 +1283,9 @@ button.maint-back:disabled { opacity: .85; }
 .form.plogin-card { background: #fff; border-radius: 22px; margin: -38px 10px 0; padding: 20px 16px !important; box-shadow: 0 10px 30px rgba(59,22,6,.10); position: relative; }
 
 .brandmark sup.tm, sup.tm { font-size: .45em; vertical-align: super; margin: 0 0 0 1px; padding: 0; background: none; border-radius: 0; box-shadow: none; font-weight: 700; letter-spacing: 0; line-height: 0; width: auto; height: auto; display: inline; }
+
+/* festival tag on offers */
+.festtag { display: inline-block; font-size: 12px; font-weight: 700; color: #92400e; background: #fef3c7; border-radius: 999px; padding: 2px 10px; margin: 0 0 4px; }
+.mpop { font: 13px/1.4 var(--font-b, inherit); min-width: 170px; }
+.mpop b { display: block; font-size: 14px; }
+.mpop a { display: block; margin-top: 6px; font-weight: 700; }

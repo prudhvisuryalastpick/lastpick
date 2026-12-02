@@ -6,6 +6,7 @@ import { ALWAYS_OPEN, RETENTION, isNight } from "./util.js";
 import { expireRentals } from "./routes/rentals.js";
 import { deleteHistoryFiles, moveOldHistory } from "./history.js";
 import { sendTestAlert, watchLoad } from "./loadwatch.js";
+import { clearCache } from "./cache.js";
 
 // Ended offers leave the live offers table at once: they are copied to offer_archive (the partner's History, with
 // views and lead counts) and deleted. Customers never see old offers; leads keep their own copy of the offer title.
@@ -26,6 +27,13 @@ export async function archiveEnded() {
 export function registerJobs() {
   // Every 5 minutes: database load (CPU, RAM, connections); e-mails the owner at 70% for 30 min or 85% for 10 min.
   schedule("load-watch", { every: 300000 }, async () => watchLoad());
+  // Every 5 minutes: scheduled offers whose start time has come go live (those already past their end just end)
+  schedule("start-scheduled", { every: 300000 }, async () => {
+    const ended = await q("UPDATE offers SET status = 'ended' WHERE status = 'scheduled' AND ends_at <= now()");
+    const live = await q("UPDATE offers SET status = 'live', created_at = now() WHERE status = 'scheduled' AND starts_at <= now()");
+    if (live.rowCount) clearCache("feed:");
+    return { live: live.rowCount, ended: ended.rowCount };
+  });
   onJob("load_alert_test", async () => sendTestAlert());
 
   // Removes everything left of a deleted account (its login already stopped working).

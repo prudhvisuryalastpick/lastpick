@@ -48,11 +48,6 @@ export async function lookupPincode(pin) {
 const FINE = ["neighbourhood", "quarter", "locality", "hamlet"];
 const locCache = new Map();
 const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
-const kmBetween = (a, b) => {
-  const r = (d) => (d * Math.PI) / 180, R = 6371;
-  const x = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(x));
-};
 export async function nearbyLocalities(lat, lng, radiusM = 2000) {
   const key = `${lat.toFixed(3)},${lng.toFixed(3)},${radiusM}`;
   if (locCache.has(key)) return locCache.get(key);
@@ -162,3 +157,30 @@ export async function addressFromLocation(lat, lng) {
 
 // "Nandyal - 518501": what the location chip shows
 export const placeLabel = (p) => [p?.region || p?.city, p?.pincode].filter(Boolean).join(" - ");
+
+// Shop location from the typed address (no GPS). The pincode area is found first; the full address is used when it's
+// found inside that area (within 25 km), else the pincode area itself, else area + city.
+// Returns { lat, lng, exact } (exact = the street or area was found) or null.
+const osm = async (params) => {
+  try {
+    const j = await getJson(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=in&${params}`);
+    return Array.isArray(j) && j[0] ? { lat: Number(j[0].lat), lng: Number(j[0].lon) } : null;
+  } catch { return null; }
+};
+const kmBetween = (a, b) => {
+  const r = (d) => (d * Math.PI) / 180, R = 6371;
+  const x = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+};
+export async function locateShop({ address, area, city, state, pincode }) {
+  const pin = /^\d{6}$/.test(pincode || "") ? await osm(`postalcode=${pincode}`) : null;
+  for (const q of [[address, area, city, state, pincode], [area, city, pincode]]) {
+    const text = q.filter(Boolean).join(", ");
+    if (!text) continue;
+    const hit = await osm(`q=${encodeURIComponent(text + ", India")}`);
+    if (hit && (!pin || kmBetween(hit, pin) <= 25)) return { ...hit, exact: true };
+  }
+  if (pin) return { ...pin, exact: false };
+  const rough = await osm(`q=${encodeURIComponent([area, city, state, "India"].filter(Boolean).join(", "))}`);
+  return rough ? { ...rough, exact: false } : null;
+}

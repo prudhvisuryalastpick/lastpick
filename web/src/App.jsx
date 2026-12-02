@@ -35,8 +35,8 @@ const I = {
   about: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01",
 };
 const Icon = ({ d }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
-// customer bottom bar: Home, Map, History (businesses contacted), Account, About
-const CUSTOMER_NAV = [["/", "home", "Home"], ["/map", "map", "Map"], ["/contacts", "phone", "History"], ["/account", "user", "Account"], ["/guide", "M5 4l14 8-14 8z", "Guide"], ["/about", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01", "About"]];
+// customer bottom bar: Home, Explore (map), History (businesses contacted), Account, About
+const CUSTOMER_NAV = [["/", "home", "Home"], ["/map", "map", "Explore"], ["/contacts", "phone", "History"], ["/account", "user", "Account"], ["/guide", "M5 4l14 8-14 8z", "Guide"], ["/about", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01", "About"]];
 const OWNER_NAV = [["/owner", I.home, "Home"], ["/owner/post", I.post, "Post"], ["/owner/leads", I.leads, "Leads"], ["/owner/offers", I.myoffers, "Offers"], ["/account", I.account, "Account"], ["/guide", "M5 4l14 8-14 8z", "Guide"], ["/about", I.about, "About"]];
 // pages anyone can open without accepting the privacy notice first
 const OPEN_PAGES = ["/rentals", "/help/compress", "/about", "/guide", "/get-help", "/privacy", "/terms", "/contact", "/help", "/refund", "/grievance", "/delete-account", "/account/privacy", "/login", "/plans", "/rules", "/support"];

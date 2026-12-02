@@ -109,10 +109,11 @@ export function OfferCard({ offer, preview = false }) {
     <>
       <OfferImage offer={offer}>{isJob(offer) ? <span className="off">JOB</span> : offer.price != null && discount(offer) > 0 && <span className="off">-{discount(offer)}%</span>}</OfferImage>
       <div className="body">
+        {offer.festival && <span className="festtag">🪔 {offer.festival} offer</span>}
         <div className="t">{offer.featured && <span className="featpill">Featured</span>}{offer.title}</div>
         <div className="s">{offer.business?.name}{r?.count ? <> · <span className="star">★ {Number(r.avg).toFixed(1)}</span></> : null} · {offer.business?.area}{km != null && km < 100 ? " · " + kmText(km) : ""}</div>
         <div className="foot">
-          <div className="price">{offer.category === "bus" && offer.items?.length ? <><b>{offer.items.length} route{offer.items.length > 1 ? "s" : ""} · from {rupee(Math.min(...offer.items.map((x) => x.p)))}</b><span className="pct">Up to {discount(offer)}% off</span></> : offer.items?.length > 1 ? <><b>{offer.items.length} items</b><span className="pct">Up to {discount(offer)}% off</span></> : isJob(offer) ? <b>Pay {rupee(offer.price)}</b> : <><b>{offer.price == null ? "₹ –" : offer.price === 0 ? "Free" : rupee(offer.price)}</b>{offer.price != null && offer.origPrice > offer.price && <><s>{rupee(offer.origPrice)}</s><span className="pct">{discount(offer)}% off</span></>}</>}</div>
+          <div className="price">{offer.category === "bus" && offer.items?.length ? <><b>{offer.items.length} route{offer.items.length > 1 ? "s" : ""} · from {rupee(Math.min(...offer.items.map((x) => x.p)))}</b><span className="pct">Up to {discount(offer)}% off</span></> : offer.items?.some((x) => x.t) ? <><b>{offer.items.length > 1 ? `${offer.items.length} sale lines` : offer.items[0].n}</b><span className="pct">Up to {discount(offer)}% off</span></> : offer.items?.length > 1 ? <><b>{offer.items.length} items</b><span className="pct">Up to {discount(offer)}% off</span></> : isJob(offer) ? <b>Pay {rupee(offer.price)}</b> : <><b>{offer.price == null ? "₹ –" : offer.price === 0 ? "Free" : rupee(offer.price)}</b>{offer.price != null && offer.origPrice > offer.price && <><s>{rupee(offer.origPrice)}</s><span className="pct">{discount(offer)}% off</span></>}</>}</div>
           <Countdown end={offer.endsAt} />
         </div>
         <OfferQuote offer={offer} />
@@ -292,6 +293,9 @@ export const Disclaimer = () => (
 // Map of offers around the customer. Built ONCE, then only the markers and centre are updated, so it doesn't flash
 // or lose its tiles when the list refreshes. Re-measures itself when its box changes size (the usual reason a
 // Leaflet map shows grey or half-loaded tiles).
+// Google Maps at a point (opens the Google Maps app on phones that have it)
+export const gmapsUrl = (lat, lng) => `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+
 export function MapView({ offers, center }) {
   const ref = useRef(null);
   const mapRef = useRef(null);   // { L, map, layer, me }
@@ -335,7 +339,11 @@ export function MapView({ offers, center }) {
     const pts = [];
     (offers || []).filter((o) => o.business?.lat != null).forEach((o) => {
       const icon = m.L.divIcon({ className: "", html: `<div class="price-pin">${rupee(o.price)}</div>`, iconSize: null });
-      m.L.marker([o.business.lat, o.business.lng], { icon }).addTo(m.layer).on("click", () => navigate("/offer/" + o.id));
+      // tap a pin: the deal, with a link to open it and one to see the shop in Google Maps
+      const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      m.L.marker([o.business.lat, o.business.lng], { icon }).addTo(m.layer).bindPopup(
+        `<div class="mpop"><b>${esc(o.title)}</b><div>${esc(o.business?.name)}${o.business?.area ? " · " + esc(o.business.area) : ""}</div>`
+        + `<a href="#/offer/${encodeURIComponent(o.id)}">View offer</a><a href="${gmapsUrl(o.business.lat, o.business.lng)}" target="_blank" rel="noreferrer">Open in Google Maps</a></div>`);
       pts.push([o.business.lat, o.business.lng]);
     });
     // zoom to fit only the first time, so a refresh doesn't jump the map while someone is looking around
@@ -345,7 +353,7 @@ export function MapView({ offers, center }) {
       fitted.current = true;
     }
   }, [ready, offers, center.lat, center.lng]);
-  if (failed) return <Empty icon="🗺️" title="Map couldn't load" action={<button className="btn ghost" onClick={() => window.location.reload()}>Try again</button>}>Check your internet connection and try again.</Empty>;
+  if (failed) return <Empty icon="🗺️" title="Map couldn't load" action={<><a className="btn" href={gmapsUrl(center.lat, center.lng)} target="_blank" rel="noreferrer">Open in Google Maps</a><button className="btn ghost" onClick={() => window.location.reload()}>Try again</button></>}>You can see the area in Google Maps instead, or check your internet and try again.</Empty>;
   return <div className="map-box" ref={ref} />;
 }
 

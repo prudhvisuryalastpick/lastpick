@@ -12,7 +12,8 @@ import { Icon } from "../lib/icons.jsx";
 import { ago, clockIST, day, daysLeft, errText, hoursText, istDayStart, prettyPhone, rupee, telLink, timeLeft, typePhone, validPhone, waLink } from "../lib/format.js";
 import { navigate, useApp, useNow } from "../state.jsx";
 import { validPincode } from "../lib/geo.js";
-import { addressFromLocation, lookupPincode, nearbyLocalities } from "../lib/address.js";
+import { locateShop, lookupPincode } from "../lib/address.js";
+import { FREE_TEXT_CATEGORIES, SALE_CATEGORIES, SALE_TYPES, festivalsNow, saleTypeOf, useOfferLists } from "../lib/offerlists.js";
 
 // Every owner page goes through this gate: login -> business profile -> Owner Pro -> page.
 export function OwnerGate({ children, allowWithoutPlan = false }) {
@@ -222,6 +223,8 @@ export function OwnerLeads() {
 }
 
 // ------------------------------------------------------------------ My offers
+// live, or scheduled to go live later
+const isCurrent = (o, now) => (o.status === "live" || o.status === "scheduled") && o.endsAt > now;
 export function OwnerOffers() {
   const { toast, business } = useApp();
   const [offers, setOffers] = useState(null);
@@ -254,7 +257,7 @@ export function OwnerOffers() {
       {tab === "history" ? (
         <>
           <div className="banner ok" style={{ margin: "0 16px 10px" }}>Offers end the same day. The last 30 days show here as short one-line records. Older months are kept for 1 year as files you can download below. "Post again" copies one into today's form ({business?.category === "ads" ? "it counts as your 1 ad today" : `it counts as one of your ${business?.category === "bus" ? 5 : 3} posts today`}).</div>
-          {(offers || []).filter((o) => !(o.status === "live" && o.endsAt > now)).map((o) => (
+          {(offers || []).filter((o) => !(isCurrent(o, now))).map((o) => (
             <div className="item" key={o.id}>
               <OfferImage offer={o} className="ic" />
               <div className="grow"><b style={{ fontSize: 14 }}>{o.title}</b>
@@ -263,7 +266,7 @@ export function OwnerOffers() {
               <span className="pill p-mute">{o.status === "removed" ? "Removed" : "Ended"}</span>
             </div>
           ))}
-          {!history ? <Spinner /> : history.length === 0 && !(offers || []).some((o) => !(o.status === "live" && o.endsAt > now)) ? <Empty icon="🗄️" title="No history yet">Ended offers appear here.</Empty> : history.map((h) => (
+          {!history ? <Spinner /> : history.length === 0 && !(offers || []).some((o) => !(isCurrent(o, now))) ? <Empty icon="🗄️" title="No history yet">Ended offers appear here.</Empty> : history.map((h) => (
             <div className="item" key={h.id}>
               <OfferImage offer={{ ...h, photoUrl: null }} className="ic" />
               <div className="grow"><b style={{ fontSize: 14 }}>{h.title}</b>
@@ -274,10 +277,10 @@ export function OwnerOffers() {
           ))}
           <OlderHistory />
         </>
-      ) : !offers ? <Spinner /> : !offers.some((o) => o.status === "live" && o.endsAt > now) ? <Empty icon="🗂️" title="No live offers" action={<a className="btn main" href="#/owner/post">Post an offer</a>}>Ended offers are in History. Anything you need to move: rooms, seats, halls, slots, stock…</Empty>
-        : offers.filter((o) => o.status === "live" && o.endsAt > now).map((o) => {
-          const live = o.status === "live" && o.endsAt > now;
-          const label = live ? (o.visible === false ? "Waiting" : "Live") : o.status === "removed" ? "Removed" : "Ended";
+      ) : !offers ? <Spinner /> : !offers.some((o) => isCurrent(o, now)) ? <Empty icon="🗂️" title="No live offers" action={<a className="btn main" href="#/owner/post">Post an offer</a>}>Ended offers are in History. Anything you need to move: rooms, seats, halls, slots, stock…</Empty>
+        : offers.filter((o) => isCurrent(o, now)).map((o) => {
+          const live = isCurrent(o, now);
+          const label = o.status === "scheduled" ? "Scheduled" : live ? (o.visible === false ? "Waiting" : "Live") : o.status === "removed" ? "Removed" : "Ended";
           return (
             <div className="item" key={o.id} style={{ alignItems: "flex-start" }}>
               <OfferImage offer={o} className="ic" />
@@ -285,7 +288,7 @@ export function OwnerOffers() {
                 <b style={{ fontSize: 14 }}>{o.title}</b>
                 <div className="muted small">{rupee(o.price)} <s>{rupee(o.origPrice)}</s>{o.origPrice > o.price ? ` · ${Math.round((1 - o.price / o.origPrice) * 100)}% off` : ""}</div>
                 <div className="small" style={{ fontWeight: 700, color: "var(--ink)", margin: "2px 0" }}>👀 Seen by {o.views || 0} customer{o.views === 1 ? "" : "s"}</div>
-                <div className="muted small">{live ? `Offer ends in ${hoursText(o.endsAt - now)} (at ${clockIST(o.endsAt)})` : o.status === "removed" ? "Removed by LastPick for breaking the rules" : "Ended"}</div>
+                <div className="muted small">{o.status === "scheduled" ? `Goes live at ${clockIST(o.startsAt)} · ends at ${clockIST(o.endsAt)}` : live ? `Offer ends in ${hoursText(o.endsAt - now)} (at ${clockIST(o.endsAt)})` : o.status === "removed" ? "Removed by LastPick for breaking the rules" : "Ended"}</div>
                 {live && o.category === "bus" && <SeatsEditor offer={o} />}
                 {live && (() => {
                   return <div className="gap" style={{ marginTop: 8, flexWrap: "wrap" }}><a className="chip" href={"#/offer/" + o.id}>View</a>
@@ -389,8 +392,19 @@ export function PostOffer() {
     let again = null; try { again = JSON.parse(sessionStorage.getItem("lp-post-again") || "null"); sessionStorage.removeItem("lp-post-again"); } catch { /* ignore */ }
     const cat = again?.category && allowed.includes(again.category) ? again.category : allowed[0];
     const unit = itemOptions(cat).units[0];
-    return { category: cat, emoji: "📦", title: again?.title || "", items: (again?.items || []).map((x) => ({ ...row(x.n, unit), a: String(x.a ?? ""), p: String(x.p ?? "") })), hours: runs24x7(cat) ? 6 : "close" };
+    return { category: cat, emoji: "📦", title: again?.title || "", festival: "", start: "now",
+      items: (again?.items || []).filter((x) => !x.t).map((x) => ({ ...row(x.n, unit), a: String(x.a ?? ""), p: String(x.p ?? "") })), hours: runs24x7(cat) ? 6 : "close",
+      lines: (again?.items || []).filter((x) => x.t).map((x) => ({ n: x.n, b: x.b || "", t: x.t, d: String(x.d ?? "") })) };
   });
+  const lists = useOfferLists();
+  const freeText = FREE_TEXT_CATEGORIES.includes(f.category);
+  const isSale = SALE_CATEGORIES.includes(f.category);
+  // shop sale lines (fashion, appliances): what's on sale, brands, type of offer, discount % (up to 6)
+  const blankLine = () => ({ n: "", b: "", t: "flat", d: "" });
+  const lines = f.lines?.length ? f.lines : [blankLine()];
+  const setLine = (i, k, v) => setF((p) => { const l = p.lines?.length ? p.lines : [blankLine()]; return { ...p, lines: l.map((x, j) => (j === i ? { ...x, [k]: v } : x)) }; });
+  const addLine = () => setF((p) => { const l = p.lines?.length ? p.lines : [blankLine()]; return l.length >= 6 ? p : { ...p, lines: [...l, blankLine()] }; });
+  const removeLine = (i) => setF((p) => { const l = (p.lines || []).filter((_, j) => j !== i); return { ...p, lines: l.length ? l : [blankLine()] }; });
   const [myItems, setMyItems] = useState(null);
   useEffect(() => { api.myItems().then(setMyItems).catch(() => setMyItems([])); }, []);
   const [adding, setAdding] = useState(false);
@@ -428,9 +442,14 @@ export function PostOffer() {
   const firstHour = Math.ceil(hourNow + 0.5);
   const clockChoices = []; for (let h = Math.max(firstHour, HOURS.open + 1); h < HOURS.close; h++) clockChoices.push("h" + h);
   const choices = allDay ? [...DURATIONS, 18, 24] : [...clockChoices, "close"];
-  const endsAtOf = (h) => (h === "close" ? closing
+  // optional later start ("Starts: now / 6 PM / in 2 hours"); bus offers always start now
+  const startChoices = allDay ? ["now", 1, 2, 3, 4, 6, 8, 12] : ["now", ...clockChoices.slice(1)];
+  const startsAtOf = (st) => (st === "now" || f.category === "bus" ? 0
+    : typeof st === "string" && st[0] === "h" ? dayStart + Number(st.slice(1)) * 3600000 : Date.now() + Number(st) * 3600000);
+  const startsAt = startsAtOf(f.start);
+  const endsAtOf = (h) => { const base = startsAt || Date.now(); return (h === "close" ? (allDay ? base + 24 * 3600000 : closing)
     : typeof h === "string" && h[0] === "h" ? Math.min(dayStart + Number(h.slice(1)) * 3600000, closing)
-      : Math.min(Date.now() + Number(h) * 3600000, allDay ? Date.now() + 24 * 3600000 : closing));
+      : Math.min(base + Number(h) * 3600000, allDay ? base + 24 * 3600000 : closing)); };
   const hourLabel = (h) => `${((h + 11) % 12) + 1} ${h < 12 ? "AM" : "PM"}`;
   const closeLabel = allDay ? "24 hours" : "11 PM";
   const whenText = (ts) => (ts - istDayStart(now) >= 86400000 ? `${clockIST(ts)} tomorrow` : clockIST(ts));
@@ -459,15 +478,26 @@ export function PostOffer() {
       else if (!(x.a > 0) || x.raw.p === "" || !(x.p >= 0)) problems.push(`both prices for ${name}`);
       else if (x.p >= x.a) problems.push(`an offer price for ${name} lower than the actual price`);
     });
-  } else if (!filled.length) problems.push("at least one item from My items");
-  if (!isBus) filled.forEach((x, i) => {
+  } else if (isSale) {
+    const used = lines.filter((x) => x.n || x.d || x.b);
+    if (!used.length) problems.push("what's on sale");
+    used.forEach((x, i) => {
+      const fixed = saleTypeOf(x.t).fixed;
+      if (x.n.trim().length < 2) problems.push(`what's on sale in line ${i + 1}`);
+      else if (!fixed && !(Number(x.d) >= 1 && Number(x.d) <= 95)) problems.push(`a discount (1 to 95%) for ${x.n}`);
+    });
+  } else if (!filled.length) problems.push(freeText ? "at least one item" : "at least one item from the list");
+  if (startsAt && endsAtOf(f.hours) < startsAt + 30 * 60000) problems.push("an end time at least 30 minutes after the start");
+  if (!isBus && !isSale) filled.forEach((x, i) => {
     if (x.n.length < 2) problems.push(`a name for item ${i + 1}`);
     else if (!(x.a > 0) || x.raw.p === "" || !(x.p >= 0)) problems.push(`both prices for ${x.n}`);
     else if (x.p >= x.a) problems.push(`an offer price for ${x.n} lower than its actual price`);
   });
   const busGood = busFilled.filter((x) => x.from.length >= 2 && x.to.length >= 2 && x.departs && x.seats >= 1 && x.a > 0 && x.p >= 0 && x.p < x.a);
   const lastBus = busGood.reduce((m, x) => Math.max(m, x.departs), 0);
-  const good = isBus
+  const saleGood = lines.filter((x) => x.n.trim().length >= 2 && (saleTypeOf(x.t).fixed || (Number(x.d) >= 1 && Number(x.d) <= 95)))
+    .map((x) => { const d = saleTypeOf(x.t).fixed ?? Math.round(Number(x.d)); return { n: x.n.trim(), b: x.b.trim(), t: x.t, d, a: 100, p: 100 - d }; });
+  const good = isSale ? saleGood : isBus
     ? busGood.map((x) => ({ n: `${x.from} to ${x.to} ${clockIST(x.departs)}`, a: x.a, p: x.p, q: `${x.seats} seats`, f: x.from, t: x.to, d: x.departs, s: x.seats }))
     : filled.filter((x) => x.n.length >= 2 && x.a > 0 && x.p >= 0 && x.p < x.a);
   const best = good.reduce((m, x) => (!m || 1 - x.p / x.a > 1 - m.p / m.a ? x : m), null);
@@ -476,7 +506,8 @@ export function PostOffer() {
 
   const preview = {
     id: "preview", businessId: business.id, business: { name: business.name, area: business.area, lat: business.lat, lng: business.lng },
-    title: f.title || "Your offer name", description: "", category: f.category, emoji: f.emoji, photoUrl: null, items: isBus ? good : good.map(({ n, a, p, q }) => (q ? { n, a, p, q } : { n, a, p })),
+    title: f.title || "Your offer name", description: "", category: f.category, emoji: f.emoji, photoUrl: null, festival: f.festival || null,
+    items: isBus || isSale ? good : good.map(({ n, a, p, q }) => (q ? { n, a, p, q } : { n, a, p })),
     origPrice: orig || 0, price, quantity: "", endsAt: isBus ? (lastBus || now + 3600000) : endsAtOf(f.hours) - Date.now() + now, status: "live",
   };
 
@@ -490,10 +521,12 @@ export function PostOffer() {
         title: f.title.trim(), category: f.category, emoji: f.emoji,
         ...(isBus
           ? { routes: busGood.map(({ from, to, departs, seats, a, p }) => ({ from, to, departs, seats, a, p })) }
-          : { items: good.map(({ n, a, p, q }) => (q ? { n, a, p, q } : { n, a, p })), endsAt: endsAtOf(f.hours) }),
+          : { items: isSale ? good.map(({ n, b, t, d }) => ({ n, b, t, d })) : good.map(({ n, a, p, q }) => (q ? { n, a, p, q } : { n, a, p })), endsAt: endsAtOf(f.hours),
+            ...(startsAt ? { startsAt } : {}) }),
+        ...(f.festival ? { festival: f.festival } : {}),
         rulesAccepted: true, rulesVersion: POSTING_RULES_VERSION,
       });
-      toast(job ? "Your job opening is live 📣" : "Your offer is live 🎉");
+      toast(startsAt ? `Your offer is scheduled: it goes live at ${clockIST(startsAt)} ⏰` : "Your offer is live 🎉");
       navigate("/owner/offers");
     } catch (e) { setErr(errText(e)); setBusy(false); }
   };
@@ -536,7 +569,12 @@ export function PostOffer() {
             : allDay
               ? "Hotels, local ads and bus tickets run 24×7: post any time, and your offer can run for up to 24 hours."
               : "You can post only in your registered category. Offers run today only and end by 11 PM (India time)."}</span></div>
-        <div className="fld"><label>{f.category === "ads" ? "Ad title" : "Offer name"}</label><input maxLength={120} value={f.title} onChange={(e) => set("title", e.target.value)} placeholder={f.category === "ads" ? "e.g. Spoken English classes, 50% off" : "e.g. Evening sweets sale"} /></div>
+        {freeText ? <div className="fld"><label>{f.category === "ads" ? "Ad title" : "Offer name"}</label><input maxLength={120} value={f.title} onChange={(e) => set("title", e.target.value)} placeholder={f.category === "ads" ? "e.g. Spoken English classes, 50% off" : "e.g. Evening sweets sale"} /></div>
+          : <div className="fld"><label>Offer name</label>
+            <PickOrType value={f.title} options={lists.names[f.category] || []} onChange={(v) => set("title", v)} max={120} placeholder="Type your offer name" pickLabel="Pick an offer name" /></div>}
+        {!isBus && festivalsNow(lists, f.category).length > 0 && <div className="fld"><label>Festival offer? <span className="muted small">(optional)</span></label>
+          <select value={f.festival} onChange={(e) => set("festival", e.target.value)}><option value="">No festival</option>{festivalsNow(lists, f.category).map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}</select>
+          <span className="hint">Customers see a 🪔 festival tag on your offer.</span></div>}
         {isBus ? <>
           <div className="fld"><label>Routes <span className="muted small">({routes.length} of {BUS_MAX_ROUTES})</span></label>
             <div className="routesed">
@@ -566,6 +604,8 @@ export function PostOffer() {
           {realPct != null && <div className="pctline">Best deal: <b>{realPct}% off</b> <span className="muted small">· customers see "Up to {realPct}% off"</span></div>}
           <div className="banner ok" style={{ margin: 0 }}>⏱️<span>{lastBus ? <>Your offer stays live until the last bus leaves: <b>{whenText(lastBus)}</b> (in {hoursText(lastBus - now)}). Each route disappears when its bus leaves.</> : "Each route disappears when its bus leaves. Seats left can be changed later from My offers, free."}</span></div>
         </> : <>
+        {isSale ? <SaleLines category={f.category} lists={lists} lines={lines} setLine={setLine} addLine={addLine} removeLine={removeLine} />
+          : freeText ? <>
         <div className="fld"><label>{f.category === "ads" ? "What is on discount" : "My items"} <a className="link small" href="#/owner/items" style={{ float: "right", fontWeight: 600 }}>Manage</a></label>
           {myItems == null ? <Spinner /> : myItems.length
             ? <div className="chips wrap" aria-label="Pick items from My items">{myItems.map((it) => (
@@ -575,7 +615,11 @@ export function PostOffer() {
             ? <div className="card" style={{ marginTop: 8 }}><NewItemForm category={f.category} onAdded={(it) => { setMyItems((l) => [it, ...(l || []).filter((x) => x.id !== it.id)]); if (!picked(it.name)) togglePick(it.name); setAdding(false); }} onCancel={() => setAdding(false)} /></div>
             : <button type="button" className="chip" style={{ marginTop: 8, alignSelf: "flex-start" }} onClick={() => setAdding(true)}>+ Add a new item</button>}
         </div>
-        {f.items.length > 0 && <div className="fld"><label>{f.category === "ads" ? "Actual price and discount price" : "Today's prices"}</label>
+        </> : <div className="fld"><label>Items</label>
+          <ItemPicker options={[...(myItems || []).map((x) => x.name).filter((n) => !(lists.items[f.category] || []).includes(n)), ...(lists.items[f.category] || [])]}
+            picked={f.items.map((x) => x.n)} full={f.items.length >= 10} onAdd={(n) => { if (!picked(n)) togglePick(n); }} />
+          <span className="hint">Pick each item, then enter its prices below. Up to 10 items.</span></div>}
+        {!isSale && f.items.length > 0 && <div className="fld"><label>{f.category === "ads" ? "Actual price and discount price" : "Today's prices"}</label>
           <div className="pitems">
             {f.items.map((x, i) => (
               <div className="pitem" key={x.n}>
@@ -594,6 +638,10 @@ export function PostOffer() {
         </div>}
         {realPct != null && <div className="pctline">Best deal: <b>{realPct}% off</b> <span className="muted small">· customers see "Up to {realPct}% off"</span></div>}
         <div className="two">
+          <div className="fld"><label>Starts</label>
+            <select value={startChoices.includes(f.start) ? f.start : "now"} onChange={(e) => set("start", e.target.value === "now" || e.target.value[0] === "h" ? e.target.value : Number(e.target.value))}>
+              {startChoices.map((h) => <option key={h} value={h}>{h === "now" ? "Now" : typeof h === "string" ? `At ${hourLabel(Number(h.slice(1)))}` : `In ${h} hour${h > 1 ? "s" : ""} · ${clockIST(Date.now() + h * 3600000)}`}</option>)}
+            </select></div>
           <div className="fld"><label>{job ? "Show for" : "Offer ends in"}</label>
             <select value={choices.includes(f.hours) ? f.hours : allDay ? 6 : "close"} onChange={(e) => set("hours", allDay ? Number(e.target.value) : e.target.value)}>
               {choices.map((h) => <option key={h} value={h}>{h === "close" ? `Till ${hourLabel(HOURS.close)} (closing time)`
@@ -620,9 +668,11 @@ export function PostOffer() {
       {checkOpen && (
         <Sheet onClose={() => setCheckOpen(false)}>
           <div role="dialog" aria-modal="true" aria-labelledby="check-h">
-            <h2 id="check-h" style={{ marginTop: 0 }}>Are you sure you want to post this?</h2>
+            <h2 id="check-h" style={{ marginTop: 0 }}>Is everything correct?</h2>
             <div className="muted small" style={{ marginBottom: 10 }}>Check the name, prices and time. This is exactly what customers will see.</div>
             <OfferCard offer={preview} preview />
+            {realPct >= 70 && <div className="banner warn" style={{ margin: "12px 0 0" }}>⚠️<span>That's a very big discount ({realPct}% off). Please check the prices before posting.</span></div>}
+            {startsAt > 0 && <div className="banner ok" style={{ margin: "12px 0 0" }}>⏰<span>Goes live at <b>{clockIST(startsAt)}</b> and ends at <b>{whenText(endsAtOf(f.hours))}</b>.</span></div>}
             {f.category === "ads" && <div className="banner warn" style={{ margin: "12px 0 0" }}>Once posted, your ad can't be changed. You can post 1 ad a day.</div>}
             <button className="btn main" style={{ marginTop: 12 }} onClick={() => { setCheckOpen(false); setRulesOpen(true); }}>Yes, post it</button>
             <button className="btn ghost" onClick={() => setCheckOpen(false)}>✏️ Edit</button>
@@ -631,6 +681,99 @@ export function PostOffer() {
       )}
       {rulesOpen && <PostingRules category={f.category} onAgree={post} onClose={() => setRulesOpen(false)} />}
     </>
+  );
+}
+
+// A dropdown of choices with "Other (type your own)" last; Other opens a box to type.
+function PickOrType({ value, options, onChange, max = 60, placeholder, pickLabel = "Pick one" }) {
+  const [other, setOther] = useState(() => !!value && !options.includes(value));
+  return (
+    <>
+      <select value={other ? "__other" : options.includes(value) ? value : ""} onChange={(e) => {
+        if (e.target.value === "__other") { setOther(true); onChange(""); } else { setOther(false); onChange(e.target.value); }
+      }}>
+        <option value="" disabled>{pickLabel}</option>
+        {options.map((o) => <option key={o} value={o}>{o}</option>)}
+        <option value="__other">Other (type your own)</option>
+      </select>
+      {other && <input style={{ marginTop: 8 }} maxLength={max} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} autoFocus />}
+    </>
+  );
+}
+
+// Items for an offer, picked from the category's list (your own earlier "Other" items first); Other adds a typed one.
+function ItemPicker({ options, picked, full, onAdd }) {
+  const [other, setOther] = useState(false);
+  const [text, setText] = useState("");
+  const open = options.filter((o) => !picked.includes(o));
+  if (full) return <div className="hint">You've added 10 items, the most for one offer.</div>;
+  return (
+    <>
+      <select value="" onChange={(e) => { if (e.target.value === "__other") setOther(true); else if (e.target.value) onAdd(e.target.value); }}>
+        <option value="">+ Add an item</option>
+        {open.map((o) => <option key={o} value={o}>{o}</option>)}
+        <option value="__other">Other (type your own)</option>
+      </select>
+      {other && <div className="row" style={{ gap: 8, marginTop: 8 }}>
+        <input maxLength={60} value={text} onChange={(e) => setText(e.target.value)} placeholder="Item name" autoFocus style={{ flex: 1 }} />
+        <button type="button" className="btn sm" disabled={text.trim().length < 2} onClick={() => { onAdd(text.trim().replace(/\s+/g, " ")); setText(""); setOther(false); }}>Add</button>
+      </div>}
+    </>
+  );
+}
+
+// Shops (fashion, appliances): each line is what's on sale + brands + type of offer + discount %.
+function SaleLines({ category, lists, lines, setLine, addLine, removeLine }) {
+  const types = SALE_TYPES.filter((t) => !t.only || t.only.includes(category));
+  const brandList = lists.brands[category] || [];
+  return (
+    <div className="fld"><label>What's on sale <span className="muted small">({lines.length} of 6)</span></label>
+      <div className="routesed">
+        {lines.map((x, i) => {
+          const fixed = saleTypeOf(x.t).fixed;
+          return (
+            <div className="rte" key={i}>
+              <span className="rn">Line {i + 1}</span>
+              {lines.length > 1 && <button type="button" className="ix" onClick={() => removeLine(i)} aria-label={`Remove line ${i + 1}`}><Icon d="x" size={14} stroke={2.4} /></button>}
+              <PickOrType value={x.n} options={lists.items[category] || []} onChange={(v) => setLine(i, "n", v)} placeholder="What's on sale" pickLabel="Pick what's on sale" />
+              <div className="rg2" style={{ marginTop: 8 }}>
+                <label>Type of offer<select value={x.t} onChange={(e) => setLine(i, "t", e.target.value)}>{types.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
+                <label>Discount %<input type="number" min="1" max="95" inputMode="numeric" disabled={!!fixed} value={fixed ? fixed : x.d} onChange={(e) => setLine(i, "d", e.target.value)} placeholder="30" /></label>
+              </div>
+              <BrandPicker value={x.b} brands={brandList} onChange={(v) => setLine(i, "b", v)} />
+            </div>
+          );
+        })}
+        {lines.length < 6 && <button type="button" className="iadd" onClick={addLine}><Icon d="plus" size={16} stroke={2.4} />Add line</button>}
+      </div>
+      <span className="hint">Different brands with different discounts? Add a line for each.</span>
+    </div>
+  );
+}
+
+// Brands for a sale line: tap one or more; All / Branded / Local stand alone; Other opens a box to type.
+const BRAND_GROUPS = ["All brands", "Branded", "Local / unbranded"];
+function BrandPicker({ value, brands, onChange }) {
+  const listed = [...BRAND_GROUPS, ...brands];
+  const parts = value ? value.split(", ").filter(Boolean) : [];
+  const chosen = parts.filter((b) => listed.includes(b));
+  const typed = parts.filter((b) => !listed.includes(b)).join(", ");
+  const [other, setOther] = useState(!!typed);
+  const emit = (list, t = typed) => onChange([...list, ...(t.trim() ? [t.trim()] : [])].join(", ").slice(0, 120));
+  const toggle = (b) => {
+    if (BRAND_GROUPS.includes(b)) { setOther(false); return emit(chosen.includes(b) ? [] : [b], ""); }
+    const base = chosen.filter((x) => !BRAND_GROUPS.includes(x));
+    emit(base.includes(b) ? base.filter((x) => x !== b) : [...base, b]);
+  };
+  return (
+    <div style={{ marginTop: 8 }}>
+      <div className="muted small" style={{ marginBottom: 4 }}>Brands (optional)</div>
+      <div className="chips wrap">
+        {listed.map((b) => <button key={b} type="button" className={"chip small " + (chosen.includes(b) ? "on" : "")} aria-pressed={chosen.includes(b)} onClick={() => toggle(b)}>{chosen.includes(b) ? "✓ " : ""}{b}</button>)}
+        <button type="button" className={"chip small " + (other ? "on" : "")} aria-pressed={other} onClick={() => { const next = !other; setOther(next); if (!next) emit(chosen, ""); }}>{other ? "✓ " : ""}Other</button>
+      </div>
+      {other && <input style={{ marginTop: 8 }} maxLength={60} value={typed} onChange={(e) => emit(chosen.filter((x) => !BRAND_GROUPS.includes(x)), e.target.value)} placeholder="Type the brand name" />}
+    </div>
   );
 }
 
@@ -739,15 +882,14 @@ function BusinessForm({ first = false }) {
   const [busy, setBusy] = useState(false);
   const [locating, setLocating] = useState(false);
   const [termsDoc, setTermsDoc] = useState(null); // set once the partner has scrolled through the whole Terms
-  // first-time registration (or no pincode saved yet): GPS fills the pincode, and the partner can correct it by typing
-  const pinEditable = first || !validPincode(business?.pincode || "");
-  // the shop location (map point, pincode, state, city) is set once at registration; after that only LastPick support changes it
+  // the shop location (pincode, map point, state, city) is typed once at registration; after that only LastPick support changes it
   const placeLocked = !first && validPincode(business?.pincode || "") && business?.lat != null;
+  const pinEditable = !placeLocked;
+  const [found, setFound] = useState(null); // { exact } once the shop is placed on the map from the typed address
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
 
   // Pincode first: a valid pincode fills state, city and the list of areas (post offices) for that pincode.
   const [areas, setAreas] = useState([]);
-  const [nearAreas, setNearAreas] = useState([]); // named colonies near the shop (OpenStreetMap), nearest first
   const [pinState, setPinState] = useState(""); // "", "looking", "found", "unknown", "offline"
   const fillFromPincode = async (pin, keep = {}) => {
     if (!validPincode(pin)) { setAreas([]); setPinState(""); return; }
@@ -763,59 +905,29 @@ function BusinessForm({ first = false }) {
   };
   useEffect(() => { if (validPincode(f.pincode)) fillFromPincode(f.pincode, { city: f.city, area: f.area }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The shop's location ALWAYS comes from the phone's GPS (no typed pincode, which can be wrong):
-  // it saves the map point AND fills address, area, city, state and pincode. Done automatically for a new business.
-  const locate = () => {
-    // In the Play Store app use the phone's own GPS (Capacitor plugin); the web view's location can be an old stored one.
-    const nativeGeo = window.Capacitor?.isNativePlatform?.() ? window.Capacitor?.Plugins?.Geolocation : null;
-    if (!nativeGeo && !navigator.geolocation) return toast("Location isn't available on this device");
-    setLocating(true);
-    const onFix = async (p) => {
-        const lat = p.coords.latitude, lng = p.coords.longitude;
-        setF((x) => ({ ...x, lat, lng }));
-        try {
-          const a = await addressFromLocation(lat, lng);
-          if (a.outsideIndia) { toast("This location is outside India. LastPick is for businesses in India."); }
-          else {
-            setF((x) => ({ ...x, address: x.address || a.address, area: a.area || x.area, city: a.city || x.city, state: a.state || x.state, pincode: a.pincode || "" }));
-            // then the exact colony (slower lookup): fill it in and offer the nearby ones as suggestions
-            nearbyLocalities(lat, lng).then((near) => {
-              setNearAreas(near.filter((x) => x.km <= 3).map((x) => x.name));
-              const colony = near.find((x) => x.place !== "suburb" && x.place !== "village" && x.km <= 1.2);
-              if (colony) setF((x) => ({ ...x, area: colony.name }));
-            }).catch(() => {});
-            if (a.pincode) await fillFromPincode(a.pincode, { city: a.city, area: a.area });
-            toast(a.pincode ? "Shop location and pincode found. Please check the address." : "We couldn't find the pincode for this spot. Step outside or move a little, then tap Detect again.");
-          }
-        } catch { toast("Location saved. We couldn't fetch the address, please type it."); }
-        setLocating(false);
-    };
-    const onFail = () => { setLocating(false); toast("Couldn't get your location. Turn on location (GPS), allow it for LastPick, and tap Detect again."); };
-    const opts = { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 };
-    if (nativeGeo) {
-      (async () => {
-        try {
-          const perm = await nativeGeo.checkPermissions().catch(() => null);
-          if (perm && perm.location !== "granted" && perm.coarseLocation !== "granted") {
-            const asked = await nativeGeo.requestPermissions().catch(() => null);
-            if (asked && asked.location !== "granted" && asked.coarseLocation !== "granted") return onFail();
-          }
-          await onFix(await nativeGeo.getCurrentPosition(opts));
-        } catch { onFail(); }
-      })();
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(onFix, onFail, opts);
-  };
-  useEffect(() => { if (f.lat == null && !placeLocked) locate(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // The shop is placed on the map from the typed pincode and address (no GPS, so a partner can register from home):
+  // the street when it's found inside the pincode area, else the pincode area itself.
+  useEffect(() => {
+    if (placeLocked || !validPincode(f.pincode)) return undefined;
+    let live = true;
+    const t = setTimeout(async () => {
+      setLocating(true);
+      const r = await locateShop({ address: f.address, area: f.area, city: f.city, state: f.state, pincode: f.pincode });
+      if (!live) return;
+      setLocating(false);
+      setFound(r);
+      setF((x) => ({ ...x, lat: r ? r.lat : null, lng: r ? r.lng : null }));
+    }, 900);
+    return () => { live = false; clearTimeout(t); };
+  }, [f.pincode, f.address, f.area, f.city]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const missing = [];
   if (f.name.trim().length < 2) missing.push("business name");
   if (!f.area.trim()) missing.push("area");
   if (!f.city.trim()) missing.push("city");
   if (!f.state) missing.push("state");
-  if (f.lat == null) missing.push("your shop's location (tap Detect my shop location while at your shop)");
-  else if (!validPincode(f.pincode)) missing.push(pinEditable ? "a correct 6-digit pincode" : "the pincode (tap Detect my shop location again)");
+  if (!validPincode(f.pincode)) missing.push("your shop's 6-digit pincode");
+  else if (locating) missing.push("a moment while we find your shop on the map");
   if (!validPhone(f.phone)) missing.push("a valid Indian contact number");
   if (needsConsent && (!termsDoc || termsDoc.category !== f.category)) missing.push("reading your whole Partner Agreement (scroll to the end)");
   else if (needsConsent && !f.agree) missing.push("agreement to the Terms and Conditions");
@@ -851,29 +963,33 @@ function BusinessForm({ first = false }) {
               <span className="hint">Choose carefully: you post offers only in this category, and it can't be changed later without contacting support.</span></>}</div>
         <div className="fld"><label>Contact number for customers</label><div className="pfx"><span aria-hidden="true">+91</span><input inputMode="numeric" maxLength={14} value={typePhone(f.phone, { landline: true })} onChange={(e) => set("phone", typePhone(e.target.value, { landline: true }))} placeholder="Mobile, or landline with STD code" /></div>
           <span className="hint">Shown to logged-in customers on your offers.</span></div>
-        <div className="toggle">
-          <div><b style={{ fontSize: 14 }}>Shop location (required)</b><div className="muted small">{placeLocked ? "Set at registration. To move your shop, contact LastPick support." : locating ? "Finding your shop's location…" : f.lat != null ? "Found from your phone's GPS. Do this while you are at your shop." : "Turn on location and be at your shop. We fill the pincode, state, city and area from it."}</div></div>
-          {!placeLocked && <button className="btn ghost sm" type="button" disabled={locating} onClick={locate}>{locating ? "Finding…" : f.lat != null ? "📍 Detect again" : "📍 Detect my shop location"}</button>}
-        </div>
-        <div className="fld"><label>{pinEditable ? "Pincode" : "Pincode (from your location)"}</label>
+        <div className="fld"><label>Shop pincode</label>
           {pinEditable
             ? <input inputMode="numeric" maxLength={6} value={f.pincode} placeholder="6-digit pincode of your shop"
-                onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 6); set("pincode", v); if (v.length === 6) fillFromPincode(v); else { setAreas([]); setPinState(""); } }} />
-            : <input inputMode="numeric" value={f.pincode} readOnly placeholder="Filled from your location" style={{ background: "var(--soft)" }} />}
+                onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 6); setF((x) => ({ ...x, pincode: v, lat: null, lng: null })); setFound(null); if (v.length === 6) fillFromPincode(v); else { setAreas([]); setPinState(""); } }} />
+            : <input inputMode="numeric" value={f.pincode} readOnly style={{ background: "var(--soft)" }} />}
           <span className="hint">{pinState === "looking" ? "Finding your area…"
             : pinEditable && pinState === "unknown" ? "We couldn't find this pincode. Please check the 6 digits."
-            : pinEditable ? (f.pincode ? "Filled from your GPS. If it's wrong, type your shop's correct pincode. Your offers are shown by pincode." : "Tap Detect my shop location, or type your shop's 6-digit pincode.")
-            : f.pincode ? "Customers within 30 km of your shop see your offers. To change the pincode, contact LastPick support." : "Tap Detect my shop location at your shop."}</span></div>
+            : pinEditable && pinState === "found" ? `✓ ${[f.city, f.state].filter(Boolean).join(", ")}`
+            : pinEditable ? "The pincode where your shop is. Customers within 30 km of your shop see your offers."
+            : "Set at registration. To move your shop, contact LastPick support."}</span></div>
         <div className="two">
           <div className="fld"><label>State</label>
-            <input value={f.state} readOnly placeholder="Filled from your location" style={{ background: "var(--soft)" }} /></div>
+            <input value={f.state} readOnly placeholder="Filled from pincode" style={{ background: "var(--soft)" }} /></div>
           <div className="fld"><label>City / district</label><input value={f.city} readOnly={placeLocked} style={placeLocked ? { background: "var(--soft)" } : undefined} onChange={(e) => set("city", e.target.value)} placeholder="Filled from pincode" /></div>
         </div>
         <div className="fld"><label>Area</label>
           <input list="lp-area-list" value={f.area} onChange={(e) => set("area", e.target.value)} placeholder="Your colony or locality, e.g. Srinivasa Nagar" />
-          <datalist id="lp-area-list">{[...new Set([...nearAreas, ...areas])].map((a) => <option key={a} value={a} />)}</datalist>
-          {(nearAreas.length > 0 || areas.length > 0) && <span className="hint">Type your colony or pick one nearby.</span>}</div>
-        <div className="fld"><label>Address</label><input value={f.address} onChange={(e) => set("address", e.target.value)} placeholder="Shop number, building, street" /></div>
+          <datalist id="lp-area-list">{areas.map((a) => <option key={a} value={a} />)}</datalist>
+          {areas.length > 0 && <span className="hint">Type your colony or pick one from the list.</span>}</div>
+        <div className="fld"><label>Shop address</label><input value={f.address} onChange={(e) => set("address", e.target.value)} placeholder="Shop number, building, street" /></div>
+        {!placeLocked && validPincode(f.pincode) && (
+          <div className={"banner " + (locating ? "" : found?.exact ? "ok" : found ? "warn" : "warn")} style={{ margin: "0 0 8px" }}>📍<span>
+            {locating ? "Finding your shop on the map…"
+              : found ? <><b>Your shop: {[f.area, f.city].filter(Boolean).join(", ")} - {f.pincode}</b><br />{found.exact
+                ? "Found your address on the map. Customers within 30 km will see your offers."
+                : "We couldn't find the exact street, so we placed your shop in your pincode area. That's fine for customers within 30 km."}</>
+              : "We couldn't place this pincode on the map. Please check the pincode, area and city."}</span></div>)}
         <div className="fld"><label>About (optional)</label><textarea rows="2" maxLength={500} value={f.about} onChange={(e) => set("about", e.target.value)} placeholder="What you do, opening hours…" /></div>
         {needsConsent && <div className="muted small" style={{ marginTop: 4 }}>Please read your Partner Agreement for <b>{categoryOf(f.category)?.label}</b> businesses to the end. It changes with the category you pick.</div>}
         {needsConsent && <TermsBox key={f.category} title={partnerTermsTitle(f.category)} sections={partnerTermsSections(f.category)} getText={() => partnerTermsText(f.category)} read={!!termsDoc && termsDoc.category === f.category} onRead={(doc) => setTermsDoc({ ...doc, category: f.category })} />}

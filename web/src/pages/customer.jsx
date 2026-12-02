@@ -4,13 +4,14 @@ import { SponsoredBanner } from "./revenue.jsx";
 import { StickerHero, IconSticker, PhotoSticker } from "./hero.jsx";
 import { ContactCard } from "./contactus.jsx";
 import { Logo } from "../lib/brand.jsx";
-import { InstallTopButton, useCanInstall, useInstall, JoinedTicker, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, Disclaimer, Empty, MapView, NeedLogin, WaReplyBox, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip } from "../components.jsx";
+import { InstallTopButton, useCanInstall, useInstall, JoinedTicker, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, Disclaimer, Empty, MapView, gmapsUrl, NeedLogin, WaReplyBox, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip } from "../components.jsx";
 import { APP_NAME, CATEGORIES, IS_CUSTOMER_APP, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, PARTNER_URL, PLANS, REPORT_REASONS, categoryOf, cityKey } from "../lib/config.js";
 import { HOME_TILES, Icon, catStyle } from "../lib/icons.jsx";
 import { RatingBadge, ReviewSheet, ReviewsBlock } from "./reviews.jsx";
 import { ago, clockIST, day, daysLeft, discount, hoursText, distanceKm, errText, isJob, kmText, prettyPhone, rupee, telLink, timeLeft, typePhone, validPhone, waLink } from "../lib/format.js";
 import { navigate, useApp, useNow } from "../state.jsx";
 import { placeLabel } from "../lib/address.js";
+import { saleTypeOf } from "../lib/offerlists.js";
 
 function useLiveOffers(city) {
   const [offers, setOffers] = useState(null);
@@ -163,6 +164,8 @@ export function Home() {
         {!isCustomer && session && <a className="cbanner" href="#/plans"><span className="bi"><Icon d="lock" size={20} /></span><span>{PLANS.customer.tagline} · just {PLANS.customer.perDay} ({rupee(PLANS.customer.price)} for {PLANS.customer.period}). See shops' numbers and contact them.</span></a>}
         {error && <div className="pad"><div className="error">{error}</div><TicketHint /></div>}
         {stats?.joined?.length > 0 && <JoinedTicker joined={stats.joined} />}
+        {(() => { const fest = live.filter((o) => o.festival); const names = [...new Set(fest.map((o) => o.festival))];
+          return <MiniRail title={names.length === 1 ? `🪔 ${names[0]} offers near you` : "🪔 Festival offers near you"} items={fest} />; })()}
         <SectionHead title="Shop by category" action="All" onAction={() => setAllCats(true)} />
         <div className="catgrid">
           {HOME_TILES.map((t, k) => { const st = catStyle(t.id); const n = live.filter((o) => o.category === t.id).length; return (
@@ -407,10 +410,12 @@ export function MapPage() {
   const here = placeLabel(place) || "your location";
   return (
     <>
-      <div className="phead"><span className="cround"><Icon d="map" size={20} stroke={2} /></span><div><h1>Deals near you</h1>
-        <div className="sub">{needGps ? "Turn on location to see offers near you." : `Within 30 km of ${here}.`}</div></div></div>
+      <div className="phead"><span className="cround"><Icon d="map" size={20} stroke={2} /></span><div><h1>Explore</h1>
+        <div className="sub">{needGps ? "Turn on location to see offers near you." : `Deals within 30 km of ${here}.`}</div></div></div>
       {needGps ? (locationStatus === "asking" ? <Spinner /> : <LocationScreen status={locationStatus} onRetry={retryLocation} />)
-        : offers ? <MapView offers={offers} center={location} /> : <Spinner />}
+        : offers ? <><MapView offers={offers} center={location} />
+          <div className="pad" style={{ paddingTop: 10 }}><a className="btn ghost" href={gmapsUrl(location.lat, location.lng)} target="_blank" rel="noreferrer">🗺️ Open in Google Maps</a>
+            <div className="note" style={{ textAlign: "center" }}>Tap a deal on the map to open it or see it in Google Maps.</div></div></> : <Spinner />}
     </>
   );
 }
@@ -473,11 +478,14 @@ export function OfferPage({ id }) {
       </OfferImage>
       <div className="pad">
         <div className="catline"><span className="catpill" style={{ background: catStyle(offer.category).tint, color: catStyle(offer.category).ink }}><Icon d={catStyle(offer.category).icon} size={14} stroke={2.2} />{categoryOf(offer.category).label}</span><span className="muted small">{offer.business?.area}{km != null && km < 100 ? " · " + kmText(km) : ""}</span></div>
+        {offer.festival && <span className="festtag">🪔 {offer.festival} offer</span>}
         <h1 className="title" style={{ margin: "6px 0 6px", lineHeight: 1.2 }}>{offer.title}</h1>
         {offer.description && <div className="muted" style={{ whiteSpace: "pre-line" }}>{offer.description}</div>}
         {offer.category === "bus" && offer.items?.length > 0 && <><BusRoutes items={offer.items} /><BusTrust /></>}
         {offer.category !== "bus" && offer.items?.length > 0 && <div className="olist" aria-label="Items in this offer">{offer.items.map((it, i) => (
-          <div className="oi" key={i}><span>{it.n}{it.q && <em className="qleft">{it.q} left</em>}</span><span><s>{rupee(it.a)}</s><b>{rupee(it.p)}</b><small>{Math.round((1 - it.p / it.a) * 100)}% off</small></span></div>
+          it.t
+            ? <div className="oi" key={i}><span>{it.n}{it.b && <em className="qleft">{it.b}</em>}</span><span><b>{saleTypeOf(it.t).text(it.d)}</b></span></div>
+            : <div className="oi" key={i}><span>{it.n}{it.q && <em className="qleft">{it.q} left</em>}</span><span><s>{rupee(it.a)}</s><b>{rupee(it.p)}</b><small>{Math.round((1 - it.p / it.a) * 100)}% off</small></span></div>
         ))}</div>}
         <OfferQuote offer={offer} big />
 
