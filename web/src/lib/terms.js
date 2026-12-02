@@ -41,7 +41,7 @@ export const TERMS_SECTIONS = [
     ],
   ]],
   ["5. Location", [
-    `The Platform works on your location. Customers see offers from Partners within 30 km of where they are; a Partner's shop location and pincode are taken from the phone's location at the shop and cannot be typed by hand.`,
+    `The Platform works on your location. Customers see offers from Partners within 30 km of where they are; a Partner's shop location comes from the shop pincode and address the Partner gives at registration (placed on the map with OpenStreetMap), is checked by our team, and can then be changed only by LastPick support. The Partner app does not track a Partner's live location. A "Directions" or "Open in Google Maps" link opens the shop in Google Maps, a separate service with its own terms.`,
     `You must allow location for the Platform to work. Your location is used to find offers near you and to show your area name; it is sent to our servers only rounded to about 1 km and is not stored. See the Privacy notice.`,
   ]],
   ["6. Rules for Customers", [
@@ -55,7 +55,7 @@ export const TERMS_SECTIONS = [
   ["7. Rules for Partners (businesses)", [
     [
       `Only businesses verified by ${APP_NAME} with an active Business Pro plan can post. Verification is a basic check, not a guarantee of your business.`,
-      `You may post only in the one category you registered (for example, a bakery posts only food offers), up to 3 posts a day (bus agencies 5, local ads 1). Before posting you see the offer exactly as Customers will, and can edit it or confirm. A local ad can't be changed once posted.`,
+      `You may post only in the one category you picked when you registered (for example, a bakery posts only bakery offers), up to 3 posts a day (bus agencies 5, local ads 1). Your category is picked once; to change it, write to or call LastPick support. Before posting you see the offer exactly as Customers will, and can edit it or confirm. You may tag an offer with a festival and schedule it to go live later the same day. A local ad can't be changed once posted.`,
       `Offers are for the same day only. You can post between 4 AM and 10:30 PM (India time). Every offer ends by 11 PM and is closed automatically, even if you forget to end it, and is removed at 12 midnight. Only hotels and local ads run 24×7: they may post at any time and an offer may run for up to 24 hours.`,
       `Post only genuine offers you can honour. The "normal price" must be the price you really charge; the offer price is the final price with no hidden charges. The discount shown is worked out from these two prices.`,
       `Hold every licence and registration your business needs (for example FSSAI for food, permits for travel operators, GST where it applies) and follow all laws, including consumer protection, weights and measures, and labour laws.`,
@@ -78,6 +78,7 @@ export const TERMS_SECTIONS = [
     `Plans are paid online through Razorpay (UPI, card or netbanking) and a receipt is e-mailed to you. Each payment gives the days of the pack you chose; a 1-day local ads pack runs for exactly 24 hours from payment. Plans never renew automatically: a plan runs for the period paid and is not renewed without a new payment from you. Fees are for access to the Platform and are not linked to any deal. See the Refund policy for when a refund is possible.`,
   ]],
   ["10. Reviews, reports and action we may take", [
+    `Reviews belong to the Partner's shop and the category they were given in; if a shop's category is changed, reviews from its old category stop counting in its rating.`,
     `Anyone can report an offer, a review or a user. We review reports, reviews and ratings. If a Partner or Customer breaks these Terms or the law, misleads others or behaves badly, we may, with or without notice: warn them, hide or remove their posts or reviews, pause or remove their business, suspend or close their account, and keep records needed by law. We also act on valid orders from courts and government agencies.`,
   ]],
   ["11. Your content", [
