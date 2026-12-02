@@ -157,7 +157,7 @@ export default function App() {
       {!isLive && <div className="demo-bar">Demo mode · data stays in this browser · no real payments</div>}
       {!IS_ADMIN_APP && biz && !fullScreen && !loading && !(IS_OWNER_APP && !session) && <QuoteStrip partner />}
       <main className={"main" + (!biz && !IS_ADMIN_APP ? " custmain" : "")} style={fullScreen ? { paddingBottom: 0 } : IS_OWNER_APP && !session ? { paddingBottom: 8 } : null}>{loading ? <Spinner /> : profile?.loadError && !OPEN_PAGES.includes(path) ? <LoadError /> : firstVisit ? <Welcome /> : needsProfile ? <CompleteProfile /> : needsConsent ? <ConsentGate /> : <Page key={path + (at || "") + ":" + (session?.user?.id || "guest")} path={path} query={query} />}</main>
-      {!IS_ADMIN_APP && !loading && !fullScreen && <LocationPrompt partner={biz} />}
+      {!IS_ADMIN_APP && !IS_OWNER_APP && !loading && !fullScreen && <LocationPrompt partner={biz} />}
       {showNav && !needsConsent && !loading && <HelpButton partner={biz} />}
       {showNav && !needsConsent && !biz && (
         <nav className="nav cust" aria-label="Main">
