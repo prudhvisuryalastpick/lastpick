@@ -2,7 +2,7 @@
 // live counts, category tiles, banners and "how it works"), in partner colours. Log in and Create account sit top right.
 import { BIZ_TYPE_KEY } from "./auth.jsx";
 import { ContactCard } from "./contactus.jsx";
-import { SectionHead, WhereChip, useWhere } from "./customer.jsx";
+import { SectionHead } from "./customer.jsx";
 import { IconSticker, PhotoSticker, StickerHero } from "./hero.jsx";
 import { InstallTopButton, JoinedTicker, QuoteStrip, SocialLinks, useStats } from "../components.jsx";
 import { PLANS, packCompare, perDay } from "../lib/config.js";
@@ -37,12 +37,11 @@ const SLIDES = [
 
 
 export function PartnerLanding() {
-  const { place, config } = useApp();
-  const stats = useStats(place?.pincode || "");
-  const where = useWhere();
+  const { config } = useApp();
+  const stats = useStats("");
   const top = (
     <div className="shero-top">
-      <span className="tleft"><span className="plogo"><Logo size={38} /></span><WhereChip where={where} /></span>
+      <span className="tleft"><span className="plogo"><Logo size={38} /></span></span>
       <span className="gap" style={{ gap: 6 }}>
         <InstallTopButton />
         <SocialLinks className="glassy-icons" />
@@ -56,7 +55,7 @@ export function PartnerLanding() {
       <StickerHero top={top} variant="partner" slides={SLIDES} badge="NO · COMMISSION · VERIFIED · " badgeIcon="check" onOpen={(type) => signup(type)}
         pill={<a className="pill light" href="#/guide">Watch 1-min guide</a>}
         counts={stats ? [
-          stats.partners.area != null ? { icon: "store", n: stats.partners.area, label: `partners in ${place?.pincode}` } : { icon: "store", n: stats.partners.total, label: "partners" },
+          { icon: "store", n: stats.partners.total, label: "partners" },
           { icon: "user", n: stats.customers.total, label: "customers" },
         ] : null} />
       <QuoteStrip variant="inline" partner />

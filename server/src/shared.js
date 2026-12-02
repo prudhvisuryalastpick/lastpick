@@ -29,7 +29,7 @@ export const visibleSql = (free) => `(o.status = 'live' AND o.ends_at > now() AN
 export const offerSelect = (free) => `
   o.id, o.owner_id, o.title, o.description, o.category, o.emoji, NULL::text AS photo_thumb, false AS has_photo,
   o.orig_price::float8 AS orig_price, o.price::float8 AS price, o.quantity, o.items, o.ends_at, o.status, o.views, o.created_at,
-  b.name AS b_name, b.area AS b_area, b.city AS b_city, b.state AS b_state, b.city_key AS b_city_key, b.pincode AS b_pincode,
+  b.name AS b_name, b.area AS b_area, b.address AS b_address, b.city AS b_city, b.state AS b_state, b.city_key AS b_city_key, b.pincode AS b_pincode,
   b.lat AS b_lat, b.lng AS b_lng, b.rating_avg::float8 AS b_rating_avg, b.rating_count AS b_rating_count,
   ${visibleSql(free)} AS visible,
   EXISTS (SELECT 1 FROM offer_boosts x WHERE x.offer_id = o.id AND x.status = 'active' AND x.ends_at > now()) AS featured`;
@@ -37,7 +37,7 @@ export const offerSelect = (free) => `
 export const mapOffer = (r) => ({
   id: r.id, businessId: r.owner_id, ownerId: r.owner_id,
   business: {
-    id: r.owner_id, name: r.b_name, area: r.b_area, city: r.b_city, state: r.b_state, cityKey: r.b_city_key, pincode: r.b_pincode,
+    id: r.owner_id, name: r.b_name, address: r.b_address || "", area: r.b_area, city: r.b_city, state: r.b_state, cityKey: r.b_city_key, pincode: r.b_pincode,
     lat: r.b_lat, lng: r.b_lng, rating: r.b_rating_count ? { avg: num(r.b_rating_avg), count: r.b_rating_count } : null,
   },
   title: r.title, description: r.description, category: r.category, emoji: r.emoji, photoUrl: r.photo_thumb || null, hasPhoto: r.has_photo,

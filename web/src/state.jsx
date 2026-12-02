@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { api, finishGooglePurchases } from "./api/index.js";
-import { DEFAULT_LOCATION, MAJOR_CITIES, cityKey } from "./lib/config.js";
+import { DEFAULT_LOCATION, IS_OWNER_APP, MAJOR_CITIES, cityKey } from "./lib/config.js";
 import { distanceKm } from "./lib/format.js";
 import { DEFAULT_RADIUS_KM } from "./lib/geo.js";
 import { addressFromLocation } from "./lib/address.js";
@@ -196,6 +196,8 @@ export function AppProvider({ children }) {
   useEffect(() => {
     // In the Play Store apps use the phone's own GPS (Capacitor Geolocation plugin): the web view's location can keep
     // handing back one old stored position. In a browser use navigator.geolocation. Always ask for a fresh fix.
+    // the partner app never needs the live location: the shop location is taken once, in Business profile
+    if (IS_OWNER_APP) { setLocationStatus("unavailable"); return undefined; }
     const nativeGeo = typeof window !== "undefined" && window.Capacitor?.isNativePlatform?.() ? window.Capacitor?.Plugins?.Geolocation : null;
     if (!nativeGeo && (typeof navigator === "undefined" || !navigator.geolocation)) { setLocationStatus("unavailable"); return undefined; }
     let got = false;

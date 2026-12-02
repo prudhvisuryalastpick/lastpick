@@ -57,12 +57,16 @@ export function partnerRoutes(r) {
     const fields = [name, category, categories, str(b.about, 1000), str(b.address, 300), str(b.area, 100), city, str(b.state, 60), cityKey(city), pincode, lat, lng];
     let isNew = false;
     await tx(async (c) => {
-      const prev = (await c.query("SELECT categories FROM businesses WHERE id = $1 FOR UPDATE", [u.id])).rows[0];
+      const prev = (await c.query("SELECT categories, pincode, lat, lng, state, city, city_key FROM businesses WHERE id = $1 FOR UPDATE", [u.id])).rows[0];
       isNew = !prev;
       if (prev) {
         const changed = [...prev.categories].sort().join() !== [...categories].sort().join();
         // the category is fixed after registration; only the LastPick team can change it (admin panel)
         if (changed) throw precondition("Your category can't be changed here. To change it, contact LastPick support.");
+        // the shop location is set once at registration: after that the partner can't move it (support / admin can)
+        if (/^\d{6}$/.test(prev.pincode || "") && prev.lat != null) {
+          fields[6] = prev.city; fields[7] = prev.state; fields[8] = prev.city_key; fields[9] = prev.pincode; fields[10] = prev.lat; fields[11] = prev.lng;
+        }
         await c.query(`UPDATE businesses SET name = $2, category = $3, categories = $4, about = $5, address = $6, area = $7, city = $8, state = $9,
                        city_key = $10, pincode = $11, lat = $12, lng = $13, updated_at = now()${changed ? ", categories_changed_at = now()" : ""} WHERE id = $1`, [u.id, ...fields]);
       } else {

@@ -528,7 +528,9 @@ export function PostOffer() {
       {(!business.state || !business.city || !business.pincode || business.lat == null) && <a className="banner warn" href="#/owner/business">📍 Add your pincode and shop location in Business profile before posting. Customers see offers near them.</a>}
       <div className="form">
         <div className="fld"><label>Category</label>
-          <select value={f.category} onChange={(e) => setCategory(e.target.value)}>{allowed.map((id) => <option key={id} value={id}>{categoryOf(id).label}</option>)}</select>
+          {allowed.length > 1
+            ? <select value={f.category} onChange={(e) => setCategory(e.target.value)}>{allowed.map((id) => <option key={id} value={id}>{categoryOf(id).label}</option>)}</select>
+            : <div className="locked-field" aria-label="Category (locked)"><span>{categoryOf(f.category)?.label}</span><span aria-hidden="true">🔒</span></div>}
           <span className="hint">{job
             ? "Workers for your own shop only. Shown to customers within 10 km, like a local ad. Ends today by 11 PM."
             : allDay
@@ -739,6 +741,8 @@ function BusinessForm({ first = false }) {
   const [termsDoc, setTermsDoc] = useState(null); // set once the partner has scrolled through the whole Terms
   // first-time registration (or no pincode saved yet): GPS fills the pincode, and the partner can correct it by typing
   const pinEditable = first || !validPincode(business?.pincode || "");
+  // the shop location (map point, pincode, state, city) is set once at registration; after that only LastPick support changes it
+  const placeLocked = !first && validPincode(business?.pincode || "") && business?.lat != null;
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
 
   // Pincode first: a valid pincode fills state, city and the list of areas (post offices) for that pincode.
@@ -803,7 +807,7 @@ function BusinessForm({ first = false }) {
     }
     navigator.geolocation.getCurrentPosition(onFix, onFail, opts);
   };
-  useEffect(() => { if (f.lat == null) locate(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (f.lat == null && !placeLocked) locate(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const missing = [];
   if (f.name.trim().length < 2) missing.push("business name");
@@ -848,8 +852,8 @@ function BusinessForm({ first = false }) {
         <div className="fld"><label>Contact number for customers</label><div className="pfx"><span aria-hidden="true">+91</span><input inputMode="numeric" maxLength={14} value={typePhone(f.phone, { landline: true })} onChange={(e) => set("phone", typePhone(e.target.value, { landline: true }))} placeholder="Mobile, or landline with STD code" /></div>
           <span className="hint">Shown to logged-in customers on your offers.</span></div>
         <div className="toggle">
-          <div><b style={{ fontSize: 14 }}>Shop location (required)</b><div className="muted small">{locating ? "Finding your shop's location…" : f.lat != null ? "Found from your phone's GPS. Do this while you are at your shop." : "Turn on location and be at your shop. We fill the pincode, state, city and area from it."}</div></div>
-          <button className="btn ghost sm" type="button" disabled={locating} onClick={locate}>{locating ? "Finding…" : f.lat != null ? "📍 Detect again" : "📍 Detect my shop location"}</button>
+          <div><b style={{ fontSize: 14 }}>Shop location (required)</b><div className="muted small">{placeLocked ? "Set at registration. To move your shop, contact LastPick support." : locating ? "Finding your shop's location…" : f.lat != null ? "Found from your phone's GPS. Do this while you are at your shop." : "Turn on location and be at your shop. We fill the pincode, state, city and area from it."}</div></div>
+          {!placeLocked && <button className="btn ghost sm" type="button" disabled={locating} onClick={locate}>{locating ? "Finding…" : f.lat != null ? "📍 Detect again" : "📍 Detect my shop location"}</button>}
         </div>
         <div className="fld"><label>{pinEditable ? "Pincode" : "Pincode (from your location)"}</label>
           {pinEditable
@@ -863,7 +867,7 @@ function BusinessForm({ first = false }) {
         <div className="two">
           <div className="fld"><label>State</label>
             <input value={f.state} readOnly placeholder="Filled from your location" style={{ background: "var(--soft)" }} /></div>
-          <div className="fld"><label>City / district</label><input value={f.city} onChange={(e) => set("city", e.target.value)} placeholder="Filled from pincode" /></div>
+          <div className="fld"><label>City / district</label><input value={f.city} readOnly={placeLocked} style={placeLocked ? { background: "var(--soft)" } : undefined} onChange={(e) => set("city", e.target.value)} placeholder="Filled from pincode" /></div>
         </div>
         <div className="fld"><label>Area</label>
           <input list="lp-area-list" value={f.area} onChange={(e) => set("area", e.target.value)} placeholder="Your colony or locality, e.g. Srinivasa Nagar" />

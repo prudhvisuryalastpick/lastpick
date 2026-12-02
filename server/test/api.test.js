@@ -1068,6 +1068,13 @@ test("partners can't change their category; admins can (live offers end, reason 
   assert.match(tryChange.data.error, /contact LastPick support/);
   const same = await o.put("/api/business", { ...base, category: biz.category, categories: biz.categories, about: "Same category, new text" });
   assert.equal(same.status, 200);
+  // the shop location is set once: a later save can't move it (pincode, map point, city, state stay)
+  if (biz.pincode && biz.lat != null) {
+    const moved = await o.put("/api/business", { ...base, category: biz.category, categories: biz.categories, pincode: "110001", city: "Delhi", state: "Delhi", lat: 28.6, lng: 77.2 });
+    assert.equal(moved.status, 200);
+    const kept = (await o.get("/api/business")).data;
+    assert.equal(kept.pincode, biz.pincode); assert.equal(kept.city, biz.city); assert.equal(kept.lat, biz.lat);
+  }
   const id = (await o.get("/api/me")).data.id;
   const a = client("admin"); await a.login("admin@test.lastpick.in");
   assert.equal((await a.post(`/api/admin/businesses/${id}/category`, { category: "farm" })).status, 400); // reason needed
@@ -1332,4 +1339,19 @@ test("admin: payment-received packs follow the partner's category; free days let
   const r = await o.post("/api/owner/offers", { title: "Tonight's buses", category: "bus", routes: [{ from: "Hyderabad", to: "Vijayawada", departs: Date.now() + 3 * 3600000, seats: 10, a: 900, p: 650 }] });
   assert.notEqual(r.status, 402, "free days count as an active plan: " + JSON.stringify(r.data));
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", reason: "test done" })).status, 200);
+});
+
+test("database load alert: 70% for 30 min warns once a day, 85% for 10 min is urgent", async () => {
+  const { decide, parseMetrics, cpuTotals } = await import("../src/loadwatch.js");
+  const m = parseMetrics('node_cpu_seconds_total{cpu="0",mode="idle"} 80\nnode_cpu_seconds_total{cpu="0",mode="user"} 20\nnode_memory_MemAvailable_bytes 250\nnode_memory_MemTotal_bytes 1000\n');
+  assert.deepEqual(cpuTotals(m), { total: 100, idle: 80 });
+  const st = {}; const t0 = 1_000_000_000_000, min = 60000;
+  assert.equal(decide(st, { cpu: 75 }, t0), null);
+  assert.equal(decide(st, { cpu: 75 }, t0 + 29 * min), null);
+  assert.equal(decide(st, { cpu: 75 }, t0 + 30 * min), "warn");
+  assert.equal(decide(st, { cpu: 75 }, t0 + 35 * min), null); // once a day
+  assert.equal(decide(st, { ram: 90 }, t0 + 40 * min), null);
+  assert.equal(decide(st, { ram: 90 }, t0 + 50 * min), "urgent");
+  assert.equal(decide(st, { cpu: 10 }, t0 + 55 * min), null);
+  assert.equal(st.over70Since, null);
 });

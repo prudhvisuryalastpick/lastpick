@@ -490,7 +490,8 @@ export function OfferPage({ id }) {
         <div className="panel" style={{ margin: "14px 0 0" }}>
           <div className="owner-row">
             <div className="avatar">{(offer.business?.name || "?")[0]}</div>
-            <div className="grow"><b>{offer.business?.name}</b> <RatingBadge rating={offer.business?.rating} /><div className="verified" style={{ display: "flex", alignItems: "center", gap: 4 }}><Icon d="shield" size={14} stroke={2.2} />Verified partner · {offer.business?.area}{offer.business?.city ? ", " + offer.business.city : ""}</div></div>
+            <div className="grow"><b>{offer.business?.name}</b> <RatingBadge rating={offer.business?.rating} /><div className="verified" style={{ display: "flex", alignItems: "center", gap: 4 }}><Icon d="shield" size={14} stroke={2.2} />Verified partner · {offer.business?.area}{offer.business?.city ? ", " + offer.business.city : ""}</div>
+              {(offer.business?.address || offer.business?.pincode) && <div className="muted small" style={{ marginTop: 2 }}>📍 {[offer.business.address, offer.business.area, offer.business.city].filter(Boolean).join(", ")}{offer.business.pincode ? " - " + offer.business.pincode : ""}{offer.business.lat != null && <> · <a className="link" href={`https://www.google.com/maps/search/?api=1&query=${offer.business.lat},${offer.business.lng}`} target="_blank" rel="noreferrer">Directions</a></>}</div>}</div>
           </div>
 
           {own ? (

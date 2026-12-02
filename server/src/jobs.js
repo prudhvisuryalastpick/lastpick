@@ -5,6 +5,7 @@ import { recomputeRating } from "./routes/reviews.js";
 import { ALWAYS_OPEN, RETENTION, isNight } from "./util.js";
 import { expireRentals } from "./routes/rentals.js";
 import { deleteHistoryFiles, moveOldHistory } from "./history.js";
+import { watchLoad } from "./loadwatch.js";
 
 // Ended offers leave the live offers table at once: they are copied to offer_archive (the partner's History, with
 // views and lead counts) and deleted. Customers never see old offers; leads keep their own copy of the offer title.
@@ -23,6 +24,9 @@ export async function archiveEnded() {
 }
 
 export function registerJobs() {
+  // Every 5 minutes: database load (CPU, RAM, connections); e-mails the owner at 70% for 30 min or 85% for 10 min.
+  schedule("load-watch", { every: 300000 }, async () => watchLoad());
+
   // Removes everything left of a deleted account (its login already stopped working).
   onJob("purge_user", async ({ uid }) => {
     const reviewed = await many("SELECT DISTINCT business_id FROM reviews WHERE customer_id = $1", [uid]);
