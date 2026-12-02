@@ -391,6 +391,7 @@ export function PostOffer() {
   const [f, setF] = useState(() => {
     let again = null; try { again = JSON.parse(sessionStorage.getItem("lp-post-again") || "null"); sessionStorage.removeItem("lp-post-again"); } catch { /* ignore */ }
     const cat = again?.category && allowed.includes(again.category) ? again.category : allowed[0];
+    if (again && again.category !== cat) again = null; // an old offer from another category: start clean
     const unit = itemOptions(cat).units[0];
     return { category: cat, emoji: "📦", title: again?.title || "", festival: "", start: "now",
       items: (again?.items || []).filter((x) => !x.t).map((x) => ({ ...row(x.n, unit), a: String(x.a ?? ""), p: String(x.p ?? "") })), hours: runs24x7(cat) ? 6 : "close",
@@ -615,10 +616,11 @@ export function PostOffer() {
             ? <div className="card" style={{ marginTop: 8 }}><NewItemForm category={f.category} onAdded={(it) => { setMyItems((l) => [it, ...(l || []).filter((x) => x.id !== it.id)]); if (!picked(it.name)) togglePick(it.name); setAdding(false); }} onCancel={() => setAdding(false)} /></div>
             : <button type="button" className="chip" style={{ marginTop: 8, alignSelf: "flex-start" }} onClick={() => setAdding(true)}>+ Add a new item</button>}
         </div>
-        </> : <div className="fld"><label>Items</label>
-          <ItemPicker options={[...(myItems || []).map((x) => x.name).filter((n) => !(lists.items[f.category] || []).includes(n)), ...(lists.items[f.category] || [])]}
-            picked={f.items.map((x) => x.n)} full={f.items.length >= 10} onAdd={(n) => { if (!picked(n)) togglePick(n); }} />
-          <span className="hint">Pick each item, then enter its prices below. Up to 10 items.</span></div>}
+        </> : <div className="fld"><label>{f.category === "stay" ? "Room types" : "Items"}</label>
+          <ItemPicker options={f.category === "stay" ? (lists.items.stay || [])
+              : [...(myItems || []).map((x) => x.name).filter((n) => !(lists.items[f.category] || []).includes(n)), ...(lists.items[f.category] || [])]}
+            allowOther={f.category !== "stay"} picked={f.items.map((x) => x.n)} full={f.items.length >= 10} onAdd={(n) => { if (!picked(n)) togglePick(n); }} />
+          <span className="hint">{f.category === "stay" ? "Pick each room type, then enter its prices and rooms left below." : "Pick each item, then enter its prices below. Up to 10 items."}</span></div>}
         {!isSale && f.items.length > 0 && <div className="fld"><label>{f.category === "ads" ? "Actual price and discount price" : "Today's prices"}</label>
           <div className="pitems">
             {f.items.map((x, i) => (
@@ -702,7 +704,7 @@ function PickOrType({ value, options, onChange, max = 60, placeholder, pickLabel
 }
 
 // Items for an offer, picked from the category's list (your own earlier "Other" items first); Other adds a typed one.
-function ItemPicker({ options, picked, full, onAdd }) {
+function ItemPicker({ options, picked, full, onAdd, allowOther = true }) {
   const [other, setOther] = useState(false);
   const [text, setText] = useState("");
   const open = options.filter((o) => !picked.includes(o));
@@ -712,7 +714,7 @@ function ItemPicker({ options, picked, full, onAdd }) {
       <select value="" onChange={(e) => { if (e.target.value === "__other") setOther(true); else if (e.target.value) onAdd(e.target.value); }}>
         <option value="">+ Add an item</option>
         {open.map((o) => <option key={o} value={o}>{o}</option>)}
-        <option value="__other">Other (type your own)</option>
+        {allowOther && <option value="__other">Other (type your own)</option>}
       </select>
       {other && <div className="row" style={{ gap: 8, marginTop: 8 }}>
         <input maxLength={60} value={text} onChange={(e) => setText(e.target.value)} placeholder="Item name" autoFocus style={{ flex: 1 }} />

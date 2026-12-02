@@ -32,7 +32,7 @@ export const DEFAULT_OFFER_LISTS = {
   },
   items: {
     food: ["Chicken biryani", "Mutton biryani", "Veg biryani", "Chicken mandi", "Mutton mandi", "Fish mandi", "Fish fry", "Fish curry", "Prawns fry", "Prawns curry", "Chicken curry", "Mutton curry", "Chicken 65", "Tandoori chicken", "Kebabs", "Shawarma", "Fried rice", "Noodles", "Meals / thali", "Idli", "Dosa", "Puri", "Sweets", "Cakes", "Pastries", "Snacks", "Fresh juice", "Ice cream", "Pizza", "Burger"],
-    stay: ["Standard room", "Deluxe room", "Suite", "Family room", "Dormitory bed"],
+    stay: ["Standard room (AC)", "Standard room (Non-AC)", "Deluxe room (AC)", "Deluxe room (Non-AC)", "Suite (AC)", "Family room (AC)", "Family room (Non-AC)", "Dormitory bed (AC)", "Dormitory bed (Non-AC)"],
     beauty: ["Haircut", "Beard trim", "Shave", "Hair spa", "Hair colour", "Facial", "Head massage", "Threading", "Waxing", "Pedicure", "Manicure"],
     makeup: ["Party makeup", "Bridal makeup", "Engagement makeup", "HD makeup", "Saree draping", "Mehendi", "Hairstyling"],
     farm: ["Tomatoes", "Onions", "Potatoes", "Leafy greens", "Seasonal vegetables", "Bananas", "Mangoes", "Seasonal fruits", "Eggs", "Milk", "Curd", "Ghee"],

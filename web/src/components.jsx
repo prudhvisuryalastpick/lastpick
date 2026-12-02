@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { APP_NAME, IS_ADMIN_APP, IS_NATIVE, IS_OWNER_APP, PLANS, SOCIAL, SUPPORT_EMAIL, categoryOf } from "./lib/config.js";
+import { APP_NAME, IS_ADMIN_APP, IS_NATIVE, IS_OWNER_APP, PLANS, PLAY_URLS, SOCIAL, SUPPORT_EMAIL, categoryOf } from "./lib/config.js";
 import { install, isInstalled, onInstallChange } from "./lib/install.js";
 import { api } from "./api/index.js";
 import { Icon, catStyle } from "./lib/icons.jsx";
@@ -436,14 +436,12 @@ const SHOW_INSTALL_TOP = false;
 export function InstallTopButton() {
   const [, bump] = useState(0);
   useEffect(() => onInstallChange(() => bump((n) => n + 1)), []);
-  const [run, ui] = useInstall();
   if (!SHOW_INSTALL_TOP || IS_NATIVE || isInstalled()) return null;
   return (
     <>
-      <button type="button" className="cround glassy installtop" onClick={run} aria-label="Install app" title="Install app">
+      <a className="cround glassy installtop" href={IS_OWNER_APP ? PLAY_URLS.partner : PLAY_URLS.customer} target="_blank" rel="noreferrer" aria-label="Get the app on Google Play (Android)" title="Get the app on Google Play (Android)">
         <Icon d="install" size={18} stroke={2} />
-      </button>
-      {ui}
+      </a>
     </>
   );
 }

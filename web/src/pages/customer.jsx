@@ -5,7 +5,7 @@ import { StickerHero, IconSticker, PhotoSticker } from "./hero.jsx";
 import { ContactCard } from "./contactus.jsx";
 import { Logo } from "../lib/brand.jsx";
 import { InstallTopButton, useCanInstall, useInstall, JoinedTicker, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, Disclaimer, Empty, MapView, NeedLogin, WaReplyBox, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip } from "../components.jsx";
-import { APP_NAME, CATEGORIES, IS_CUSTOMER_APP, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, PARTNER_URL, PLANS, REPORT_REASONS, categoryOf, cityKey } from "../lib/config.js";
+import { APP_NAME, CATEGORIES, IS_CUSTOMER_APP, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, PARTNER_URL, PLANS, PLAY_URLS, REPORT_REASONS, categoryOf, cityKey } from "../lib/config.js";
 import { HOME_TILES, Icon, catStyle } from "../lib/icons.jsx";
 import { RatingBadge, ReviewSheet, ReviewsBlock } from "./reviews.jsx";
 import { ago, clockIST, day, daysLeft, discount, hoursText, distanceKm, errText, isJob, kmText, prettyPhone, rupee, telLink, timeLeft, typePhone, validPhone, waLink } from "../lib/format.js";
@@ -174,6 +174,7 @@ export function Home() {
               <b>{st.short}</b><span>{offers ? (n ? `${n} live` : "None yet") : " "}</span>
             </button>); })}
         </div>
+        {!IS_NATIVE && <a className="playlink" href={PLAY_URLS.customer} target="_blank" rel="noreferrer"><Icon d="M5 4l14 8-14 8z" size={16} stroke={2.2} /><span><b>Get the app on Google Play</b> · Android only. On iPhone, use this website.</span></a>}
         <SponsoredBanner />
         {featured.length > 0 && <Featured offers={featured} />}
         {!offers && !error && !needGps && <Spinner />}
@@ -782,9 +783,9 @@ function AccountInner() {
       </div>
 
       <MenuGroup title="Your LastPick" items={[
-        canInstall && ["install", "Install app", runInstall, IS_OWNER_APP ? "#FFEAD5" : "#E4F5F2", IS_OWNER_APP ? "#3B1606" : "#0F6E5C"],
+        !IS_NATIVE && ["install", "Get the app on Google Play · Android only", IS_OWNER_APP ? PLAY_URLS.partner : PLAY_URLS.customer, IS_OWNER_APP ? "#FFEAD5" : "#E4F5F2", IS_OWNER_APP ? "#3B1606" : "#0F6E5C", true],
         !(IS_CUSTOMER_APP && customersFree) && ["card", "Plans and pricing", "#/plans"],
-        IS_CUSTOMER_APP ? ["store", "Own a business? Get LastPick Business", PARTNER_URL, "#FFF1E0", "#B35A00", true]
+        IS_CUSTOMER_APP ? ["store", "Own a business? Get LastPick Partner", PLAY_URLS.partner, "#FFF1E0", "#B35A00", true]
           : IS_OWNER_APP ? ["store", "Business profile", "#/owner/business"]
             : ["store", business ? "Switch to owner mode" : "Post offers as a business owner", () => { setMode("owner"); navigate("/owner"); }, "#FFF1E0", "#B35A00"],
       ]} />

@@ -32,13 +32,18 @@ async function myBusiness(uid) {
 const MY_ITEMS_MAX = 50;
 // item names and quantities: one line, no ";" or ">" (the one-line History record is "Kaju katli 400>200; Samosa 60>40")
 const cleanItemName = (v, max = 60) => str(v ?? "", max).replace(/[;>]+/g, " ").replace(/\s+/g, " ").trim();
-async function saveMyItems(ownerId, names) {
-  const n = (await one("SELECT count(*)::int AS n FROM partner_items WHERE owner_id = $1", [ownerId])).n;
+// My items are kept per category (a partner who changes category, or a bus route, must not show up elsewhere)
+async function saveMyItems(ownerId, names, category) {
+  if (!category || category === "bus") return; // bus offers are routes, not items
+  const n = (await one("SELECT count(*)::int AS n FROM partner_items WHERE owner_id = $1 AND category = $2", [ownerId, category])).n;
   const room = Math.max(0, MY_ITEMS_MAX - n);
   for (const name of [...new Set(names.filter((x) => x.length >= 2))].slice(0, room)) {
-    await q("INSERT INTO partner_items (owner_id, name) VALUES ($1, $2) ON CONFLICT (owner_id, lower(name)) DO NOTHING", [ownerId, name]);
+    await q("INSERT INTO partner_items (owner_id, category, name) VALUES ($1, $2, $3) ON CONFLICT (owner_id, category, lower(name)) DO NOTHING", [ownerId, category, name]);
   }
 }
+
+// the partner's registered (main) category; My items belong to it
+const myCategory = async (id) => (await one("SELECT category FROM businesses WHERE id = $1", [id]))?.category || "";
 
 export function partnerRoutes(r) {
   // ---------- business profile ----------
@@ -219,7 +224,7 @@ export function partnerRoutes(r) {
     });
     clearCache("feed:"); clearCache("cities:");
     // every item name posted goes into My items (names only), up to MY_ITEMS_MAX
-    await saveMyItems(u.id, items.map((x) => x.n)).catch(() => {});
+    await saveMyItems(u.id, items.map((x) => x.n), category).catch(() => {});
     // the posting rules pop-up (unlawful posts: partnership cancelled, legal action) was shown and accepted
     audit("offer_created", u.id, { offerId: result.id, category, rulesAccepted: d.rulesAccepted === true, rulesVersion: str(d.rulesVersion, 20) || null });
     return { ...result, visible: b.status === "verified", scheduled: !!startsAt };
@@ -253,18 +258,21 @@ export function partnerRoutes(r) {
   // ---------- My items: the partner's own list of item names (no prices), picked from when posting ----------
   r.get("/api/owner/items", async (ctx) => {
     const u = needUser(ctx);
-    return (await many("SELECT id, name FROM partner_items WHERE owner_id = $1 ORDER BY created_at DESC LIMIT $2", [u.id, MY_ITEMS_MAX]));
+    const cat = await myCategory(u.id);
+    return (await many("SELECT id, name FROM partner_items WHERE owner_id = $1 AND category = $2 ORDER BY created_at DESC LIMIT $3", [u.id, cat, MY_ITEMS_MAX]));
   });
   r.post("/api/owner/items", async (ctx) => {
     const u = needUser(ctx);
     const name = cleanItemName(ctx.body?.name);
     if (name.length < 2) throw bad("Give the item a name");
     await limit(u.id, "myItems", 200, 86400);
-    const n = (await one("SELECT count(*)::int AS n FROM partner_items WHERE owner_id = $1", [u.id])).n;
-    const have = await one("SELECT id, name FROM partner_items WHERE owner_id = $1 AND lower(name) = lower($2)", [u.id, name]);
+    const cat = await myCategory(u.id);
+    if (cat === "bus") throw bad("Bus offers use routes, not items");
+    const n = (await one("SELECT count(*)::int AS n FROM partner_items WHERE owner_id = $1 AND category = $2", [u.id, cat])).n;
+    const have = await one("SELECT id, name FROM partner_items WHERE owner_id = $1 AND category = $2 AND lower(name) = lower($3)", [u.id, cat, name]);
     if (have) return have;
     if (n >= MY_ITEMS_MAX) throw bad(`You can keep up to ${MY_ITEMS_MAX} items. Remove one first.`);
-    return await one("INSERT INTO partner_items (owner_id, name) VALUES ($1, $2) RETURNING id, name", [u.id, name]);
+    return await one("INSERT INTO partner_items (owner_id, category, name) VALUES ($1, $2, $3) RETURNING id, name", [u.id, cat, name]);
   });
   r.post("/api/owner/items/:id/remove", async (ctx) => {
     const u = needUser(ctx);

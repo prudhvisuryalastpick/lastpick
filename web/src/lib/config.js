@@ -30,6 +30,8 @@ export const IS_ADMIN_APP = APP_VARIANT === "admin" || IS_SUPPORT_APP; // team-o
 export const OTP_LOGIN = import.meta.env?.VITE_OTP_LOGIN === "1";
 // true inside the Play Store apps (Capacitor). Google Play doesn't allow selling app features with an outside
 // payment gateway inside the app, so payment screens are hidden there (see README "Payments and Google Play").
+// the Android apps on Google Play (no iPhone app yet: iPhone users use the website)
+export const PLAY_URLS = { customer: "https://play.google.com/store/apps/details?id=in.lastpick.app", partner: "https://play.google.com/store/apps/details?id=in.lastpick.partner" };
 export const IS_NATIVE = typeof window !== "undefined" && !!window.Capacitor?.isNativePlatform?.();
 
 // ---- Legal details shown in the app (Consumer Protection (E-Commerce) Rules 2020, IT Rules 2021, DPDP Act 2023) ----
