@@ -30,7 +30,10 @@ jobs:
           for id in $IDS; do
             n=$((n+1)); [ $n -le 5 ] || break
             echo "$id" | grep -Eq '^[A-Za-z0-9_-]+$'
-            curl -fsSL -o "/tmp/p$n.jpg" "https://unsplash.com/photos/$id/download?force=true&w=480"
+            # the photo page names its image file (og:image on images.unsplash.com)
+            img=$(curl -fsSL -A "Mozilla/5.0 (LastPick category photos)" "https://unsplash.com/photos/$id" | grep -o 'https://images.unsplash.com/photo-[A-Za-z0-9_-]*' | head -1)
+            [ -n "$img" ] || { echo "No image found for $id"; exit 1; }
+            curl -fsSL -o "/tmp/p$n.jpg" "$img?w=480&q=80&fm=jpg&fit=crop&crop=entropy"
             convert "/tmp/p$n.jpg" -auto-orient -resize 160x160^ -gravity center -extent 160x160 -strip -quality 78 "assets/categories/$CAT-$n.webp"
             ls -la "assets/categories/$CAT-$n.webp"
           done
