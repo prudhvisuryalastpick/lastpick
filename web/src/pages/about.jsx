@@ -100,7 +100,7 @@ function Thanks() {
 
 export function About() {
   const rows = [
-    ["Enterprise", COMPANY.enterprise],
+    ["Legal name", COMPANY.enterprise],
     ["Unit", COMPANY.unit],
     ["Type", COMPANY.type],
     ["Owner", COMPANY.owner],

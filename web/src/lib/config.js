@@ -8,7 +8,7 @@ export const SOCIAL = {
 };
 // Shown in the footer of the apps and lastpick.in (lower case on purpose, as the owner asked).
 // From the Udyam Registration Certificate (Ministry of MSME). Shown on the About page.
-export const COMPANY = { owner: "Prudhvi Surya", enterprise: "Doormate Online", unit: "LastPick", type: "Micro enterprise · Services", udyam: "UDYAM-TS-20-0228036", registered: "17 Nov 2026", address: "Villa 9, Thiru Sankalp Villas, beside Aditya Lagoon, Nizampet, Hyderabad, Medchal-Malkajgiri, Telangana 500090" };
+export const COMPANY = { owner: "Prudhvi Surya", enterprise: "DOORMATE ONLINE", unit: "LastPick", type: "Micro enterprise · Services", udyam: "UDYAM-TS-20-0228036", registered: "17 Nov 2026", address: "Villa 9, Thiru Sankalp Villas, beside Aditya Lagoon, Nizampet, Hyderabad, Medchal-Malkajgiri, Telangana 500090" };
 // Optional support phone / WhatsApp (shown in Help & support when set at build time).
 export const SUPPORT_PHONE = import.meta.env?.VITE_SUPPORT_PHONE || "";
 export const SUPPORT_WHATSAPP = import.meta.env?.VITE_SUPPORT_WHATSAPP || "";
@@ -33,14 +33,15 @@ export const OTP_LOGIN = import.meta.env?.VITE_OTP_LOGIN === "1";
 export const IS_NATIVE = typeof window !== "undefined" && !!window.Capacitor?.isNativePlatform?.();
 
 // ---- Legal details shown in the app (Consumer Protection (E-Commerce) Rules 2020, IT Rules 2021, DPDP Act 2023) ----
-// Fill these in .env.production before launch. As a personal (individual) publisher, use your own legal name and address.
+// The business that runs LastPick, as registered (Udyam / Google Play payments profile). The VITE_* settings can
+// override these for another deployment. They are public details (also on the Play Store "About the developer").
 const env = import.meta.env || {};
 export const LEGAL = {
-  operator: env.VITE_LEGAL_NAME || "",
-  address: env.VITE_LEGAL_ADDRESS || "",
-  grievanceOfficer: env.VITE_GRIEVANCE_OFFICER || "",
+  operator: env.VITE_LEGAL_NAME || COMPANY.enterprise,
+  address: env.VITE_LEGAL_ADDRESS || COMPANY.address,
+  grievanceOfficer: env.VITE_GRIEVANCE_OFFICER || COMPANY.owner,
   grievanceEmail: env.VITE_GRIEVANCE_EMAIL || SUPPORT_EMAIL,
-  grievancePhone: env.VITE_GRIEVANCE_PHONE || "",
+  grievancePhone: env.VITE_GRIEVANCE_PHONE || "+91 99660 16395",
   jurisdiction: env.VITE_LEGAL_JURISDICTION || "", // courts for disputes; default in lib/terms.js: Hyderabad, Telangana
 };
 // Bump when the privacy notice or terms change: everyone is asked to accept again. Keep in sync with functions/index.js.
