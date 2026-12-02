@@ -9,7 +9,7 @@ on:
         description: "Category id (e.g. bakery, icecream)"
         required: true
       photos:
-        description: "5 Unsplash photo ids, separated by spaces"
+        description: "5 images.unsplash.com ids (photo-...), separated by spaces"
         required: true
 
 permissions:
@@ -30,10 +30,9 @@ jobs:
           for id in $IDS; do
             n=$((n+1)); [ $n -le 5 ] || break
             echo "$id" | grep -Eq '^[A-Za-z0-9_-]+$'
-            # the photo page names its image file (og:image on images.unsplash.com)
-            img=$(curl -fsSL -A "Mozilla/5.0 (LastPick category photos)" "https://unsplash.com/photos/$id" | grep -o 'https://images.unsplash.com/photo-[A-Za-z0-9_-]*' | head -1)
-            [ -n "$img" ] || { echo "No image found for $id"; exit 1; }
-            curl -fsSL -o "/tmp/p$n.jpg" "$img?w=480&q=80&fm=jpg&fit=crop&crop=entropy"
+            # ids are image file names from images.unsplash.com (photo-<number>-<hash>)
+            echo "$id" | grep -Eq '^photo-[0-9]+-[a-f0-9]+$' || { echo "Use images.unsplash.com ids like photo-1567891026259-c133718572a4"; exit 1; }
+            curl -fsSL -o "/tmp/p$n.jpg" "https://images.unsplash.com/$id?w=480&q=80&fm=jpg"
             convert "/tmp/p$n.jpg" -auto-orient -resize 160x160^ -gravity center -extent 160x160 -strip -quality 78 "assets/categories/$CAT-$n.webp"
             ls -la "assets/categories/$CAT-$n.webp"
           done
