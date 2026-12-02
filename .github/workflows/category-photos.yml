@@ -21,6 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: pip install --quiet pillow
       - name: Download and resize
         env: { CAT: "${{ inputs.category }}", IDS: "${{ inputs.photos }}" }
         run: |
@@ -33,7 +34,7 @@ jobs:
             # ids are image file names from images.unsplash.com (photo-<number>-<hash>)
             echo "$id" | grep -Eq '^photo-[0-9]+-[a-f0-9]+$' || { echo "Use images.unsplash.com ids like photo-1567891026259-c133718572a4"; exit 1; }
             curl -fsSL -o "/tmp/p$n.jpg" "https://images.unsplash.com/$id?w=480&q=80&fm=jpg"
-            convert "/tmp/p$n.jpg" -auto-orient -resize 160x160^ -gravity center -extent 160x160 -strip -quality 78 "assets/categories/$CAT-$n.webp"
+            python3 -c "from PIL import Image, ImageOps; im = ImageOps.fit(ImageOps.exif_transpose(Image.open('/tmp/p$n.jpg')).convert('RGB'), (160, 160)); im.save('assets/categories/$CAT-$n.webp', 'WEBP', quality=78)"
             ls -la "assets/categories/$CAT-$n.webp"
           done
           [ $n -ge 5 ] || { echo "Need 5 photo ids"; exit 1; }
