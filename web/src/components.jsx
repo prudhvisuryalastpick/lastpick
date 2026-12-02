@@ -353,7 +353,7 @@ export function MapView({ offers, center }) {
       fitted.current = true;
     }
   }, [ready, offers, center.lat, center.lng]);
-  if (failed) return <Empty icon="🗺️" title="Map couldn't load" action={<><a className="btn" href={gmapsUrl(center.lat, center.lng)} target="_blank" rel="noreferrer">Open in Google Maps</a><button className="btn ghost" onClick={() => window.location.reload()}>Try again</button></>}>You can see the area in Google Maps instead, or check your internet and try again.</Empty>;
+  if (failed) return <Empty icon="🗺️" title="Map couldn't load" action={<button className="btn ghost" onClick={() => window.location.reload()}>Try again</button>}>Check your internet connection and try again. You can still open each deal from Home and find the shop in Google Maps.</Empty>;
   return <div className="map-box" ref={ref} />;
 }
 

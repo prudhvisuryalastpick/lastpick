@@ -4,7 +4,7 @@ import { SponsoredBanner } from "./revenue.jsx";
 import { StickerHero, IconSticker, PhotoSticker } from "./hero.jsx";
 import { ContactCard } from "./contactus.jsx";
 import { Logo } from "../lib/brand.jsx";
-import { InstallTopButton, useCanInstall, useInstall, JoinedTicker, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, Disclaimer, Empty, MapView, gmapsUrl, NeedLogin, WaReplyBox, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip } from "../components.jsx";
+import { InstallTopButton, useCanInstall, useInstall, JoinedTicker, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, Disclaimer, Empty, MapView, NeedLogin, WaReplyBox, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip } from "../components.jsx";
 import { APP_NAME, CATEGORIES, IS_CUSTOMER_APP, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, PARTNER_URL, PLANS, REPORT_REASONS, categoryOf, cityKey } from "../lib/config.js";
 import { HOME_TILES, Icon, catStyle } from "../lib/icons.jsx";
 import { RatingBadge, ReviewSheet, ReviewsBlock } from "./reviews.jsx";
@@ -414,8 +414,7 @@ export function MapPage() {
         <div className="sub">{needGps ? "Turn on location to see offers near you." : `Deals within 30 km of ${here}.`}</div></div></div>
       {needGps ? (locationStatus === "asking" ? <Spinner /> : <LocationScreen status={locationStatus} onRetry={retryLocation} />)
         : offers ? <><MapView offers={offers} center={location} />
-          <div className="pad" style={{ paddingTop: 10 }}><a className="btn ghost" href={gmapsUrl(location.lat, location.lng)} target="_blank" rel="noreferrer">🗺️ Open in Google Maps</a>
-            <div className="note" style={{ textAlign: "center" }}>Tap a deal on the map to open it or see it in Google Maps.</div></div></> : <Spinner />}
+          <div className="note" style={{ textAlign: "center" }}>Tap a deal to open it, or to find the shop in Google Maps.</div></> : <Spinner />}
     </>
   );
 }
