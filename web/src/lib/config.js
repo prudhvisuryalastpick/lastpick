@@ -111,6 +111,8 @@ export const DEFAULT_LOCATION = { lat: 12.9716, lng: 77.5946, label: "Bengaluru"
 // openings at its own shop. No halls, movie tickets or buy-and-sell of personal items. Keep in sync with CATEGORY_IDS in server/src/routes/partner.js.
 export const CATEGORIES = [
   { id: "food", label: "Food", icon: "🍰" },
+  { id: "bakery", label: "Bakery", icon: "🥐" },
+  { id: "icecream", label: "Ice cream", icon: "🍨" },
   { id: "stay", label: "Hotels", icon: "🛏️" },
   { id: "beauty", label: "Salon", icon: "💇" },
   { id: "makeup", label: "Makeup", icon: "💄" },
@@ -127,6 +129,8 @@ export const CATEGORIES = [
 // and the units a partner can pick for the optional quantity ("10 plates left").
 export const ITEM_OPTIONS = {
   food: { label: "Portion", options: ["Full", "Half"], units: ["plates", "pieces", "boxes", "kg"], example: "Chicken biryani" },
+  bakery: { units: ["pieces", "boxes", "kg"], example: "Veg puff" },
+  icecream: { units: ["cups", "cones", "packs"], example: "Butterscotch cone" },
   stay: { label: "Room type", options: ["AC", "Non-AC"], units: ["rooms"], example: "Deluxe room, 2 guests" },
   beauty: { label: "For", options: ["Men", "Women", "Kids"], units: ["slots"], example: "Haircut" },
   makeup: { units: ["bookings", "slots"], example: "Party makeup" },

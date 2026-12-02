@@ -403,6 +403,7 @@ export function adminRoutes(r) {
     });
     clearCache("feed:"); clearCache("cities:");
     audit("admin_category_changed", me.id, { businessId: id, from: b.category, to: category, ...(newName && newName !== b.name ? { nameFrom: b.name, nameTo: newName } : {}), reason, endedOffers: ended });
+    await recomputeRating(id); // reviews from the old category stop counting
     return { category, endedOffers: ended, name: newName || b.name };
   });
 

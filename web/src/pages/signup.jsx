@@ -13,6 +13,7 @@ import { errText, indianPhone, mobileProblem, prettyPhone, typePhone } from "../
 import { navigate, useApp } from "../state.jsx";
 import { BIZ_TYPE_KEY, CodeTimer, markWelcomed } from "./auth.jsx";
 import { TermsBox, consentPayload } from "./privacy.jsx";
+import { partnerTermsSections, partnerTermsText, partnerTermsTitle } from "../lib/terms.js";
 
 const Eye = ({ off }) => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{off
   ? <><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" /><path d="M9.4 5.2A9.8 9.8 0 0 1 12 5c4.5 0 8.3 3 9.5 7a10 10 0 0 1-2.4 3.9M6.6 6.6A10 10 0 0 0 2.5 12c1.2 4 5 7 9.5 7a9.9 9.9 0 0 0 5.4-1.6" /><path d="M3 3l18 18" /></>
@@ -78,7 +79,9 @@ export function SignUp({ onLogin }) {
     try {
       try { if (IS_OWNER_APP) localStorage.setItem(BIZ_TYPE_KEY, bizType); } catch { /* ignore */ }
       await api.signUp({ email, password, name: name.trim(), phone: mobile, consent: consentPayload({ ...consent, agree: true }), otp: otp.trim(), phoneOtp: replyMode ? phoneCode : undefined, photo: IS_OWNER_APP ? photo : undefined, waOptIn: replyMode ? true : undefined });
-      markWelcomed(); toast(IS_OWNER_APP ? "Account created. Now add your business details." : "Account created. Welcome!");
+      // partners read their category's Partner Agreement here (step 3), so it isn't asked again later
+      if (IS_OWNER_APP && consent.doc) await api.recordConsent("partner", { items: ["genuine-offers", "categories", "licences", "number-visible", "customer-data-use"], readFull: true, docText: consent.doc.text, docHash: consent.doc.hash }).catch(() => {});
+      markWelcomed(); toast(IS_OWNER_APP ? "Account created. Now add your shop's name and address." : "Account created. Welcome!");
       await refresh();
       if (IS_OWNER_APP) navigate("/owner/business");
     } catch (x) { setErr(errText(x)); }
@@ -106,8 +109,8 @@ export function SignUp({ onLogin }) {
 
   const consentRow = (
     <label className="su-consent">
-      <input type="checkbox" checked={consentOk} onChange={(e) => { if (!consent.read) { setReader(true); return; } setConsent({ ...consent, adult: e.target.checked }); }} />
-      <span>I'm 18+ and agree to the <button type="button" className="link" onClick={(e) => { e.preventDefault(); setReader(true); }}>{IS_OWNER_APP ? "Partner Terms" : "Terms"}</button> and <a className="link" href="#/privacy" target="_blank" rel="noopener noreferrer">Privacy notice</a>{consent.read ? "" : " (tap Terms to read)"}</span>
+      <input type="checkbox" checked={consentOk} onChange={(e) => { if (IS_OWNER_APP && !bizType) { setErr("Choose what you sell first"); return; } if (!consent.read) { setReader(true); return; } setConsent({ ...consent, adult: e.target.checked }); }} />
+      <span>I'm 18+ and agree to the <button type="button" className="link" onClick={(e) => { e.preventDefault(); if (IS_OWNER_APP && !bizType) { setErr("Choose what you sell first"); return; } setReader(true); }}>{IS_OWNER_APP ? "Partner Agreement" : "Terms"}</button> and <a className="link" href="#/privacy" target="_blank" rel="noopener noreferrer">Privacy notice</a>{consent.read ? "" : " (tap Terms to read)"}</span>
     </label>
   );
   const field = (id, label, input, hint) => <div className="su-fld"><label htmlFor={id}>{label}</label>{input}{hint && <span className="su-hint">{hint}</span>}</div>;
@@ -159,7 +162,7 @@ export function SignUp({ onLogin }) {
         <p className="lead">Our team checks these before your offers go live.</p>
         <div className="su-fld"><label>What do you sell?</label>
           <div className="su-tiles" role="radiogroup" aria-label="Business type">
-            {CATEGORIES.map((c) => <button type="button" key={c.id} role="radio" aria-checked={bizType === c.id} className={bizType === c.id ? "on" : ""} onClick={() => setBizType(c.id)}>
+            {CATEGORIES.map((c) => <button type="button" key={c.id} role="radio" aria-checked={bizType === c.id} className={bizType === c.id ? "on" : ""} onClick={() => { if (bizType !== c.id) setConsent((x) => ({ ...x, read: false, adult: false, doc: null })); setBizType(c.id); }}>
               <CatGlyph category={c.id} size={22} stroke={1.9} /><span>{c.short || c.label.replace(/\s*\(.*\)$/, "").replace("Home appliances", "Appliances")}</span></button>)}
           </div></div>
         <label className="su-photo">
@@ -184,7 +187,9 @@ export function SignUp({ onLogin }) {
       </Sheet>}
       {reader && <Sheet onClose={() => setReader(false)}>
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          <TermsBox read={consent.read} onRead={(doc) => setConsent((c) => ({ ...c, read: true, doc }))} />
+          {IS_OWNER_APP && bizType
+            ? <TermsBox key={bizType} title={partnerTermsTitle(bizType)} sections={partnerTermsSections(bizType)} getText={() => partnerTermsText(bizType)} read={consent.read} onRead={(doc) => setConsent((c) => ({ ...c, read: true, doc }))} />
+            : <TermsBox read={consent.read} onRead={(doc) => setConsent((c) => ({ ...c, read: true, doc }))} />}
           <button className="btn main" disabled={!consent.read} onClick={() => { setConsent((c) => ({ ...c, adult: true })); setReader(false); }}>{consent.read ? "I'm 18+ and I agree" : "Scroll to the end to agree"}</button>
         </div>
       </Sheet>}

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api/index.js";
 import { OwnerRentals } from "./rentals.jsx";
 import { JoinedTicker, StatPair, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, PlanBar, PlanCard, Sheet, Spinner, Toggle } from "../components.jsx";
-import { ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, CONSENT_VERSION, DURATIONS, EMOJIS, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
+import { ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
 import { RatingBadge } from "./reviews.jsx";
 import { Icon } from "../lib/icons.jsx";
 import { ago, clockIST, day, daysLeft, errText, hoursText, istDayStart, prettyPhone, rupee, telLink, timeLeft, typePhone, validPhone, waLink } from "../lib/format.js";
@@ -958,11 +958,11 @@ function BusinessForm({ first = false }) {
       <div className="form" style={{ paddingTop: 12 }}>
         <div className="fld"><label>Business name</label><input maxLength={120} value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Sunrise Bakery" /></div>
         <div className="fld"><label>Main category</label>
-          {business
-            ? <><div className="locked-field" aria-label="Category (locked)"><span>{categoryOf(business.category)?.label}</span><span aria-hidden="true">🔒</span></div>
-              <span className="hint">Your category can't be changed here. To change it, <a href="#/help">contact LastPick support</a>.</span></>
+          {(business || signupBizType())
+            ? <><div className="locked-field" aria-label="Category (locked)"><span>{categoryOf(business ? business.category : f.category)?.label}</span><span aria-hidden="true">🔒</span></div>
+              <span className="hint">Picked once when you joined. To change it, e-mail <a className="link" href={"mailto:" + SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a>{LEGAL.grievancePhone ? <> or call <a className="link" href={"tel:" + LEGAL.grievancePhone.replace(/\s/g, "")}>{LEGAL.grievancePhone}</a></> : null}.</span></>
             : <><select value={f.category} onChange={(e) => set("category", e.target.value)}>{CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}</select>
-              <span className="hint">Choose carefully: you post offers only in this category, and it can't be changed later without contacting support.</span></>}</div>
+              <span className="hint">Choose carefully: you post offers only in this category. To change it later, contact LastPick support.</span></>}</div>
         <div className="fld"><label>Contact number for customers</label><div className="pfx"><span aria-hidden="true">+91</span><input inputMode="numeric" maxLength={14} value={typePhone(f.phone, { landline: true })} onChange={(e) => set("phone", typePhone(e.target.value, { landline: true }))} placeholder="Mobile, or landline with STD code" /></div>
           <span className="hint">Shown to logged-in customers on your offers.</span></div>
         <div className="fld"><label>Shop pincode</label>
@@ -981,9 +981,10 @@ function BusinessForm({ first = false }) {
           <div className="fld"><label>City / district</label><input value={f.city} readOnly={placeLocked} style={placeLocked ? { background: "var(--soft)" } : undefined} onChange={(e) => set("city", e.target.value)} placeholder="Filled from pincode" /></div>
         </div>
         <div className="fld"><label>Area</label>
-          <input list="lp-area-list" value={f.area} onChange={(e) => set("area", e.target.value)} placeholder="Your colony or locality, e.g. Srinivasa Nagar" />
-          <datalist id="lp-area-list">{areas.map((a) => <option key={a} value={a} />)}</datalist>
-          {areas.length > 0 && <span className="hint">Type your colony or pick one from the list.</span>}</div>
+          {areas.length
+            ? <PickOrType key={f.pincode} value={f.area} options={areas} onChange={(v) => set("area", v)} placeholder="Your colony or locality" pickLabel="Pick your area" />
+            : <input value={f.area} onChange={(e) => set("area", e.target.value)} placeholder="Your colony or locality, e.g. Srinivasa Nagar" />}
+          {areas.length > 0 && <span className="hint">Areas in pincode {f.pincode}. Choose Other if yours isn't listed.</span>}</div>
         <div className="fld"><label>Shop address</label><input value={f.address} onChange={(e) => set("address", e.target.value)} placeholder="Shop number, building, street" /></div>
         {!placeLocked && validPincode(f.pincode) && (
           <div className={"banner " + (locating ? "" : found?.exact ? "ok" : found ? "warn" : "warn")} style={{ margin: "0 0 8px" }}>📍<span>
@@ -992,7 +993,6 @@ function BusinessForm({ first = false }) {
                 ? "Found your address on the map. Customers within 30 km will see your offers."
                 : "We couldn't find the exact street, so we placed your shop in your pincode area. That's fine for customers within 30 km."}</>
               : "We couldn't place this pincode on the map. Please check the pincode, area and city."}</span></div>)}
-        <div className="fld"><label>About (optional)</label><textarea rows="2" maxLength={500} value={f.about} onChange={(e) => set("about", e.target.value)} placeholder="What you do, opening hours…" /></div>
         {needsConsent && <div className="muted small" style={{ marginTop: 4 }}>Please read your Partner Agreement for <b>{categoryOf(f.category)?.label}</b> businesses to the end. It changes with the category you pick.</div>}
         {needsConsent && <TermsBox key={f.category} title={partnerTermsTitle(f.category)} sections={partnerTermsSections(f.category)} getText={() => partnerTermsText(f.category)} read={!!termsDoc && termsDoc.category === f.category} onRead={(doc) => setTermsDoc({ ...doc, category: f.category })} />}
         {needsConsent && (

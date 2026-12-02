@@ -402,7 +402,7 @@ function MaintenanceSchedule({ m, busy, save }) {
 }
 
 // ---------- Offer lists: the dropdowns partners pick from when posting, and festivals (no app update needed) ----------
-const LIST_CATS = ["food", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus"];
+const LIST_CATS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus"];
 const toLines = (a) => (a || []).join("\n");
 const fromLines = (t) => [...new Set(String(t || "").split("\n").map((x) => x.trim()).filter(Boolean))];
 const festToText = (l) => (l || []).map((f) => `${f.name} | ${f.date} | ${(f.cats || []).join(", ")}`).join("\n");

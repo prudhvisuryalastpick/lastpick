@@ -2,6 +2,8 @@
 // Same drawings as the approved design canvas.
 export const P = {
   food: "M4 11h16v9H4zM4 15h16M8 11V8M12 11V6M16 11V8",
+  bakery: "M4 14a8 6 0 0 1 16 0v4H4zM8 12v6M12 11v7M16 12v6",
+  icecream: "M8 10a4 4 0 0 1 8 0M7 10h10l-5 11z",
   grocery: "M3 10h18l-2 10H5L3 10zM8 10l4-6 4 6",
   stay: "M3 18V8M3 14h18v4M21 18v-4a3 3 0 0 0-3-3h-7v3",
   venue: "M3 21h18M5 21V9l7-5 7 5v12M9 21v-6h6v6",
@@ -90,6 +92,8 @@ export function Icon({ d, size = 22, stroke = 1.9, className, style }) {
 // icon, light background (tint) and dark colour (ink) for each category; short label for the home tiles
 export const CAT_STYLE = {
   food: { icon: "food", tint: "#FFF1E0", ink: "#B35A00", short: "Food" },
+  bakery: { icon: "bakery", tint: "#FBEFE3", ink: "#8A4B14", short: "Bakery" },
+  icecream: { icon: "icecream", tint: "#FCE8F1", ink: "#A3245E", short: "Ice cream" },
   stay: { icon: "stay", tint: "#E9EEFF", ink: "#1E4BB8", short: "Hotels" },
   beauty: { icon: "salon", tint: "#EEF1F5", ink: "#6B2FB3", short: "Salon" },
   makeup: { icon: "brush", tint: "#FDEAF3", ink: "#A3245E", short: "Makeup" },
@@ -107,7 +111,7 @@ export const catStyle = (id) => CAT_STYLE[id] || CAT_STYLE.other;
 
 // Category tiles on the customer home (Food, Hotels first), with small tags.
 export const HOME_TILES = [
-  { id: "food" }, { id: "stay", tag: "24×7", tagBg: "#1E4BB8" }, { id: "beauty" }, { id: "makeup" },
+  { id: "food" }, { id: "bakery" }, { id: "icecream" }, { id: "stay", tag: "24×7", tagBg: "#1E4BB8" }, { id: "beauty" }, { id: "makeup" },
   { id: "farm" }, { id: "fashion" }, { id: "appliances" }, { id: "bus", tag: "24×7", tagBg: "#0F6E5C" }, { id: "rentals" }, { id: "ads" },
 ];
 

@@ -18,7 +18,7 @@ const SALE_TYPES = { flat: {}, upto: {}, b1g1: { fixed: 50 }, b2g1: { fixed: 33 
 // Keep in sync with CATEGORIES in web/src/lib/config.js. A business posts offers ONLY in the categories it
 // registered (a bakery posts only bakery offers). Job openings ("jobs") are no longer allowed.
 // Keep in sync with CATEGORIES in web/src/lib/config.js (and migration 010).
-export const CATEGORY_IDS = ["food", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus", "rentals", "ads"];
+export const CATEGORY_IDS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus", "rentals", "ads"];
 const DAY = 86400000; // everything posted ends the same day (before midnight, India time)
 // Gym and Other were removed (Nov 2026): anything unknown counts as Local ads.
 export const normCategory = (c) => (CATEGORY_IDS.includes(c) ? c : "ads");
@@ -320,7 +320,7 @@ export function partnerRoutes(r) {
   // ---------- reviews of my business ----------
   r.get("/api/owner/reviews", async (ctx) => {
     const u = needUser(ctx);
-    return (await many("SELECT * FROM reviews WHERE business_id = $1 ORDER BY created_at DESC LIMIT 200", [u.id])).map(mapReview);
+    return (await many("SELECT r.* FROM reviews r JOIN businesses b ON b.id = r.business_id WHERE r.business_id = $1 AND r.category = b.category ORDER BY r.created_at DESC LIMIT 200", [u.id])).map(mapReview);
   });
   r.post("/api/reviews/:id/reply", async (ctx) => {
     const u = needUser(ctx);

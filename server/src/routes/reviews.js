@@ -9,7 +9,8 @@ import { bad, firstName, hasContactInfo, needUuid, notFound, precondition, str }
 
 export async function recomputeRating(businessId) {
   await q(`UPDATE businesses SET rating_count = s.n, rating_avg = s.avg FROM
-             (SELECT count(*)::int AS n, round(avg(rating)::numeric, 1) AS avg FROM reviews WHERE business_id = $1 AND status = 'published') s
+             (SELECT count(*)::int AS n, round(avg(rating)::numeric, 1) AS avg FROM reviews WHERE business_id = $1 AND status = 'published'
+               AND category = (SELECT category FROM businesses WHERE id = $1)) s
            WHERE id = $1`, [businessId]);
   clearCache("feed:");
 }
@@ -17,7 +18,7 @@ export async function recomputeRating(businessId) {
 export function reviewReadRoutes(r) {
   r.get("/api/businesses/:id/reviews", async (ctx) => {
     needUuid(ctx.params.id, "business");
-    return (await rmany("SELECT * FROM reviews WHERE business_id = $1 AND status = 'published' ORDER BY created_at DESC LIMIT 30", [ctx.params.id])).map(mapReview);
+    return (await rmany("SELECT r.* FROM reviews r JOIN businesses b ON b.id = r.business_id WHERE r.business_id = $1 AND r.status = 'published' AND r.category = b.category ORDER BY r.created_at DESC LIMIT 30", [ctx.params.id])).map(mapReview);
   });
 }
 
@@ -38,7 +39,7 @@ export function reviewRoutes(r) {
     if (!(rating >= 1 && rating <= 5)) throw bad("Pick 1 to 5 stars");
     if (hasContactInfo(text)) throw bad("Please don't include phone numbers, e-mails or links in a review");
     if (businessId === u.id) throw precondition("You can't review your own business");
-    const biz = await one("SELECT state FROM businesses WHERE id = $1", [businessId]);
+    const biz = await one("SELECT state, category FROM businesses WHERE id = $1", [businessId]);
     if (!biz) throw notFound("Business not found");
     const contacted = await one(
       `SELECT offer->>'title' AS title FROM customer_contacts WHERE customer_id = $1 AND business_id = $2
@@ -47,9 +48,10 @@ export function reviewRoutes(r) {
     await limit(u.id, "review", 10, 86400);
     const me = await one("SELECT name FROM users WHERE id = $1", [u.id]);
     const prev = await one("SELECT status FROM reviews WHERE business_id = $1 AND customer_id = $2", [businessId, u.id]);
-    await q(`INSERT INTO reviews (business_id, customer_id, name, rating, text, offer_title, state) VALUES ($1, $2, $3, $4, $5, $6, $7)
-             ON CONFLICT (business_id, customer_id) DO UPDATE SET name = $3, rating = $4, text = $5, edited = true, updated_at = now()`,
-      [businessId, u.id, firstName(me?.name), rating, text, str(contacted.title || "", 120), biz.state]);
+    // the review counts for the shop's current category (a review left before a category change stops counting)
+    await q(`INSERT INTO reviews (business_id, customer_id, name, rating, text, offer_title, state, category) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+             ON CONFLICT (business_id, customer_id) DO UPDATE SET name = $3, rating = $4, text = $5, category = $8, edited = true, updated_at = now()`,
+      [businessId, u.id, firstName(me?.name), rating, text, str(contacted.title || "", 120), biz.state, biz.category]);
     await recomputeRating(businessId);
     audit("review", u.id, { businessId, rating, edited: !!prev });
     return { ok: true, hidden: prev?.status === "hidden" };

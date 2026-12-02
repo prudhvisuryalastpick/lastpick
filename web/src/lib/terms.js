@@ -182,6 +182,16 @@ export const PARTNER_RULES = {
     `I will not refuse tenants on the basis of religion, caste, community or gender, and I follow local rent laws (rent agreement, police verification of tenants where required).`,
     `I will mark the listing "Rented out" or "Leased out" as soon as it is taken. LastPick takes no brokerage and is not a party to my rent agreement.`,
   ]],
+  bakery: ["Bakeries (bread, cakes, puffs, biscuits)", [
+    `I hold a valid FSSAI licence or registration and will show its number when asked.`,
+    `What I sell is baked fresh, stored hygienically and safe to eat; I will not sell items past their use-by date, and I state egg / eggless and common allergens when asked.`,
+    `Discounted items are the same quality as at full price; day-old items are described honestly.`,
+  ]],
+  icecream: ["Ice cream parlours and shops", [
+    `I hold a valid FSSAI licence or registration and will show its number when asked.`,
+    `Ice cream and frozen desserts are stored frozen at the right temperature and are safe to eat; nothing melted and re-frozen or past its date.`,
+    `I state clearly whether a product is ice cream or a frozen dessert, and egg / eggless, as the law requires.`,
+  ]],
   farm: ["Farm fresh (farmers and growers)", [
     `I sell my own fresh produce (vegetables, fruit, milk, eggs, flowers), weighed honestly and priced per kg, litre or piece as stated.`,
     `Produce is fresh and safe to eat; I hold FSSAI registration where the law needs it for what I sell.`,
@@ -237,6 +247,8 @@ export const POSTING_RULES = {
     stay: "Hotels: no rooms without guest ID checks, and nothing illegal on your premises.",
     beauty: "Salon: no fake or expired products, and no medical or treatment claims you can't back up.",
     makeup: "Makeup: no counterfeit or expired cosmetics, and no false \"guaranteed results\" claims.",
+    bakery: "Bakery: no stale, expired or unhygienic items, and nothing you aren't licensed (FSSAI) to sell.",
+    icecream: "Ice cream: nothing melted and re-frozen or past its date, and frozen desserts not sold as ice cream.",
     farm: "Farm fresh: no spoiled produce, banned pesticides or short weights.",
     fashion: "Fashion: no fake branded goods or copied labels.",
     appliances: "Home appliances: no stolen, smuggled or fake-warranty goods, and nothing sold above MRP.",

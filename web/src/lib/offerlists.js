@@ -22,6 +22,8 @@ export const saleLineText = (it) => `${it.n}${it.b ? ` · ${it.b}` : ""}: ${sale
 export const DEFAULT_OFFER_LISTS = {
   names: {
     food: ["Evening sweets sale", "Bakery items discount", "Snacks combo offer", "Meals combo offer", "Biryani offer", "Mandi offer", "Fish and prawns offer", "Non-veg special offer", "Fresh juice offer", "Tiffin / breakfast offer", "Cakes and pastries discount", "Buy 1 get 1 free"],
+    bakery: ["Fresh bakery items", "Evening bakery sale", "Cakes and pastries discount", "Birthday cake offer", "Puffs combo offer", "Buy 1 get 1 free"],
+    icecream: ["Ice cream offer", "Ice cream combo", "Family pack offer", "Buy 1 get 1 free", "Summer special"],
     stay: ["Room discount tonight", "Last-minute room deal", "Weekend stay offer", "AC room offer", "Family room offer", "Early check-in free"],
     beauty: ["Haircut offer", "Hair spa offer", "Facial offer", "Beard trim and shave", "Hair colour offer", "Head massage offer", "Bridal package"],
     makeup: ["Party makeup offer", "Bridal makeup package", "Engagement makeup", "Saree draping offer", "Mehendi offer", "HD makeup offer"],
@@ -32,6 +34,8 @@ export const DEFAULT_OFFER_LISTS = {
   },
   items: {
     food: ["Chicken biryani", "Mutton biryani", "Veg biryani", "Chicken mandi", "Mutton mandi", "Fish mandi", "Fish fry", "Fish curry", "Prawns fry", "Prawns curry", "Chicken curry", "Mutton curry", "Chicken 65", "Tandoori chicken", "Kebabs", "Shawarma", "Fried rice", "Noodles", "Meals / thali", "Idli", "Dosa", "Puri", "Sweets", "Cakes", "Pastries", "Snacks", "Fresh juice", "Ice cream", "Pizza", "Burger"],
+    bakery: ["Bread", "Buns", "Veg puff", "Egg puff", "Chicken puff", "Cookies / biscuits", "Rusk", "Doughnuts", "Brownies", "Muffins", "Cupcakes", "Pastries", "Birthday cakes", "Cakes"],
+    icecream: ["Ice cream cups", "Cones", "Family packs", "Kulfi", "Sundaes", "Milkshakes", "Falooda", "Ice cream sticks"],
     stay: ["Standard room (AC)", "Standard room (Non-AC)", "Deluxe room (AC)", "Deluxe room (Non-AC)", "Suite (AC)", "Family room (AC)", "Family room (Non-AC)", "Dormitory bed (AC)", "Dormitory bed (Non-AC)"],
     beauty: ["Haircut", "Beard trim", "Shave", "Hair spa", "Hair colour", "Facial", "Head massage", "Threading", "Waxing", "Pedicure", "Manicure"],
     makeup: ["Party makeup", "Bridal makeup", "Engagement makeup", "HD makeup", "Saree draping", "Mehendi", "Hairstyling"],
@@ -45,20 +49,20 @@ export const DEFAULT_OFFER_LISTS = {
   },
   // shown to partners from 14 days before "date" until the day after; dates change every year (Admin → Offer lists)
   festivals: [
-    { name: "Christmas", date: "2026-12-25", cats: ["food", "fashion", "appliances", "beauty", "makeup"] },
-    { name: "New Year", date: "2027-01-01", cats: ["food", "fashion", "appliances", "beauty", "makeup", "stay"] },
-    { name: "Sankranti / Pongal", date: "2027-01-14", cats: ["food", "fashion", "appliances", "farm", "beauty", "makeup"] },
+    { name: "Christmas", date: "2026-12-25", cats: ["food", "bakery", "icecream", "fashion", "appliances", "beauty", "makeup"] },
+    { name: "New Year", date: "2027-01-01", cats: ["food", "bakery", "icecream", "fashion", "appliances", "beauty", "makeup", "stay"] },
+    { name: "Sankranti / Pongal", date: "2027-01-14", cats: ["food", "bakery", "icecream", "fashion", "appliances", "farm", "beauty", "makeup"] },
     { name: "Republic Day", date: "2027-01-26", cats: ["fashion", "appliances"] },
-    { name: "Ramzan / Eid", date: "2027-03-10", cats: ["food", "fashion", "makeup", "beauty"] },
-    { name: "Holi", date: "2027-03-22", cats: ["food", "fashion"] },
-    { name: "Ugadi / Gudi Padwa", date: "2027-04-07", cats: ["food", "fashion", "appliances", "farm"] },
-    { name: "Bakrid", date: "2027-05-17", cats: ["food", "fashion"] },
+    { name: "Ramzan / Eid", date: "2027-03-10", cats: ["food", "bakery", "icecream", "fashion", "makeup", "beauty"] },
+    { name: "Holi", date: "2027-03-22", cats: ["food", "bakery", "icecream", "fashion"] },
+    { name: "Ugadi / Gudi Padwa", date: "2027-04-07", cats: ["food", "bakery", "icecream", "fashion", "appliances", "farm"] },
+    { name: "Bakrid", date: "2027-05-17", cats: ["food", "bakery", "icecream", "fashion"] },
     { name: "Independence Day", date: "2027-08-15", cats: ["fashion", "appliances"] },
-    { name: "Raksha Bandhan", date: "2027-08-17", cats: ["food", "fashion", "makeup"] },
-    { name: "Ganesh Chaturthi", date: "2027-09-04", cats: ["food", "fashion", "appliances", "farm"] },
-    { name: "Onam", date: "2027-09-12", cats: ["food", "fashion", "appliances"] },
-    { name: "Dasara / Navratri", date: "2027-10-09", cats: ["food", "fashion", "appliances", "beauty", "makeup", "farm"] },
-    { name: "Diwali", date: "2027-10-29", cats: ["food", "fashion", "appliances", "beauty", "makeup", "farm"] },
+    { name: "Raksha Bandhan", date: "2027-08-17", cats: ["food", "bakery", "icecream", "fashion", "makeup"] },
+    { name: "Ganesh Chaturthi", date: "2027-09-04", cats: ["food", "bakery", "icecream", "fashion", "appliances", "farm"] },
+    { name: "Onam", date: "2027-09-12", cats: ["food", "bakery", "icecream", "fashion", "appliances"] },
+    { name: "Dasara / Navratri", date: "2027-10-09", cats: ["food", "bakery", "icecream", "fashion", "appliances", "beauty", "makeup", "farm"] },
+    { name: "Diwali", date: "2027-10-29", cats: ["food", "bakery", "icecream", "fashion", "appliances", "beauty", "makeup", "farm"] },
   ],
 };
 
