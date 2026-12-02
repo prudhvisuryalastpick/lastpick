@@ -1,0 +1,46 @@
+name: Category photos from Unsplash
+
+# Downloads free Unsplash photos (Unsplash License) for a category's 5 Home tiles, makes them 160 px WebP,
+# commits them to assets/categories/<category>-<n>.webp, and starts a deploy (which uploads them to R2).
+on:
+  workflow_dispatch:
+    inputs:
+      category:
+        description: "Category id (e.g. bakery, icecream)"
+        required: true
+      photos:
+        description: "5 Unsplash photo ids, separated by spaces"
+        required: true
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  photos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and resize
+        env: { CAT: "${{ inputs.category }}", IDS: "${{ inputs.photos }}" }
+        run: |
+          set -e
+          echo "$CAT" | grep -Eq '^[a-z]+$'
+          n=0
+          for id in $IDS; do
+            n=$((n+1)); [ $n -le 5 ] || break
+            echo "$id" | grep -Eq '^[A-Za-z0-9_-]+$'
+            curl -fsSL -o "/tmp/p$n.jpg" "https://unsplash.com/photos/$id/download?force=true&w=480"
+            convert "/tmp/p$n.jpg" -auto-orient -resize 160x160^ -gravity center -extent 160x160 -strip -quality 78 "assets/categories/$CAT-$n.webp"
+            ls -la "assets/categories/$CAT-$n.webp"
+          done
+          [ $n -ge 5 ] || { echo "Need 5 photo ids"; exit 1; }
+      - name: Commit and deploy
+        env: { GH_TOKEN: "${{ github.token }}", CAT: "${{ inputs.category }}" }
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/categories
+          git commit -m "Category photos for $CAT (Unsplash)" || { echo "No changes"; exit 0; }
+          git push
+          gh workflow run supabase.yml --ref main
