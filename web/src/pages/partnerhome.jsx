@@ -5,7 +5,7 @@ import { ContactCard } from "./contactus.jsx";
 import { SectionHead } from "./customer.jsx";
 import { IconSticker, PhotoSticker, StickerHero } from "./hero.jsx";
 import { InstallTopButton, JoinedTicker, QuoteStrip, SocialLinks, useStats } from "../components.jsx";
-import { PLANS, packCompare, perDay } from "../lib/config.js";
+import { IS_NATIVE, PLANS, PLAY_URLS, packCompare, perDay } from "../lib/config.js";
 import { rupee } from "../lib/format.js";
 import { HOME_TILES, Icon, catStyle } from "../lib/icons.jsx";
 import { navigate, useApp } from "../state.jsx";
@@ -68,6 +68,7 @@ export function PartnerLanding() {
             <b>{st.short}</b><span>Join free</span>
           </button>); })}
       </div>
+      {!IS_NATIVE && <a className="playlink" href={PLAY_URLS.partner} target="_blank" rel="noreferrer"><Icon d="M5 4l14 8-14 8z" size={16} stroke={2.2} /><span><b>Get the Partner app on Google Play</b> · Android only. On iPhone, use this website.</span></a>}
       <div className="bigbanners">
         <button className="bigban dark" onClick={() => signup()}><span><small>POST IN 1 MINUTE</small><b>Customers call you</b><em>Within 30 km, the same day</em></span><IconSticker icon="phone" bg="#FFEDD5" fg="#9A3412" size={58} rot={8} /></button>
         <button className="bigban light" onClick={() => signup()}><span><small>0% COMMISSION</small><b>Keep every rupee</b><em>Customers pay you directly</em></span><IconSticker icon="rupeeSave" bg="#DCFCE7" fg="#15803D" size={58} rot={-6} /></button>
