@@ -329,7 +329,7 @@ function Settings({ toast }) {
 }
 
 // Home category photos: 5 per category, from R2. Tap one to replace it (shrunk to 160 px on this device first).
-const PHOTO_CATS = ["food", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "rentals", "ads"];
+const PHOTO_CATS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus", "rentals", "ads"];
 function CategoryPhotos({ toast }) {
   const { config } = useApp();
   const [cat, setCat] = useState("food");
