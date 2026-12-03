@@ -139,7 +139,7 @@ export function Home() {
   );
   return (
     <>
-      <StickerHero top={top} liveCount={offers ? live.length : null} onOpen={open}
+      <StickerHero top={null} liveCount={offers ? live.length : null} onOpen={open}
         counts={stats ? [
           stats.partners.area != null ? { icon: "store", n: stats.partners.area, label: `partners in ${place?.pincode}` } : { icon: "store", n: stats.partners.total, label: "partners" },
           { icon: "user", n: stats.customers.total, label: "customers" },
@@ -164,8 +164,6 @@ export function Home() {
         {!isCustomer && session && <a className="cbanner" href="#/plans"><span className="bi"><Icon d="lock" size={20} /></span><span>{PLANS.customer.tagline} · just {PLANS.customer.perDay} ({rupee(PLANS.customer.price)} for {PLANS.customer.period}). See shops' numbers and contact them.</span></a>}
         {error && <div className="pad"><div className="error">{error}</div><TicketHint /></div>}
         {stats?.joined?.length > 0 && <JoinedTicker joined={stats.joined} />}
-        {(() => { const fest = live.filter((o) => o.festival); const names = [...new Set(fest.map((o) => o.festival))];
-          return <MiniRail title={names.length === 1 ? `🪔 ${names[0]} offers near you` : "🪔 Festival offers near you"} items={fest} />; })()}
         <SectionHead title="Shop by category" action="All" onAction={() => setAllCats(true)} />
         <div className="catgrid">
           {HOME_TILES.map((t, k) => { const st = catStyle(t.id); const n = live.filter((o) => o.category === t.id).length; return (
@@ -176,9 +174,7 @@ export function Home() {
         </div>
         <PlayCard />
         <SponsoredBanner />
-        {featured.length > 0 && <Featured offers={featured} />}
         {!offers && !error && !needGps && <Spinner />}
-        <MiniRail title="Ending in the next hour" icon="clock" color="#B35A00" items={ending} />
         <div className="bigbanners">
           <button className="bigban dark" onClick={() => open("stay")}><span><small>OPEN 24×7</small><b>Rooms for tonight</b><em>Hotels drop prices for empty rooms</em></span><IconSticker icon="bed" bg="#DBEAFE" fg="#1D4ED8" size={70} rot={8} /></button>
           <button className="bigban light" onClick={() => open("farm")}><span><small>PICKED TODAY</small><b>Fresh from the farm</b><em>Farmers near you, today's prices</em></span><IconSticker icon="leaf" bg="#DCFCE7" fg="#15803D" size={70} rot={-6} /></button>

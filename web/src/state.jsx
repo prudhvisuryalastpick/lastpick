@@ -131,7 +131,9 @@ export function AppProvider({ children }) {
         last = Date.now();
         down = !!c?.unreachable;
         // keep the last good settings while the connection is down
-        setConfig((prev) => (c?.unreachable ? { ...prev, unreachable: true, ok: !!prev.ok } : { ...c, ok: true }));
+        // local ads never use photos: they show a newspaper picture instead
+        const noAdsPics = (x) => (x?.categoryPhotos ? { ...x, categoryPhotos: { ...x.categoryPhotos, ads: [`${import.meta.env.BASE_URL || "/"}newspaper.svg`] } } : x);
+        setConfig((prev) => (c?.unreachable ? { ...prev, unreachable: true, ok: !!prev.ok } : { ...noAdsPics(c), ok: true }));
         clearTimeout(retry);
         if (down) { retry = setTimeout(() => { if (visible()) load(true); }, BACKOFF[Math.min(fails, BACKOFF.length - 1)]); fails += 1; }
         else fails = 0;
