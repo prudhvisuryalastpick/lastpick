@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { APP_NAME, IS_ADMIN_APP, IS_NATIVE, IS_OWNER_APP, PLANS, PLAY_URLS, SOCIAL, SUPPORT_EMAIL, categoryOf } from "./lib/config.js";
+import { APP_NAME, IS_ADMIN_APP, IS_NATIVE, IS_OWNER_APP, PLANS, PLAY_URLS, SOCIAL, SUPPORT_EMAIL, categoryOf, BUS_PACKS, ADS_PACKS, RENTALS, ROOMS_TRAVEL, runs24x7 } from "./lib/config.js";
 import { install, isInstalled, onInstallChange } from "./lib/install.js";
 import { api } from "./api/index.js";
 import { Icon, catStyle } from "./lib/icons.jsx";
@@ -179,6 +179,52 @@ export function PlanCard({ plan, fromDay, p: over }) {
       <div style={{ fontFamily: "var(--font-h)", fontWeight: 800, fontSize: 18, marginTop: 4 }}>{p.tagline}{p.perPost || p.perDay ? ` · just ${p.perPost || p.perDay}` : ""}</div>
       {fromDay ? <div className="amt">from ₹{fromDay}<small> a day</small></div> : <div className="amt">{rupee(p.price)}<small> / {p.period || "30 days"}</small></div>}
       <ul>{p.perks.map((x) => <li key={x}>{x}</li>)}</ul>
+    </div>
+  );
+}
+
+// Every partner price in one place: who pays what, when they can post, how many posts a day.
+// `mine` marks the partner's own group. Shown on the website only (the Play apps take no payments).
+const PRICE_GROUPS = [
+  { id: "shops", icon: "🏪", name: "Shops", who: "Food, bakery, salon, fashion, farm and more", hours: "4 AM – 10:30 PM", allDay: false,
+    rules: ["3 offers a day", "Offers end by 11 PM the same day"], packs: () => PLANS.owner.packs },
+  { id: "rooms", icon: "🏨", name: "Rooms and bus travels", who: "Hotels, lodges and licensed bus agencies", hours: "24×7", allDay: true,
+    rules: ["5 offers a day, day or night", "Each offer runs up to 24 hours (bus: till it leaves)"], packs: () => BUS_PACKS },
+  { id: "ads", icon: "📣", name: "Local ads", who: "Events, classes, services: discount offers only", hours: "24×7", allDay: true,
+    rules: ["1 ad a day, day or night", "Runs up to 24 hours · can't be changed once posted"], packs: () => ADS_PACKS },
+  { id: "rentals", icon: "🏠", name: "Rentals", who: "Homes and workspaces, paid per listing", hours: "Always on", allDay: true,
+    rules: ["Listing stays live for the whole pack", "Up to 5 photos and 1 video"], packs: () => RENTALS.packs },
+];
+export const priceGroupOf = (cat) => (cat === "ads" ? "ads" : cat === "rentals" ? "rentals" : ROOMS_TRAVEL.includes(cat) ? "rooms" : "shops");
+export function PriceList({ mine, title = "All partner prices" }) {
+  return (
+    <div className="pricelist">
+      <div className="label-up" style={{ padding: "0 0 10px" }}>{title}</div>
+      {PRICE_GROUPS.map((g) => (
+        <div key={g.id} className={"pg" + (g.id === mine ? " mine" : "")}>
+          <div className="pgtop">
+            <span className="pgi" aria-hidden="true">{g.icon}</span>
+            <div className="grow"><b>{g.name}</b><div className="muted small">{g.who}</div></div>
+            <span className={"pghours" + (g.allDay ? " allday" : "")}>{g.allDay && g.hours === "24×7" ? "🌙 24×7" : g.hours}</span>
+          </div>
+          <ul className="pgrules">{g.rules.map((r) => <li key={r}>{r}</li>)}</ul>
+          <div className="pgpacks">{g.packs().map((o) => (
+            <span key={o.days} className="pgpack"><span>{o.days === 1 ? "1 day" : `${o.days} days`}</span><b>{rupee(o.price)}</b></span>))}</div>
+          {g.id === mine && <div className="pgmine">Your plan</div>}
+        </div>
+      ))}
+      <div className="muted small" style={{ padding: "4px 2px 0" }}>One payment, no auto-renewal. Pay on the website.</div>
+    </div>
+  );
+}
+// A clear "open all day and night" note for 24x7 partners (rooms, bus travels, local ads)
+export function AllDayNote({ category }) {
+  if (!runs24x7(category)) return null;
+  const what = category === "ads" ? "1 ad a day" : `5 ${category === "bus" ? "bus offers" : "room offers"} a day`;
+  return (
+    <div className="alldaynote" role="note">
+      <span className="adi" aria-hidden="true">🌙☀️</span>
+      <div><b>Open 24×7: post any time, day or night</b><div className="small">{what} · each runs up to 24 hours{category === "bus" ? " (till the bus leaves)" : ""}. Customers see it even at night.</div></div>
     </div>
   );
 }
@@ -501,7 +547,7 @@ export function PlanBar({ topUp = true }) {
   const noPay = useNoPayApp();
   const now = useNow(60000);
   const st = planBarState({ sub: subs?.owner, trialEnd: trial?.owner, freeMode: !!config?.freeMode, now });
-  if (st.kind === "pro" && business?.category === "ads") st.title = `Local ads · ${st.packDays === 1 ? "1 day" : `${st.packDays || ""} days`}`;
+  if (st.kind === "pro" && business?.category === "ads") st.title = st.packDays ? `Local ads · ${st.packDays === 1 ? "1 day" : `${st.packDays} days`}` : "Local ads";
   const low = st.left > 0 && st.left <= 2;
   const color = st.kind === "none" ? "#A23B2A" : low ? "#B45309" : "#C2410C";
   // a 1-day pack (local ads) is 24 hours from payment: show hours left and the exact end time
@@ -519,7 +565,7 @@ export function PlanBar({ topUp = true }) {
       <div className="pbsub">
         <span>{hourly ? `24 hours · ends ${shortDay(st.until)}, ${endTime}` : st.kind === "pro" ? `${st.dayNo ? `Day ${st.dayNo} of ${st.total} · ` : ""}till ${shortDay(st.until)}, 11:59 PM`
           : st.kind === "free" ? `Till ${shortDay(st.until)}, 11:59 PM`
-            : st.freeMode ? "Posting is free right now" : noPay ? "Our team will contact you to complete it" : (business?.category === "ads" ? "Pick 1, 5, 15 or 30 days to post your ad" : business?.category === "bus" ? "Pick 15 or 30 days to post offers" : "Pick 5, 15 or 30 days to post offers")}</span>
+            : st.freeMode ? "Posting is free right now" : noPay ? "Our team will contact you to complete it" : (business?.category === "ads" ? "Pick 1, 5, 15 or 30 days to post your ad" : ROOMS_TRAVEL.includes(business?.category) ? "Pick 15 or 30 days to post offers, 24×7" : "Pick 5, 15 or 30 days to post offers")}</span>
         {topUp && !noPay && <a href="#/plans">{st.kind === "pro" ? "Top up" : "See packs"}</a>}
       </div>
     </div>

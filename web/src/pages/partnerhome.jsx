@@ -4,7 +4,7 @@ import { BIZ_TYPE_KEY } from "./auth.jsx";
 import { ContactCard } from "./contactus.jsx";
 import { SectionHead } from "./customer.jsx";
 import { IconSticker, PhotoSticker, StickerHero } from "./hero.jsx";
-import { InstallTopButton, JoinedTicker, QuoteStrip, SocialLinks, useStats } from "../components.jsx";
+import { InstallTopButton, JoinedTicker, PriceList, QuoteStrip, SocialLinks, useStats } from "../components.jsx";
 import { IS_NATIVE, PLANS, PLAY_URLS, packCompare, perDay } from "../lib/config.js";
 import { rupee } from "../lib/format.js";
 import { HOME_TILES, Icon, catStyle } from "../lib/icons.jsx";
@@ -83,18 +83,8 @@ export function PartnerLanding() {
           <div key={n} className="howcard"><span className="num">{n}</span><b>{t}</b><span>{d}</span></div>))}
       </div>
       {!noPay && <>
-      <SectionHead title={`${PLANS.owner.name} · from ₹${perDay(packs[packs.length - 1])} a day`} />
-      <div className="packs">
-        {packs.map((o, i) => {
-          const cmp = packCompare("owner", o), best = i === packs.length - 1, d = perDay(o);
-          return (
-            <button key={o.days} type="button" className={"pack" + (best ? " on" : "")} onClick={() => join()}>
-              {cmp && <span className={"tag " + (best ? "best" : "")}>{best ? "Best value · " : ""}Save {cmp.save}%</span>}
-              <span className="grow"><span className="d" style={{ display: "block" }}>{o.days} days</span><span className="pd">{i === 0 ? `₹${d} a day · try it out` : best ? `Just ₹${d} a day` : `Under ₹${Math.ceil(d)} a day (₹${d})`}</span></span>
-              <span style={{ textAlign: "right" }}>{cmp && <span className="was" style={{ display: "block" }}>{rupee(cmp.was)}</span>}<span className="pr">{rupee(o.price)}</span></span>
-            </button>);
-        })}
-      </div>
+      <div className="pad" style={{ paddingTop: 0 }}><PriceList title="Prices · pick the plan for your business" /></div>
+      <div className="pad" style={{ paddingTop: 0 }}><button type="button" className="btn main" onClick={() => join()}>{closed ? "Log in" : "Create free account"}</button></div>
       </>}
       <ContactCard style={{ margin: "14px 16px 16px" }} />
     </>

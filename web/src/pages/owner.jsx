@@ -5,8 +5,8 @@ import { POSTING_RULES, POSTING_RULES_VERSION, partnerTermsSections, partnerTerm
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/index.js";
 import { OwnerRentals } from "./rentals.jsx";
-import { JoinedTicker, StatPair, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp } from "../components.jsx";
-import { ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
+import { JoinedTicker, StatPair, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp } from "../components.jsx";
+import { postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
 import { RatingBadge } from "./reviews.jsx";
 import { Icon } from "../lib/icons.jsx";
 import { ago, clockIST, day, daysLeft, errText, hoursText, istDayStart, prettyPhone, rupee, telLink, timeLeft, typePhone, validPhone, waLink } from "../lib/format.js";
@@ -270,7 +270,7 @@ export function OwnerOffers() {
       <div className="tabs"><button className={tab === "current" ? "on" : ""} onClick={() => setTab("current")}>Current</button><button className={tab === "history" ? "on" : ""} onClick={() => setTab("history")}>History</button></div>
       {tab === "history" ? (
         <>
-          <div className="banner ok" style={{ margin: "0 16px 10px" }}>Offers end the same day. The last 30 days show here as short one-line records. Older months are kept for 1 year as files you can download below. "Post again" copies one into today's form: check the prices and time, then post ({business?.category === "ads" ? `it counts as your ${ADS_POSTS_PER_DAY} ad today` : `it counts as one of your ${business?.category === "bus" ? BUS_POSTS_PER_DAY : POSTS_PER_DAY} posts today`}).</div>
+          <div className="banner ok" style={{ margin: "0 16px 10px" }}>Offers end the same day. The last 30 days show here as short one-line records. Older months are kept for 1 year as files you can download below. "Post again" copies one into today's form: check the prices and time, then post ({business?.category === "ads" ? `it counts as your ${ADS_POSTS_PER_DAY} ad today` : `it counts as one of your ${postsPerDayFor(business?.category)} posts today`}).</div>
           {(offers || []).filter((o) => !(isCurrent(o, now))).map((o) => (
             <div className="item" key={o.id}>
               <OfferImage offer={o} className="ic" />
@@ -407,7 +407,7 @@ export function PostOffer() {
     api.myOffers().then((l) => setPostedToday(l.filter((o) => o.createdAt >= dayStart).length)).catch(() => setPostedToday(0));
   }, []);
   const isBusCat = (allowed[0] === "bus");
-  const perDay = isBusCat ? BUS_POSTS_PER_DAY : allowed[0] === "ads" ? ADS_POSTS_PER_DAY : POSTS_PER_DAY;
+  const perDay = postsPerDayFor(allowed[0]);
   const postsLeft = postedToday == null ? perDay : Math.max(0, perDay - postedToday);
   // An offer is a list of items (up to 10). Names come from My items (the partner's own list, names only);
   // each day the partner types the actual price, the offer price and, if they like, a quantity ("10 plates").
@@ -585,6 +585,7 @@ export function PostOffer() {
     <>
       <div className="page-h"><h1 className="title">Post an offer</h1><div className="muted">A real discount for today only</div></div>
       <StatusBanner />
+      {!job && <div style={{ padding: "0 16px" }}><AllDayNote category={f.category} /></div>}
       {(!business.state || !business.city || !business.pincode || business.lat == null) && <a className="banner warn" href="#/owner/business">📍 Add your pincode and shop location in Business profile before posting. Customers see offers near them.</a>}
       <div className="form">
         <div className="fld"><label>Category</label>
@@ -594,7 +595,7 @@ export function PostOffer() {
           <span className="hint">{job
             ? "Workers for your own shop only. Shown to customers within 10 km, like a local ad. Ends today by 11 PM."
             : allDay
-              ? "Hotels, local ads and bus tickets run 24×7: post any time, and your offer can run for up to 24 hours."
+              ? "You can post only in your registered category."
               : "You can post only in your registered category. Offers run today only and end by 11 PM (India time)."}</span></div>
         {freeText ? <div className="fld"><label>{f.category === "ads" ? "Ad title" : "Offer name"}</label><input maxLength={120} value={f.title} onChange={(e) => set("title", e.target.value)} placeholder={f.category === "ads" ? "e.g. Spoken English classes, 50% off" : "e.g. Evening sweets sale"} /></div>
           : <div className="fld"><label>Offer name</label>
@@ -687,7 +688,7 @@ export function PostOffer() {
         {err && <><div className="error">{err}</div><TicketHint style={{ marginBottom: 10 }} /></>}
         <div className={"banner " + (postsLeft > 0 ? "ok" : "warn")} style={{ margin: "0 0 12px" }}>{postsLeft > 0
           ? (perDay === 1 ? "📅 You can post 1 ad today (1 ad a day)." : `📅 You can post ${postsLeft} more offer${postsLeft > 1 ? "s" : ""} today (${perDay} a day).`)
-          : perDay === 1 ? "📅 You've posted your ad today. You can post again tomorrow (from midnight)." : `📅 You've posted ${perDay} offers today. You can post again tomorrow${isBusCat ? " (from midnight)" : " from 4 AM"}.`}</div>
+          : perDay === 1 ? "📅 You've posted your ad today. You can post again tomorrow (from midnight)." : `📅 You've posted ${perDay} offers today. You can post again tomorrow${runs24x7(allowed[0]) ? " (from midnight)" : " from 4 AM"}.`}</div>
         {againRef.current && <div className="banner ok" style={{ margin: "0 0 12px" }}>🔁<span>Copied from a past offer. Check today's prices{f.category === "bus" ? ", times and seats" : " and the end time"}, then post.</span></div>}
         {!postingOpen && <div className="banner warn" style={{ margin: "0 0 12px" }}>🌙<span>Posting is closed now. Partners can post from 4 AM to 10:30 PM (India time); hotels and local ads can post any time. Post again at 4 AM.</span></div>}
         <button className="btn main" disabled={busy || problems.length > 0 || postsLeft === 0 || !postingOpen} onClick={submit}>{busy ? "Posting…" : job ? "📣 Post job opening" : "🚀 Make offer live"}</button>

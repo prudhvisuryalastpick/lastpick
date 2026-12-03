@@ -2,7 +2,7 @@ import { Logo } from "../lib/brand.jsx";
 import { useEffect, useRef, useState } from "react";
 import { AdminRevenue } from "./revenue.jsx";
 import { api, isLive, canBuyInApp } from "../api/index.js";
-import { useInstall, TICKET_DAYS, TicketHint, BackButton, Empty, NeedLogin, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, useLive, useNoPayApp } from "../components.jsx";
+import { useInstall, TICKET_DAYS, TicketHint, BackButton, Empty, NeedLogin, PlanBar, PlanCard, AllDayNote, PriceList, priceGroupOf, Sheet, Spinner, TeamWillContact, useLive, useNoPayApp } from "../components.jsx";
 import { APP_NAME, INDIAN_STATES, IS_ADMIN_APP, IS_CUSTOMER_APP, IS_NATIVE, IS_OWNER_APP, PLANS, SUPPORT_EMAIL, planLabel, categoryOf, perDay, packCompare, cheapestPerDay, CATEGORIES, BUS_PACKS, ADS_PACKS } from "../lib/config.js";
 import { isInstalled } from "../lib/install.js";
 import { Icon } from "../lib/icons.jsx";
@@ -38,9 +38,13 @@ function PlansInner({ plan: initial }) {
   const [runInstall, installUi] = useInstall();
   // bus ticket agencies (24x7, 5 posts a day) have their own Business Pro prices
   const busAgency = plan === "owner" && business?.category === "bus";
+  // rooms (hotels): same prices and limits as bus travels (24x7, 5 posts a day)
+  const roomsPartner = plan === "owner" && business?.category === "stay";
   const adsPartner = plan === "owner" && business?.category === "ads";
   const p = busAgency ? { ...PLANS.owner, packs: BUS_PACKS, tagline: "Post 5 bus offers a day, 24×7", perPost: null, perDay: null,
     perks: ["Post up to 5 offers a day, any time (24×7)", "Up to 6 routes per offer, each ends when its bus leaves", "Update seats left any time, free", "Customers call you directly, no commission"] }
+    : roomsPartner ? { ...PLANS.owner, packs: BUS_PACKS, tagline: "Post 5 room offers a day, 24×7", perPost: null, perDay: null,
+    perks: ["Post up to 5 offers a day, any time (24×7)", "Each offer runs up to 24 hours: tonight's rooms, weekend deals", "Show the actual price and your offer price", "Guests call you directly, no commission"] }
     : plan === "owner" && business?.category === "ads" ? { ...PLANS.owner, packs: ADS_PACKS, name: "Local ads", tagline: "Discount offers only · 1 ad a day", perPost: null, perDay: null,
     perks: ["Post 1 ad a day, any time (24×7)", "Only real discounts: show the actual price and your offer price", "Once posted, an ad can't be changed", "Customers near you call you directly"] } : PLANS[plan];
   const s = subs?.[plan];
@@ -101,7 +105,8 @@ function PlansInner({ plan: initial }) {
       {plan === "owner" && business?.status === "verified" && <PlanBar topUp={false} />}
       {status && !(plan === "owner" && business?.status === "verified") && <div className={"status " + status[0]}><span style={{ fontSize: 24 }}>{status[1]}</span><div><b>{status[2]}</b><div className="muted small">{status[3]}</div></div></div>}
       {free && plan !== "owner" && <div className="banner" style={{ margin: "0 16px 12px", background: "var(--ok-soft, #DCFCE7)", color: "var(--ok, #166534)" }}>🎉 <span><b>Free during launch.</b> {plan === "owner" ? "Verified businesses can post offers" : "You can see every business's number"} at no cost right now. No payment is needed.</span></div>}
-      <PlanCard plan={plan} p={p} fromDay={adsPartner ? Math.min(...p.packs.map(perDay)) : busAgency ? Math.min(...BUS_PACKS.map(perDay)) : cheapestPerDay(plan)} />
+      {plan === "owner" && <AllDayNote category={business?.category} />}
+      <PlanCard plan={plan} p={p} fromDay={adsPartner ? Math.min(...p.packs.map(perDay)) : busAgency || roomsPartner ? Math.min(...BUS_PACKS.map(perDay)) : cheapestPerDay(plan)} />
       <div className="label-up" style={{ paddingBottom: 14 }}>Choose a pack{plan === "owner" ? " (verified businesses)" : ""}</div>
       <div className="packs">
         {p.packs.map((o, i) => {
@@ -131,9 +136,10 @@ function PlansInner({ plan: initial }) {
             ? "You already have access. You can buy a plan when your extra days end."
             : IS_NATIVE && !payOn ? "Plans can't be bought in the app right now. Please try again later." : plan === "owner" && business?.status !== "verified" ? "You can pay once we verify your business." : `Online payment is coming soon. Until then, write to ${SUPPORT_EMAIL} and we turn your plan on after you pay.`}</div>}
         <div className="note">{plan === "owner"
-          ? (adsPartner ? "Local ads are for partners we have verified." : busAgency ? "Business Pro for bus agencies we have verified: up to 5 offers a day." : "Business Pro is for business partners we have verified: up to 3 offers a day in your own category.")
+          ? (adsPartner ? "Local ads are for partners we have verified." : busAgency ? "Business Pro for bus agencies we have verified: up to 5 offers a day, 24×7." : roomsPartner ? "Business Pro for hotels and lodges we have verified: up to 5 offers a day, 24×7." : "Business Pro is for business partners we have verified: up to 3 offers a day in your own category.")
           : "Customer Pass: see businesses' numbers and contact them."} {APP_NAME} only connects customers and businesses; offers are paid to the business directly. <a className="link" href="#/refund">Refund policy</a></div>
       </div>
+      {plan === "owner" && <div className="pad" style={{ paddingTop: 0 }}><PriceList mine={business ? priceGroupOf(business.category) : null} /></div>}
       {paidSheet && (
         <Sheet onClose={() => setPaidSheet(null)}>
           <div className="center" style={{ fontSize: 34 }}>🎉</div>

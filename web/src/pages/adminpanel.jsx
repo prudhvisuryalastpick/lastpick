@@ -4,7 +4,7 @@ import { Logo } from "../lib/brand.jsx";
 import { useEffect, useState } from "react";
 import { api } from "../api/index.js";
 import { Empty, NeedLogin, Sheet, Spinner, useLive } from "../components.jsx";
-import { CATEGORIES, IS_ADMIN_APP, PLANS, categoryOf, BUS_PACKS, ADS_PACKS } from "../lib/config.js";
+import { CATEGORIES, IS_ADMIN_APP, PLANS, categoryOf, BUS_PACKS, ADS_PACKS, packsForCategory } from "../lib/config.js";
 import { ago, day, errText, prettyPhone, rupee } from "../lib/format.js";
 import { navigate, useApp } from "../state.jsx";
 import { AdminComplaints, AdminReports, AdminUsers, Reveal } from "./account.jsx";
@@ -214,7 +214,7 @@ function ManagePartner({ b, isAdmin, toast, onClose, onDone }) {
       {isAdmin && <>
         <h3 style={{ margin: "16px 0 4px" }}>{b.category === "bus" ? "Bus agency plan" : b.category === "ads" ? "Local ads plan" : "Business Pro"} · {ptxt}</h3>
         <div className="muted small">Payment received (UPI or cash). Days are added after the current last day; the partner gets a receipt e-mail. Free days let the partner post the same way, with no payment.</div>
-        <div className="adm-packs">{(b.category === "bus" ? BUS_PACKS : b.category === "ads" ? ADS_PACKS : PLANS.owner.packs).map((p) => (
+        <div className="adm-packs">{packsForCategory(b.category).map((p) => (
           <button key={p.days} type="button" className="btn ghost" disabled={busy} onClick={() => plan("pack", { days: p.days }, `${p.days === 1 ? "1 day" : `${p.days} days`} added`)}>{p.days === 1 ? "1 day" : `${p.days} days`} · {rupee(p.price)}</button>))}</div>
         <div className="gap" style={{ marginTop: 10, alignItems: "center" }}>
           <input type="number" min="1" max="365" value={free} onChange={(e) => setFree(Number(e.target.value))} aria-label="Free days" style={{ width: 90 }} />
