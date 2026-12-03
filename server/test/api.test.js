@@ -1267,7 +1267,7 @@ test("bus tickets: up to 6 routes, offer ends at the last departure, seats can b
   assert.equal((await o.post("/api/owner/offers", { title: "Night buses", category: "bus", routes: [1, 2, 3, 4, 5, 6, 7].map((h) => route(h)) })).status, 400);
   assert.equal((await o.post("/api/owner/offers", { title: "Night buses", category: "bus", routes: [{ ...route(1), departs: now - H }] })).status, 400);
   assert.equal((await o.post("/api/owner/offers", { title: "Night buses", category: "bus", endsAt: now + H, items: [{ n: "Seat", a: 100, p: 50 }] })).status, 400);
-  // bus agencies have their own Business Pro prices (15 days ₹549, 30 days ₹999)
+  // bus agencies have their own Business Pro prices (15 days ₹299, 30 days ₹599, same as rooms)
   const st = await o.post("/api/payments/google/start", { plan: "owner", days: 30 });
   if (st.status === 200) assert.equal(st.data.productId, "bus_pro_30d", JSON.stringify(st.data));
   const r = await o.post("/api/owner/offers", { title: "Tonight's AC sleeper seats", category: "bus", routes: [route(3), route(5, "Bengaluru")] });
@@ -1348,7 +1348,7 @@ test("admin: payment-received packs follow the partner's category; free days let
   const o = client("partner"); await o.login("owner@test.lastpick.in");
   const me = (await o.get("/api/me")).data;
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "ads", reason: "test packs" })).status, 200);
-  assert.equal((await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "pack", days: 1 })).status, 200, "local ads: 1-day pack");
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "pack", days: 1 })).status, 400, "local ads: no 1-day pack (removed Dec 2026)");
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "pack", days: 5 })).status, 200);
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "bus", reason: "test packs" })).status, 200);
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "pack", days: 5 })).status, 400, "bus agencies have no 5-day pack");

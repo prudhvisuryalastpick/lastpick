@@ -97,7 +97,7 @@ function PlansInner({ plan: initial }) {
     <>
       <div style={{ position: "relative", height: 62 }}><BackButton /></div>
       <div className="page-h" style={{ paddingTop: 0 }}><h1 className="title">Plans</h1>
-        <div className="muted">{adsPartner ? "1 ad a day. Pay once for 1, 5, 15 or 30 days. No auto-renewal." : `Pay once for ${p.packs.map((x) => x.days).join(", ").replace(/, (\d+)$/, " or $1")} days. No auto-renewal: pay again when you want more days.`}</div></div>
+        <div className="muted">{adsPartner ? "1 ad a day. Pay once for 5, 15 or 30 days. No auto-renewal." : `Pay once for ${p.packs.map((x) => x.days).join(", ").replace(/, (\d+)$/, " or $1")} days. No auto-renewal: pay again when you want more days.`}</div></div>
       {!IS_OWNER_APP && !IS_CUSTOMER_APP && <div className="tabs">
         <button className={plan === "customer" ? "on" : ""} onClick={() => setPlan("customer")}>For customers</button>
         <button className={plan === "owner" ? "on" : ""} onClick={() => setPlan("owner")}>For businesses</button>
@@ -125,7 +125,7 @@ function PlansInner({ plan: initial }) {
           );
         })}
       </div>
-      {p.packs.length > 1 && <div className="note" style={{ padding: "8px 16px 0" }}>Crossed-out price = the same days at the {p.packs[0].days}-day rate (₹{perDay(p.packs[0])} a day).</div>}
+      {p.packs.some((o) => packCompare(plan, o, p.packs)) && <div className="note" style={{ padding: "8px 16px 0" }}>Crossed-out price = the same days at the {p.packs[0].days}-day rate (₹{perDay(p.packs[0])} a day).</div>}
       <div className="pad">
         {!isLive && <div className="banner warn" style={{ margin: "0 0 12px" }}>Demo mode: no real payment is taken.</div>}
         {err && <div className="error" style={{ marginBottom: 12 }}>{err} {err.includes("phone") && <a className="link" href="#/account">Open Account</a>}<TicketHint payment /></div>}
@@ -139,7 +139,6 @@ function PlansInner({ plan: initial }) {
           ? (adsPartner ? "Local ads are for partners we have verified." : busAgency ? "Business Pro for bus agencies we have verified: up to 5 offers a day, 24×7." : roomsPartner ? "Business Pro for hotels and lodges we have verified: up to 5 offers a day, 24×7." : "Business Pro is for business partners we have verified: up to 3 offers a day in your own category.")
           : "Customer Pass: see businesses' numbers and contact them."} {APP_NAME} only connects customers and businesses; offers are paid to the business directly. <a className="link" href="#/refund">Refund policy</a></div>
       </div>
-      {plan === "owner" && <div className="pad" style={{ paddingTop: 0 }}><PriceList mine={business ? priceGroupOf(business.category) : null} /></div>}
       {paidSheet && (
         <Sheet onClose={() => setPaidSheet(null)}>
           <div className="center" style={{ fontSize: 34 }}>🎉</div>

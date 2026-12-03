@@ -1,10 +1,11 @@
+import { useState } from "react";
 // Partner app home for visitors who aren't logged in: built like the customer home (same sticker hero, glass card,
 // live counts, category tiles, banners and "how it works"), in partner colours. Log in and Create account sit top right.
 import { BIZ_TYPE_KEY } from "./auth.jsx";
 import { ContactCard } from "./contactus.jsx";
 import { SectionHead } from "./customer.jsx";
 import { IconSticker, PhotoSticker, StickerHero } from "./hero.jsx";
-import { InstallTopButton, JoinedTicker, PriceList, QuoteStrip, SocialLinks, useStats } from "../components.jsx";
+import { InstallTopButton, JoinedTicker, PlayCard, PRICE_GROUPS, QuoteStrip, Sheet, SocialLinks, useStats, priceGroupOf } from "../components.jsx";
 import { IS_NATIVE, PLANS, PLAY_URLS, packCompare, perDay } from "../lib/config.js";
 import { rupee } from "../lib/format.js";
 import { HOME_TILES, Icon, catStyle } from "../lib/icons.jsx";
@@ -54,6 +55,7 @@ export function PartnerLanding() {
     </div>
   );
   const packs = PLANS.owner.packs;
+  const [pick, setPick] = useState(null); // the category whose plan is open
   return (
     <>
       <StickerHero top={top} variant="partner" slides={closed ? SLIDES.map((x) => ({ ...x, cta: "Log in" })) : SLIDES} badge="NO · COMMISSION · VERIFIED · " badgeIcon="check" onOpen={(type) => join(type)}
@@ -64,15 +66,17 @@ export function PartnerLanding() {
         ] : null} />
       <QuoteStrip variant="inline" partner />
       {stats?.joined?.length > 0 && <JoinedTicker joined={stats.joined} />}
-      <SectionHead title="Who it's for" />
+      <SectionHead title={noPay ? "Who it's for" : "Who it's for · tap to see the plan"} />
       <div className="catgrid">
-        {HOME_TILES.map((t, k) => { const st = catStyle(t.id); return (
-          <button key={t.id} className="cattile" onClick={() => join(t.id)}>
+        {HOME_TILES.map((t, k) => { const st = catStyle(t.id); const g = groupFor(t.id); const from = cheapestDay(g.packs()); return (
+          <button key={t.id} className="cattile" onClick={() => (noPay ? join(t.id) : setPick(t.id))}>
+            {g.allDay && g.hours === "24×7" && <em className="ct247">24×7</em>}
             <PhotoSticker photos={config?.categoryPhotos?.[t.id]} icon={st.icon} bg={st.tint} fg={st.ink} size={54} rot={[-6, 4, -3, 6][k % 4]} offset={k} />
-            <b>{st.short}</b><span>{closed ? "Log in" : "Join free"}</span>
+            <b>{st.short}</b><span>{noPay ? (closed ? "Log in" : "Join free") : <>just <strong>₹{from}</strong>/day</>}</span>
           </button>); })}
       </div>
-      {!IS_NATIVE && <a className="playlink" href={PLAY_URLS.partner} target="_blank" rel="noreferrer"><Icon d="M5 4l14 8-14 8z" size={16} stroke={2.2} /><span><b>Get the Partner app on Google Play</b> · Android only. On iPhone, use this website.</span></a>}
+      {pick && <PlanSheet id={pick} onClose={() => setPick(null)} onJoin={() => { const id = pick; setPick(null); join(id); }} closed={closed} />}
+      <PlayCard />
       <div className="bigbanners">
         <button className="bigban dark" onClick={() => join()}><span><small>POST IN 1 MINUTE</small><b>Customers call you</b><em>Within 30 km, the same day</em></span><IconSticker icon="phone" bg="#FFEDD5" fg="#9A3412" size={58} rot={8} /></button>
         <button className="bigban light" onClick={() => join()}><span><small>0% COMMISSION</small><b>Keep every rupee</b><em>Customers pay you directly</em></span><IconSticker icon="rupeeSave" bg="#DCFCE7" fg="#15803D" size={58} rot={-6} /></button>
@@ -82,11 +86,40 @@ export function PartnerLanding() {
         {[["1", "Register free", "Your name, mobile, shop and business type. Takes 2 minutes."], ["2", "Get verified", "LastPick checks your business (KYC) before offers go live."], ["3", "Post offers", "Up to 3 a day. Customers near you see them and call you."]].map(([n, t, d]) => (
           <div key={n} className="howcard"><span className="num">{n}</span><b>{t}</b><span>{d}</span></div>))}
       </div>
-      {!noPay && <>
-      <div className="pad" style={{ paddingTop: 0 }}><PriceList title="Prices · pick the plan for your business" /></div>
-      <div className="pad" style={{ paddingTop: 0 }}><button type="button" className="btn main" onClick={() => join()}>{closed ? "Log in" : "Create free account"}</button></div>
-      </>}
       <ContactCard style={{ margin: "14px 16px 16px" }} />
     </>
+  );
+}
+
+// The plan for one category: when partners can post, how many posts a day, and the packs, in small separate boxes.
+const dayRate = (o) => Math.round((o.price / o.days) * 10) / 10;
+const cheapestDay = (packs) => Math.min(...packs.map(dayRate));
+// the pack with the lowest price per day (the longer one when two are equal)
+const lowestPack = (packs) => packs.reduce((m, o) => (dayRate(o) <= dayRate(m) ? o : m), packs[0]);
+const groupFor = (id) => PRICE_GROUPS.find((g) => g.id === priceGroupOf(id));
+function PlanSheet({ id, onClose, onJoin, closed }) {
+  const { config } = useApp();
+  const g = groupFor(id); const st = catStyle(id); const packs = g.packs();
+  return (
+    <Sheet onClose={onClose}>
+      <div className="plansheet">
+        <div className="pshead">
+          <PhotoSticker photos={config?.categoryPhotos?.[id]} icon={st.icon} bg={st.tint} fg={st.ink} size={56} rot={-5} />
+          <div><h2>{st.short}</h2>
+            <span className={"pshours" + (g.allDay && g.hours === "24×7" ? " allday" : "")}>{g.allDay && g.hours === "24×7" ? "🌙 Open 24×7 · day or night" : g.allDay ? g.hours : `🕓 Post ${g.hours}`}</span></div>
+        </div>
+        <ul className="psrules">{(id === "stay" ? ["5 offers a day, day or night", "Each offer runs up to 24 hours"] : id === "bus" ? ["5 offers a day, day or night", "Up to 6 routes · each ends when its bus leaves"] : g.rules).map((r) => <li key={r}>{r}</li>)}</ul>
+        <div className="psfrom">From just <b>₹{cheapestDay(packs)}</b> a day</div>
+        <div className="pspacks">{packs.map((o) => { const low = packs.length > 1 && o === lowestPack(packs); return (
+          <div key={o.days} className={"pspack" + (low ? " best" : "")}>
+            {low && <i>Lowest per day</i>}
+            <span>{o.days === 1 ? "1 day" : `${o.days} days`}</span>
+            <b>₹{dayRate(o)}<em>/day</em></b>
+            <small>{rupee(o.price)} in total</small>
+          </div>); })}</div>
+        <button className="btn main" style={{ width: "100%" }} onClick={onJoin}>{closed ? "Log in" : "Create free account"}</button>
+        <div className="muted small center" style={{ marginTop: 8 }}>Free to register. Pay once we verify your business · no auto-renewal.</div>
+      </div>
+    </Sheet>
   );
 }

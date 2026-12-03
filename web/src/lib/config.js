@@ -54,8 +54,8 @@ export const MAX_CATEGORIES = 3;
 export const POSTS_PER_DAY = 3;
 // Bus ticket agencies: 24x7, 5 posts a day, up to 6 routes each, own prices (keep in sync with server util.js / revenue.js)
 export const BUS_POSTS_PER_DAY = 5, BUS_MAX_ROUTES = 6;
-export const BUS_PACKS = [{ days: 15, price: 549 }, { days: 30, price: 999 }];
-export const ADS_PACKS = [{ days: 1, price: 49 }, { days: 5, price: 149 }, { days: 15, price: 349 }, { days: 30, price: 599 }]; // local ads
+export const BUS_PACKS = [{ days: 15, price: 299 }, { days: 30, price: 599 }]; // bus tickets and rooms (hotels)
+export const ADS_PACKS = [{ days: 5, price: 149 }, { days: 15, price: 349 }, { days: 30, price: 599 }]; // local ads
 // Rooms (hotels) and bus tickets: same prices and limits (24x7, 5 posts a day). Keep in sync with the server.
 export const ROOMS_TRAVEL = ["stay", "bus"];
 export const packsForCategory = (cat) => (ROOMS_TRAVEL.includes(cat) ? BUS_PACKS : cat === "ads" ? ADS_PACKS : PLANS.owner.packs);
@@ -101,7 +101,8 @@ export const packCompare = (plan, o, packs = PLANS[plan].packs) => {
   const base = packs[0];
   if (o.days <= base.days) return null;
   const was = Math.round((base.price / base.days) * o.days);
-  return { was, save: Math.round((1 - o.price / was) * 100) };
+  const save = Math.round((1 - o.price / was) * 100);
+  return save >= 1 ? { was, save } : null; // no "Save 0%" when the longer pack isn't cheaper per day
 };
 export const cheapestPerDay = (plan) => Math.min(...PLANS[plan].packs.map(perDay));
 export const planLabel = (m) => (m === 12 ? "1 year" : `${m} month${m > 1 ? "s" : ""}`);

@@ -6,6 +6,8 @@ import { Icon, catStyle } from "./lib/icons.jsx";
 import { clockIST, discount, distanceKm, hoursText, timerText, kmText, rupee, timeLeft, isJob } from "./lib/format.js";
 import { goBack, navigate, useApp, useNow } from "./state.jsx";
 import { msToNextSlot, quoteForOffer, stripQuotes } from "./lib/quotes.js";
+import { PhotoSticker } from "./pages/hero.jsx";
+import { Logo } from "./lib/brand.jsx";
 
 export const Spinner = () => <div className="spinner" aria-label="Loading" />;
 
@@ -185,38 +187,69 @@ export function PlanCard({ plan, fromDay, p: over }) {
 
 // Every partner price in one place: who pays what, when they can post, how many posts a day.
 // `mine` marks the partner's own group. Shown on the website only (the Play apps take no payments).
-const PRICE_GROUPS = [
-  { id: "shops", icon: "🏪", name: "Shops", who: "Food, bakery, salon, fashion, farm and more", hours: "4 AM – 10:30 PM", allDay: false,
-    rules: ["3 offers a day", "Offers end by 11 PM the same day"], packs: () => PLANS.owner.packs },
-  { id: "rooms", icon: "🏨", name: "Rooms and bus travels", who: "Hotels, lodges and licensed bus agencies", hours: "24×7", allDay: true,
-    rules: ["5 offers a day, day or night", "Each offer runs up to 24 hours (bus: till it leaves)"], packs: () => BUS_PACKS },
-  { id: "ads", icon: "📣", name: "Local ads", who: "Events, classes, services: discount offers only", hours: "24×7", allDay: true,
-    rules: ["1 ad a day, day or night", "Runs up to 24 hours · can't be changed once posted"], packs: () => ADS_PACKS },
-  { id: "rentals", icon: "🏠", name: "Rentals", who: "Homes and workspaces, paid per listing", hours: "Always on", allDay: true,
-    rules: ["Listing stays live for the whole pack", "Up to 5 photos and 1 video"], packs: () => RENTALS.packs },
+export const PRICE_GROUPS = [
+  { id: "shops", names: ["Food", "Bakery", "Ice cream", "Salon", "Makeup", "Farm fresh", "Fashion", "Home appliances"],
+    cats: ["food", "bakery", "icecream", "beauty", "makeup", "farm", "fashion", "appliances"], hours: "4 AM – 10:30 PM", allDay: false,
+    rules: ["3 offers a day", "Ends by 11 PM the same day"], packs: () => PLANS.owner.packs },
+  { id: "rooms", names: ["Hotel rooms", "Bus tickets"], cats: ["stay", "bus"], hours: "24×7", allDay: true,
+    rules: ["5 offers a day, day or night", "Up to 24 hours (bus: till it leaves)"], packs: () => BUS_PACKS },
+  { id: "ads", names: ["Local ads"], sub: "Events, classes, services · discount offers only", cats: ["ads"], hours: "24×7", allDay: true,
+    rules: ["1 ad a day, day or night", "Up to 24 hours · can't be edited"], packs: () => ADS_PACKS },
+  { id: "rentals", names: ["Home rentals", "Workspace rentals"], sub: "Paid per listing", cats: ["rentals"], hours: "Always on", allDay: true,
+    rules: ["Live for the whole pack", "Up to 5 photos and 1 video"], packs: () => RENTALS.packs },
 ];
 export const priceGroupOf = (cat) => (cat === "ads" ? "ads" : cat === "rentals" ? "rentals" : ROOMS_TRAVEL.includes(cat) ? "rooms" : "shops");
 export function PriceList({ mine, title = "All partner prices" }) {
+  const { config } = useApp();
   return (
     <div className="pricelist">
-      <div className="label-up" style={{ padding: "0 0 10px" }}>{title}</div>
-      {PRICE_GROUPS.map((g) => (
-        <div key={g.id} className={"pg" + (g.id === mine ? " mine" : "")}>
-          <div className="pgtop">
-            <span className="pgi" aria-hidden="true">{g.icon}</span>
-            <div className="grow"><b>{g.name}</b><div className="muted small">{g.who}</div></div>
-            <span className={"pghours" + (g.allDay ? " allday" : "")}>{g.allDay && g.hours === "24×7" ? "🌙 24×7" : g.hours}</span>
-          </div>
-          <ul className="pgrules">{g.rules.map((r) => <li key={r}>{r}</li>)}</ul>
-          <div className="pgpacks">{g.packs().map((o) => (
-            <span key={o.days} className="pgpack"><span>{o.days === 1 ? "1 day" : `${o.days} days`}</span><b>{rupee(o.price)}</b></span>))}</div>
-          {g.id === mine && <div className="pgmine">Your plan</div>}
-        </div>
-      ))}
-      <div className="muted small" style={{ padding: "4px 2px 0" }}>One payment, no auto-renewal. Pay on the website.</div>
+      <div className="label-up" style={{ padding: "0 0 12px" }}>{title}</div>
+      {PRICE_GROUPS.map((g) => {
+        const pics = g.cats.map((c) => config?.categoryPhotos?.[c]?.[0]).filter(Boolean).slice(0, 5);
+        const packs = g.packs();
+        return (
+          <section key={g.id} className={"pg" + (g.id === mine ? " mine" : "") + (g.allDay ? " allday" : "")} aria-label={g.names.join(", ")}>
+            <div className="pghead">
+              <div className="pgpics" aria-hidden="true">
+                {pics.length ? pics.map((src, k) => <img key={src} src={src} alt="" style={{ zIndex: 10 - k }} />)
+                  : g.cats.slice(0, 3).map((c, k) => { const st = catStyle(c); return <span key={c} className="pgic" style={{ background: st.tint, color: st.ink, zIndex: 10 - k }}><Icon d={st.icon} size={18} /></span>; })}
+              </div>
+              <span className="pghours">{g.allDay && g.hours === "24×7" ? <>🌙 24×7</> : g.allDay ? g.hours : <>🕓 {g.hours}</>}</span>
+            </div>
+            <div className="pgnames">{g.names.map((n) => <span key={n}>{n}</span>)}</div>
+            {g.sub && <div className="pgsub">{g.sub}</div>}
+            <div className="pgrules">{g.rules.map((r) => <span key={r}>✓ {r}</span>)}</div>
+            <div className="pgpacks" style={{ gridTemplateColumns: `repeat(${packs.length}, 1fr)` }}>{packs.map((o, k) => (
+              <span key={o.days} className={"pgpack" + (k === packs.length - 1 ? " top" : "")}>
+                <span className="pd">{o.days === 1 ? "1 day" : packs.length > 3 ? `${o.days}d` : `${o.days} days`}</span>
+                <b>{rupee(o.price)}</b>
+                <span className="pp">₹{Math.round((o.price / o.days) * 10) / 10}/day</span>
+              </span>))}</div>
+            {g.id === mine && <div className="pgmine">Your plan</div>}
+          </section>
+        );
+      })}
+      <div className="muted small" style={{ padding: "2px 4px 0", textAlign: "center" }}>One payment · no auto-renewal · pay on the website</div>
     </div>
   );
 }
+// "Get the app" card on the website: our app icon, name, "Free on Google Play" and an Install button.
+export function PlayCard({ partner = IS_OWNER_APP }) {
+  if (IS_NATIVE) return null;
+  return (
+    <a className={"playcard" + (partner ? " partner" : "")} href={partner ? PLAY_URLS.partner : PLAY_URLS.customer} target="_blank" rel="noreferrer"
+      aria-label={`Install ${partner ? "LastPick Partner" : "LastPick"} from Google Play`}>
+      <Logo size={46} />
+      <span className="pcx">
+        <b>{partner ? "LastPick Partner" : "LastPick"}</b>
+        <span className="pcs"><span className="pcstar">Free</span> on Google Play (Android)</span>
+        <span className="pcios">On iPhone, use this website</span>
+      </span>
+      <span className="pcbtn"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>Install</span>
+    </a>
+  );
+}
+
 // A clear "open all day and night" note for 24x7 partners (rooms, bus travels, local ads)
 export function AllDayNote({ category }) {
   if (!runs24x7(category)) return null;
@@ -565,7 +598,7 @@ export function PlanBar({ topUp = true }) {
       <div className="pbsub">
         <span>{hourly ? `24 hours · ends ${shortDay(st.until)}, ${endTime}` : st.kind === "pro" ? `${st.dayNo ? `Day ${st.dayNo} of ${st.total} · ` : ""}till ${shortDay(st.until)}, 11:59 PM`
           : st.kind === "free" ? `Till ${shortDay(st.until)}, 11:59 PM`
-            : st.freeMode ? "Posting is free right now" : noPay ? "Our team will contact you to complete it" : (business?.category === "ads" ? "Pick 1, 5, 15 or 30 days to post your ad" : ROOMS_TRAVEL.includes(business?.category) ? "Pick 15 or 30 days to post offers, 24×7" : "Pick 5, 15 or 30 days to post offers")}</span>
+            : st.freeMode ? "Posting is free right now" : noPay ? "Our team will contact you to complete it" : (business?.category === "ads" ? "Pick 5, 15 or 30 days to post your ad" : ROOMS_TRAVEL.includes(business?.category) ? "Pick 15 or 30 days to post offers, 24×7" : "Pick 5, 15 or 30 days to post offers")}</span>
         {topUp && !noPay && <a href="#/plans">{st.kind === "pro" ? "Top up" : "See packs"}</a>}
       </div>
     </div>

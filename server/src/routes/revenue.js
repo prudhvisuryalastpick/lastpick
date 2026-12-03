@@ -18,8 +18,8 @@ export const PLAN_PRICES = { customer: { 1: 99 }, owner: { 1: 499 } };
 // What can be bought online (Razorpay), as packs of days. Any pack, any number of times.
 // Keep in sync with "packs" in web/src/lib/config.js.
 // Bus ticket agencies (24x7, 5 posts a day): their own Business Pro prices
-export const BUS_PACKS = [{ days: 15, price: 549 }, { days: 30, price: 999 }];
-export const ADS_PACKS = [{ days: 1, price: 49 }, { days: 5, price: 149 }, { days: 15, price: 349 }, { days: 30, price: 599 }]; // local ads, 1 ad a day
+export const BUS_PACKS = [{ days: 15, price: 299 }, { days: 30, price: 599 }]; // bus tickets and rooms (hotels)
+export const ADS_PACKS = [{ days: 5, price: 149 }, { days: 15, price: 349 }, { days: 30, price: 599 }]; // local ads, 1 ad a day
 // rooms (hotels) pay the same as bus tickets: both run 24x7 with 5 posts a day
 export const packsFor = (plan, category) => (plan === "owner" && (category === "bus" || category === "stay") ? BUS_PACKS : plan === "owner" && category === "ads" ? ADS_PACKS : PAY_PACKS[plan]);
 export const PAY_PACKS = {
