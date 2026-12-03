@@ -146,6 +146,18 @@ export function accountRoutes(r) {
     await q("UPDATE otp_codes SET expires_at = greatest(expires_at, now() + interval '30 minutes') WHERE email = $1", [email]);
     return { ok: true };
   }, { limit: "auth" });
+  // Sign-up, first screen: is this e-mail or mobile number already registered? Answered before any code is sent,
+  // so the person hears it straight away (rate-limited, like the code routes).
+  r.post("/api/auth/available", async ({ body, ip }) => {
+    await limit("ip:" + ip, "available", 30, 3600);
+    const email = String(body?.email || "").trim().toLowerCase();
+    const phone = body?.phone && !mobileProblem(body.phone) ? indianPhone(body.phone) : null;
+    return {
+      emailTaken: !!(email && await one("SELECT 1 FROM users WHERE lower(email) = $1", [email])),
+      phoneTaken: !!(phone && await one("SELECT 1 FROM users WHERE phone = $1", [phone])),
+    };
+  });
+
   r.post("/api/auth/otp/send", async ({ body, ip }) => {
     if (!MAIL_FROM) throw precondition("E-mail codes aren't switched on yet.");
     await limit("ip:" + ip, "otp", 10, 3600);

@@ -1365,3 +1365,11 @@ test("database load alert: 70% for 30 min warns once a day, 85% for 10 min is ur
   assert.equal(decide(st, { cpu: 10 }, t0 + 55 * min), null);
   assert.equal(st.over70Since, null);
 });
+
+test("sign-up: e-mail and mobile already registered are reported before any code is sent", async () => {
+  const c = client("customer");
+  const free = await c.post("/api/auth/available", { email: "nobody-here@test.lastpick.in", phone: "9000000001" });
+  assert.equal(free.status, 200); assert.equal(free.data.emailTaken, false);
+  const taken = await c.post("/api/auth/available", { email: "OWNER@test.lastpick.in" });
+  assert.equal(taken.data.emailTaken, true);
+});

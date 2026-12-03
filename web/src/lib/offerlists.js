@@ -21,7 +21,7 @@ export const saleLineText = (it) => `${it.n}${it.b ? ` · ${it.b}` : ""}: ${sale
 
 export const DEFAULT_OFFER_LISTS = {
   names: {
-    food: ["Evening sweets sale", "Bakery items discount", "Snacks combo offer", "Meals combo offer", "Biryani offer", "Mandi offer", "Fish and prawns offer", "Non-veg special offer", "Fresh juice offer", "Tiffin / breakfast offer", "Cakes and pastries discount", "Buy 1 get 1 free"],
+    food: ["Evening sweets sale", "Meals combo offer", "Biryani offer", "Mandi offer", "Fish and prawns offer", "Non-veg special offer", "Fresh juice offer", "Tiffin / breakfast offer", "Buy 1 get 1 free"],
     bakery: ["Fresh bakery items", "Evening bakery sale", "Cakes and pastries discount", "Birthday cake offer", "Puffs combo offer", "Buy 1 get 1 free"],
     icecream: ["Ice cream offer", "Ice cream combo", "Family pack offer", "Buy 1 get 1 free", "Summer special"],
     stay: ["Room discount tonight", "Last-minute room deal", "Weekend stay offer", "AC room offer", "Family room offer", "Early check-in free"],
@@ -33,9 +33,9 @@ export const DEFAULT_OFFER_LISTS = {
     bus: ["Last-minute seats offer", "Sleeper bus seats offer", "AC bus seats offer", "Night bus seats offer", "Weekend trip seats offer"],
   },
   items: {
-    food: ["Chicken biryani", "Mutton biryani", "Veg biryani", "Chicken mandi", "Mutton mandi", "Fish mandi", "Fish fry", "Fish curry", "Prawns fry", "Prawns curry", "Chicken curry", "Mutton curry", "Chicken 65", "Tandoori chicken", "Kebabs", "Shawarma", "Fried rice", "Noodles", "Meals / thali", "Idli", "Dosa", "Puri", "Sweets", "Cakes", "Pastries", "Snacks", "Fresh juice", "Ice cream", "Pizza", "Burger"],
+    food: ["Chicken biryani", "Mutton biryani", "Veg biryani", "Chicken mandi", "Mutton mandi", "Fish mandi", "Fish fry", "Fish curry", "Prawns fry", "Prawns curry", "Chicken curry", "Mutton curry", "Chicken 65", "Tandoori chicken", "Kebabs", "Shawarma", "Fried rice", "Noodles", "Meals / thali", "Idli", "Dosa", "Puri", "Sweets", "Fresh juice"],
     bakery: ["Bread", "Buns", "Veg puff", "Egg puff", "Chicken puff", "Cookies / biscuits", "Rusk", "Doughnuts", "Brownies", "Muffins", "Cupcakes", "Pastries", "Birthday cakes", "Cakes"],
-    icecream: ["Ice cream cups", "Cones", "Family packs", "Kulfi", "Sundaes", "Milkshakes", "Falooda", "Ice cream sticks"],
+    icecream: ["Vanilla", "Chocolate", "Strawberry", "Butterscotch", "Mango", "Pista", "Black currant", "Kesar badam", "Tutti frutti", "Cookies and cream", "Coffee", "Kulfi", "Sundaes", "Family packs", "Milkshakes", "Falooda"],
     stay: ["Standard room (AC)", "Standard room (Non-AC)", "Deluxe room (AC)", "Deluxe room (Non-AC)", "Suite (AC)", "Family room (AC)", "Family room (Non-AC)", "Dormitory bed (AC)", "Dormitory bed (Non-AC)"],
     beauty: ["Haircut", "Beard trim", "Shave", "Hair spa", "Hair colour", "Facial", "Head massage", "Threading", "Waxing", "Pedicure", "Manicure"],
     makeup: ["Party makeup", "Bridal makeup", "Engagement makeup", "HD makeup", "Saree draping", "Mehendi", "Hairstyling"],

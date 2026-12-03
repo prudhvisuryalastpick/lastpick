@@ -87,9 +87,19 @@ export function SignUp({ onLogin }) {
     } catch (x) { setErr(errText(x)); }
     setBusy(false);
   };
-  const onFormNext = (e) => {
+  const onFormNext = async (e) => {
     e?.preventDefault();
     const p = formProblem(); if (p) return setErr(p);
+    // already registered? say so on this screen, before any code is sent
+    setBusy(true);
+    try {
+      const a = await api.signUpAvailable(email.trim(), mobile);
+      if (a?.emailTaken || a?.phoneTaken) {
+        setBusy(false);
+        return setErr(`${a.emailTaken && a.phoneTaken ? "This e-mail and mobile number are" : a.emailTaken ? "This e-mail is" : "This mobile number is"} already registered. Log in instead (the same account works in the customer and partner apps).`);
+      }
+    } catch { /* if the check fails, the server still checks before creating the account */ }
+    setBusy(false);
     setErr(""); setConfirm(true);
   };
   const onVerifyNext = () => {

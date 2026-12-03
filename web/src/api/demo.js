@@ -362,6 +362,7 @@ export const api = {
   async getConfig() { return { freeMode: false, night: night(), hours: { open: 4, close: 23 }, alwaysOpen: ALWAYS_OPEN }; },
   async adminSettings() { const db = load(); staff(db); return settingsOut(db); },
   async adminOfferNames() { return []; },
+  async signUpAvailable(email, phone) { const db = load(); return { emailTaken: db.users.some((u) => u.email.toLowerCase() === String(email).toLowerCase()), phoneTaken: !!phone && db.users.some((u) => u.phone && u.phone.slice(-10) === String(phone).replace(/\D/g, "").slice(-10)) }; },
   async setAdminSettings(v) {
     const db = load(); staff(db, true); const s = { ...(db.settings || {}) };
     for (const k of ["singleDevice", "freeMode", "customerPass"]) if (typeof v[k] === "boolean") s[k] = v[k];
