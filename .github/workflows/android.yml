@@ -139,8 +139,8 @@ jobs:
       - name: Signing fingerprint (compare with Play Console → Test and release → App integrity → Upload key)
         env: { KS_PASS: "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" }
         run: |
-          echo "App bundle signed by:"; (keytool -printcert -jarfile web/android/app/build/outputs/bundle/release/*.aab 2>&1 || true) | grep -iE "sha1|sha256|owner" | sed 's/^/  /'
-          echo "Keystore:"; (keytool -list -v -keystore web/android/release.jks -storepass "$KS_PASS" 2>&1 || keytool -list -v -keystore android/release.jks -storepass "$KS_PASS" 2>&1 || true) | grep -iE "sha1:|sha256:" | sed 's/^/  /'
+          echo "App bundle signed by:"; (keytool -printcert -jarfile android/app/build/outputs/bundle/release/*.aab 2>&1 || true) | grep -iE "sha1|sha256|owner" | sed 's/^/  /'
+          echo "Keystore:"; (keytool -list -v -keystore android/release.jks -storepass "$KS_PASS" 2>&1 || true) | grep -iE "sha1:|sha256:" | sed 's/^/  /'
       - uses: actions/upload-artifact@v4
         with:
           name: lastpick-${{ matrix.variant }}-release
