@@ -5,7 +5,7 @@ import { POSTING_RULES, POSTING_RULES_VERSION, partnerTermsSections, partnerTerm
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/index.js";
 import { OwnerRentals } from "./rentals.jsx";
-import { JoinedTicker, StatPair, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp } from "../components.jsx";
+import { BackButton, JoinedTicker, StatPair, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp } from "../components.jsx";
 import { postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
 import { RatingBadge } from "./reviews.jsx";
 import { Icon } from "../lib/icons.jsx";
@@ -183,10 +183,15 @@ function OfferDashboard() {
           </a>))}
       </>}
       <a className="menu-item" style={{ marginTop: 10 }} href="#/owner/reviews">⭐ Reviews {business.rating?.count ? <RatingBadge rating={business.rating} /> : <span className="muted small">none yet</span>}<span className="chev">›</span></a>
-      <div className="sect"><h3>Latest interested customers</h3><a className="link small" href="#/owner/leads">See all</a></div>
-      {!leads ? <Spinner /> : leads.length === 0
-        ? <div className="muted pad" style={{ paddingTop: 0 }}>When a customer taps "I'm interested" on your offer, their name appears here. Customers contact you on your number.</div>
-        : leads.slice(0, 4).map((l) => <LeadRow key={l.id} lead={l} onChange={load} />)}
+      <div className="sect"><h3>Interest in your offers</h3><a className="link small" href="#/owner/leads">See all</a></div>
+      {!leads || !offers ? <Spinner /> : (() => { const c = leadCounts(leads, offers); return c.rows.length === 0
+        ? <div className="muted pad" style={{ paddingTop: 0 }}>When customers see your offer or tap "I'm interested", the counts show here. Customers contact you on your number.</div>
+        : <div className="leadlist">{c.rows.slice(0, 3).map((r) => (
+          <div key={r.id} className="leadrow">
+            <div className="grow"><b className="ellipsis">{r.title}</b><span className="muted small">{r.live ? <><span className="lr-live">Live</span> · ends {timeLeftShort(r.endsAt)}</> : <>Ended · {ago(r.createdAt)}</>}</span></div>
+            <span className="lc">👁 {fmtN(r.views)}</span>
+            <span className={"lc in" + (r.fresh ? " fresh" : "")}>🙋 {fmtN(r.interested)}{r.fresh ? <em>+{r.fresh} new</em> : null}</span>
+          </div>))}</div>; })()}
       {!IS_OWNER_APP && <div className="pad"><button className="btn ghost" onClick={() => { setMode("customer"); navigate("/"); }}>👤 Switch to customer view</button></div>}
     </>
   );
@@ -209,19 +214,58 @@ function LeadRow({ lead, onChange }) {
 }
 
 // ------------------------------------------------------------------ Leads
+// Leads as counters: how many customers saw each offer and how many tapped "I'm interested". No names listed,
+// so 100 interested customers stay one short line per offer. Works the same for every category.
+const todayStartIST = () => Math.floor((Date.now() + 19800000) / 86400000) * 86400000 - 19800000;
+export function leadCounts(leads, offers) {
+  const t0 = todayStartIST(), w0 = Date.now() - 7 * 86400000;
+  const by = new Map();
+  const w0Rows = Date.now() - 30 * 86400000; // offers from the last 30 days
+  for (const o of (offers || []).filter((x) => x.createdAt >= w0Rows || (x.status === "live" && x.endsAt > Date.now()))) by.set(o.id, { id: o.id, title: o.title, category: o.category, emoji: o.emoji, live: o.status === "live" && o.endsAt > Date.now(), endsAt: o.endsAt, createdAt: o.createdAt, views: o.views || 0, interested: 0, fresh: 0, saved: o.leads || 0 });
+  for (const l of leads || []) {
+    const r = by.get(l.offerId) || by.set(l.offerId, { id: l.offerId, title: l.offerTitle, emoji: l.offerEmoji, live: false, createdAt: l.createdAt, views: 0, interested: 0, fresh: 0 }).get(l.offerId);
+    r.interested += 1; if (l.status === "new") r.fresh += 1;
+  }
+  for (const r of by.values()) r.interested = Math.max(r.interested, r.saved || 0); // History keeps the count
+  const rows = [...by.values()].sort((a, b) => (b.live - a.live) || (b.createdAt - a.createdAt));
+  return {
+    rows,
+    seenToday: rows.filter((r) => r.createdAt >= t0 || r.live).reduce((n, r) => n + r.views, 0),
+    todayIn: (leads || []).filter((l) => l.createdAt >= t0).length,
+    weekIn: (leads || []).filter((l) => l.createdAt >= w0).length,
+  };
+}
+const timeLeftShort = (t) => { const m = Math.max(0, Math.round((t - Date.now()) / 60000)); return m >= 60 ? `in ${Math.floor(m / 60)}h ${m % 60}m` : `in ${m} min`; };
+const fmtN = (n) => (n >= 1000 ? `${Math.round(n / 100) / 10}k` : String(n));
 export function OwnerLeads() {
   const [leads, setLeads] = useState(null);
-  const [filter, setFilter] = useState("all");
-  const load = () => api.ownerLeads().then(setLeads).catch(() => setLeads([]));
-  useEffect(() => { load(); }, []);
-  const shown = (leads || []).filter((l) => filter === "all" || l.status === filter);
+  const [offers, setOffers] = useState(null);
+  useEffect(() => {
+    api.ownerLeads().then(setLeads).catch(() => setLeads([]));
+    // live offers plus ended ones from History, so an ended offer keeps its views
+    Promise.all([api.myOffers().catch(() => []), api.myArchive().catch(() => [])]).then(([a, b]) => setOffers([...a, ...b.filter((x) => !a.some((y) => y.id === x.id))]));
+  }, []);
+  const c = leads && offers ? leadCounts(leads, offers) : null;
   return (
     <>
-      <div className="page-h"><h1 className="title">Leads</h1><div className="muted">Customers interested in your offers (names only)</div></div>
-      <div className="tabs">{[["all", "All"], ["new", "New"], ["contacted", "Contacted"]].map(([id, l]) => <button key={id} className={filter === id ? "on" : ""} onClick={() => setFilter(id)}>{l}</button>)}</div>
-      {!leads ? <Spinner /> : shown.length === 0
-        ? <Empty icon="📭" title="No leads here yet">When a customer taps "I'm interested" on your offer, their name appears here. Customers contact you on your number.</Empty>
-        : shown.map((l) => <LeadRow key={l.id} lead={l} onChange={load} />)}
+      <div className="page-h"><h1 className="title">Leads</h1><div className="muted">How many customers saw your offers and are interested</div></div>
+      {!c ? <Spinner /> : <>
+        <div className="leadsum">
+          <div><span>👁</span><b>{fmtN(c.seenToday)}</b><small>seen today</small></div>
+          <div><span>🙋</span><b>{fmtN(c.todayIn)}</b><small>interested today</small></div>
+          <div><span>📅</span><b>{fmtN(c.weekIn)}</b><small>last 7 days</small></div>
+        </div>
+        <div className="muted small" style={{ padding: "0 16px 10px" }}>Interested customers call you on your number. Their names are never listed here.</div>
+        {c.rows.length === 0
+          ? <Empty icon="📭" title="No offers yet">Post an offer. You'll see how many customers saw it and how many are interested.</Empty>
+          : <div className="leadlist">{c.rows.map((r) => (
+            <div key={r.id} className="leadrow">
+              <div className="grow"><b className="ellipsis">{r.title}</b>
+                <span className="muted small">{r.live ? <><span className="lr-live">Live</span> · ends {timeLeftShort(r.endsAt)}</> : <>Ended · {ago(r.createdAt)}</>}</span></div>
+              <span className="lc" title="Customers who saw it">👁 {fmtN(r.views)}</span>
+              <span className={"lc in" + (r.fresh ? " fresh" : "")} title="Customers interested">🙋 {fmtN(r.interested)}{r.fresh ? <em>+{r.fresh} new</em> : null}</span>
+            </div>))}</div>}
+      </>}
     </>
   );
 }
@@ -878,7 +922,8 @@ function MyItemsInner() {
   };
   return (
     <>
-      <div className="page-h"><h1 className="title">My items</h1>
+      <div style={{ position: "relative", height: 54 }}><BackButton to="/owner" /></div>
+      <div className="page-h" style={{ paddingTop: 0 }}><h1 className="title">My items</h1>
         <div className="muted">Add your items once, names only. When you post, pick them and type that day's prices and quantity.</div></div>
       <div className="form">
         <div className="card myitems">
@@ -981,7 +1026,8 @@ function BusinessForm({ first = false }) {
 
   return (
     <>
-      <div className="page-h"><h1 className="title">{first ? "Set up your business" : "Business profile"}</h1>
+      {!first && <div style={{ position: "relative", height: 54 }}><BackButton to="/account" /></div>}
+      <div className="page-h" style={first ? undefined : { paddingTop: 0 }}><h1 className="title">{first ? "Set up your business" : "Business profile"}</h1>
         <div className="muted">{first ? "Tell customers who you are. We verify every business before its offers go live." : "Customers see these details on your offers"}</div></div>
       {!first && <StatusBanner />}
       <div className="form" style={{ paddingTop: 12 }}>

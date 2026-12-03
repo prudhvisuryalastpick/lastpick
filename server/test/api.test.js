@@ -293,7 +293,7 @@ test("partner: leads, reply, end offer", async () => {
   await p.login("owner@test.lastpick.in");
   const leads = await p.get("/api/owner/leads");
   assert.equal(leads.data.length, 1);
-  assert.equal(leads.data[0].phone, undefined, "partners never see customer numbers"); assert.ok(leads.data[0].name);
+  assert.equal(leads.data[0].phone, undefined, "partners never see customer numbers"); assert.equal(leads.data[0].name, undefined, "partners see counts, not names");
   assert.equal((await p.patch(`/api/owner/leads/${leads.data[0].id}`, { status: "contacted" })).status, 200);
   const rv = (await p.get("/api/owner/reviews")).data[0];
   assert.equal((await p.post(`/api/reviews/${rv.id}/reply`, { text: "Thank you!" })).status, 200);

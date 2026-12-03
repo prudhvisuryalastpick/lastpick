@@ -20,7 +20,7 @@ export const CUSTOMER_FAQ = [
   ]],
   ["Contacting a business", [
     ["How do I contact a business?", "Open the offer and log in. You'll see the business's phone number and a Call button. Some businesses don't share a number; for those, just walk in."],
-    ["How do I tell a shop I'm interested?", "Tap I'm interested on the offer. The shop sees only your name, never your number."],
+    ["How do I tell a shop I'm interested?", "Tap I'm interested on the offer. The shop sees only that one more customer is interested: never your name or number."],
     ["Do I pay LastPick for the deal?", "No. You pay the business directly. Never pay an advance to someone you haven't verified."],
     ["Where do I see shops I contacted?", "In History, at the bottom of the app."],
   ]],

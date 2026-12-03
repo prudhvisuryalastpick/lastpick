@@ -1366,3 +1366,18 @@ button.maint-back:disabled { opacity: .85; }
 .plansheet .pspack.best { border-color: #059669; box-shadow: 0 6px 16px rgba(5,150,105,.18); }
 .plansheet .pspack i { background: #059669; white-space: nowrap; }
 .cattile span strong { color: #047857; }
+/* Leads as counters */
+.leadsum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 16px 10px; }
+.leadsum > div { display: flex; flex-direction: column; align-items: center; padding: 12px 6px; border-radius: 16px; background: #fff; border: 1px solid var(--line); box-shadow: 0 4px 12px rgba(59,22,6,.05); }
+.leadsum span { font-size: 18px; }
+.leadsum b { font-family: var(--font-h); font-size: 24px; line-height: 1.1; color: var(--ink); }
+.leadsum small { font-size: 11.5px; color: var(--muted); }
+.leadlist { display: flex; flex-direction: column; gap: 8px; margin: 0 16px 12px; }
+.leadrow { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 14px; background: #fff; border: 1px solid var(--line); }
+.leadrow .grow { min-width: 0; display: flex; flex-direction: column; }
+.leadrow b { font-size: 14px; }
+.leadrow .lc { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 800; padding: 5px 9px; border-radius: 999px; background: var(--soft); color: var(--ink); position: relative; }
+.leadrow .lc.in { background: #ECFDF5; color: #047857; }
+.leadrow .lc.fresh em { position: absolute; top: -8px; right: -4px; font-style: normal; font-size: 9.5px; font-weight: 800; color: #fff; background: #DC2626; padding: 1px 5px; border-radius: 999px; white-space: nowrap; }
+.lr-live { color: #15803D; font-weight: 700; }
+.lr-live::before { content: "● "; font-size: 9px; vertical-align: 1px; }

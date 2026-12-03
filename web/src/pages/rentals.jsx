@@ -2,7 +2,7 @@
 // video (sent straight to R2); customers browse Homes | Workspaces near them and call or WhatsApp the owner.
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api/index.js";
-import { Empty, NeedLogin, Spinner, TeamWillContact, useNoPayApp } from "../components.jsx";
+import { BackButton, Empty, NeedLogin, Spinner, TeamWillContact, useNoPayApp } from "../components.jsx";
 import { IS_NATIVE, RENTALS, rentUnit } from "../lib/config.js";
 import { errText, rupee } from "../lib/format.js";
 import { Icon } from "../lib/icons.jsx";
@@ -25,7 +25,8 @@ export function OwnerRentals() {
   const act = async (fn, msg) => { try { await fn(); toast(msg); load(); } catch (e) { toast(errText(e)); } };
   return (
     <>
-      <div className="page-h"><h1 className="title">My listings</h1><div className="muted">Homes and workspaces for rent</div></div>
+      <div style={{ position: "relative", height: 54 }}><BackButton to="/owner" /></div>
+      <div className="page-h" style={{ paddingTop: 0 }}><h1 className="title">My listings</h1><div className="muted">Homes and workspaces for rent</div></div>
       <div className="pad"><a className="btn main" href="#/owner/rentals/new">+ Post for rent</a></div>
       {err && <div className="pad"><div className="error">{err}</div></div>}
       {list == null ? <Spinner /> : !list.length
@@ -118,7 +119,8 @@ export function RentalForm({ id }) {
   const busy = saving || !!up;
   return (
     <>
-      <div className="page-h"><h1 className="title">{l.id ? (live ? "Edit listing" : "Finish your listing") : "Post for rent"}</h1></div>
+      <div style={{ position: "relative", height: 54 }}><BackButton to="/owner/rentals" /></div>
+      <div className="page-h" style={{ paddingTop: 0 }}><h1 className="title">{l.id ? (live ? "Edit listing" : "Finish your listing") : "Post for rent"}</h1></div>
       <div className="form">
         {!l.id && <div className="seg2" role="tablist">{[["home", "Homes"], ["work", "Workspaces"]].map(([k, t]) => (
           <button key={k} type="button" role="tab" aria-selected={l.kind === k} className={l.kind === k ? "on" : ""} onClick={() => setL((x) => ({ ...x, kind: k, type: RENTALS.types[k][k === "home" ? 2 : 1], amenities: [] }))}>{t}</button>))}</div>}
@@ -202,7 +204,8 @@ export function RentalsPage() {
     : [[0, "Any budget"], [1000, "Up to ₹1k"], [5000, "Up to ₹5k"], [25000, "Up to ₹25k"], [100000, "Up to ₹1 lakh"]];
   return (
     <>
-      <div className="page-h"><h1 className="title">Rentals near you</h1><div className="muted">{place?.region ? `Within 30 km of ${place.region}` : "Within 30 km"}</div></div>
+      <div style={{ position: "relative", height: 54 }}><BackButton /></div>
+      <div className="page-h" style={{ paddingTop: 0 }}><h1 className="title">Rentals near you</h1><div className="muted">{place?.region ? `Within 30 km of ${place.region}` : "Within 30 km"}</div></div>
       <div className="pad" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div className="seg2" role="tablist">{[["home", "Homes"], ["work", "Workspaces"]].map(([k, t]) => (
           <button key={k} type="button" role="tab" aria-selected={kind === k} className={kind === k ? "on" : ""} onClick={() => { setKind(k); setType(""); setMax(0); setAmen([]); }}>{t}</button>))}</div>

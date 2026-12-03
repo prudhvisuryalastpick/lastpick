@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Icon } from "../lib/icons.jsx";
 import { api } from "../api/index.js";
-import { TicketHint, Empty, Sheet, Spinner } from "../components.jsx";
+import { BackButton, TicketHint, Empty, Sheet, Spinner } from "../components.jsx";
 import { APP_NAME, REVIEW_REPORT_REASONS } from "../lib/config.js";
 import { ago, errText } from "../lib/format.js";
 import { useApp } from "../state.jsx";
@@ -128,7 +128,8 @@ export function OwnerReviews() {
   const avg = pub.length ? pub.reduce((n, r) => n + r.rating, 0) / pub.length : 0;
   return (
     <>
-      <div className="page-h"><h1 className="title">Reviews</h1>
+      <div style={{ position: "relative", height: 54 }}><BackButton to="/owner" /></div>
+      <div className="page-h" style={{ paddingTop: 0 }}><h1 className="title">Reviews</h1>
         <div className="muted">{pub.length ? <><Stars value={avg} /> {avg.toFixed(1)} from {pub.length} review{pub.length > 1 ? "s" : ""}</> : `What customers say about ${business?.name || "your business"}`}</div></div>
       <div className="muted small pad" style={{ paddingTop: 0 }}>Only customers who contacted you through {APP_NAME} can review you. You can reply to any review. Think a review breaks the rules? Raise a <a className="link" href="#/grievance">complaint</a>.</div>
       {!list ? <Spinner /> : list.length === 0 ? <Empty icon="⭐" title="No reviews yet">When customers rate you, their reviews appear here.</Empty> : list.map((r) => (

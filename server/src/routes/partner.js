@@ -308,9 +308,9 @@ export function partnerRoutes(r) {
   // ---------- leads (customers who shared their number) ----------
   r.get("/api/owner/leads", async (ctx) => {
     const u = needUser(ctx);
-    if (!(await planActive(u.id, "owner"))) return []; // leads show only while Business Pro is active; partners see the customer's name, never the number
+    if (!(await planActive(u.id, "owner"))) return []; // leads show only while Business Pro is active; partners see counts only: never the customer's name or number
     const rows = await many("SELECT * FROM leads WHERE owner_id = $1 ORDER BY created_at DESC LIMIT 300", [u.id]);
-    return rows.map((x) => ({ id: x.id, offerId: x.offer_id, offerTitle: x.offer_title, offerEmoji: x.offer_emoji, name: x.name, status: x.status, createdAt: ms(x.created_at) }));
+    return rows.map((x) => ({ id: x.id, offerId: x.offer_id, offerTitle: x.offer_title, offerEmoji: x.offer_emoji, status: x.status, createdAt: ms(x.created_at) }));
   });
   r.patch("/api/owner/leads/:id", async (ctx) => {
     const u = needUser(ctx);

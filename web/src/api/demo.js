@@ -438,6 +438,11 @@ export const api = {
     const h = (Date.now() + 5.5 * H) % D / H;
     if (!allDay && !(h >= 4 && h < 22.5)) throw new Error("Posting is open from 4 AM to 10:30 PM (India time). Hotels and local ads can post any time.");
     // an offer is a list of items: its prices are the best item's (like the real server)
+    // bus routes become items (from, to, departure, seats, prices), like the real server; the offer ends at the last bus
+    if (Array.isArray(o.routes) && o.routes.length) {
+      o = { ...o, items: o.routes.map((r) => ({ n: `${r.from} → ${r.to}`, f: r.from, t: r.to, d: Number(r.departs), s: Number(r.seats), a: Number(r.a), p: Number(r.p) })), endsAt: Math.max(...o.routes.map((r) => Number(r.departs))) };
+      delete o.routes;
+    }
     const its = Array.isArray(o.items) ? o.items.filter((x) => x.a > 0 && x.p >= 0 && x.p < x.a) : [];
     if (its.length) { const best = its.reduce((m, x) => (1 - x.p / x.a > 1 - m.p / m.a ? x : m)); o = { ...o, origPrice: best.a, price: best.p }; }
     if (o.category === "jobs") {
@@ -581,7 +586,7 @@ export const api = {
     if (!b || !hasPlan(db, u.id, "owner")) return [];
     return db.leads.filter((l) => l.businessId === b.id).sort((a, c) => c.createdAt - a.createdAt).map((l) => {
       const o = db.offers.find((x) => x.id === l.offerId);
-      return { ...l, phone: undefined, offerTitle: o?.title || "", offerEmoji: o?.emoji || "📦" };
+      return { ...l, phone: undefined, name: undefined, offerTitle: o?.title || "", offerEmoji: o?.emoji || "📦" };
     });
   },
   async setLeadStatus(id, status) { const db = load(); const l = db.leads.find((x) => x.id === id); if (l) l.status = status; save(db); },

@@ -1,7 +1,10 @@
+import { BackButton } from "../components.jsx";
 // "How to make a video smaller": shown from the rental video upload (videos must be up to 1 minute and 20 MB).
 export function CompressHelp() {
   return (
-    <div className="pad" style={{ display: "flex", flexDirection: "column", gap: 14, lineHeight: 1.55 }}>
+    <>
+    <div style={{ position: "relative", height: 54 }}><BackButton /></div>
+    <div className="pad" style={{ display: "flex", flexDirection: "column", gap: 14, lineHeight: 1.55, paddingTop: 0 }}>
       <h1 className="title" style={{ margin: 0 }}>Make your video smaller</h1>
       <p className="muted" style={{ margin: 0 }}>Listing videos can be up to 1 minute and 20 MB. Photos are made smaller automatically; you don't need to do anything for them.</p>
       <div className="card">
@@ -20,5 +23,6 @@ export function CompressHelp() {
       </div>
       <a className="btn main" href="#/owner/rentals">Back to my listings</a>
     </div>
+    </>
   );
 }

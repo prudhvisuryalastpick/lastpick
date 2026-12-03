@@ -439,7 +439,7 @@ export function OfferPage({ id }) {
     api.getOffer(id).then((o) => {
       if (!alive) return;
       setOffer(o);
-      if (o) { api.addView(id); if (o.hasPhoto) api.getOfferPhoto(id).then((p) => alive && p && setPhoto(p)); }
+      if (o) { if (firstView(id)) api.addView(id); if (o.hasPhoto) api.getOfferPhoto(id).then((p) => alive && p && setPhoto(p)); }
     }).catch(() => alive && setOffer(null));
     return () => { alive = false; };
   }, [id]);
@@ -461,7 +461,7 @@ export function OfferPage({ id }) {
   const share = async () => {
     if (!validPhone(profile?.phone)) { toast("Add your phone number in Account first"); navigate("/account"); return; }
     setBusy(true); setConfirmShare(false);
-    try { await api.shareNumber(offer.id); setShared(true); toast(`${offer.business?.name} knows you are interested`); }
+    try { await api.shareNumber(offer.id); setShared(true); toast(`${offer.business?.name} can see 1 more customer is interested`); }
     catch (e) { toast(errText(e)); }
     setBusy(false);
   };
@@ -525,10 +525,10 @@ export function OfferPage({ id }) {
             <>
               <div className="num" style={{ marginTop: 12 }}>{prettyPhone(contact.phone)}</div>
               {!ended && <a className="btn main" style={{ marginTop: 10 }} href={"tel:" + contact.phone} onClick={() => api.logContact?.(offer.id, "Called")}><Icon d="phone" size={18} stroke={2.2} />{offer.category === "bus" ? "Call to book" : `Call ${offer.business?.name || "the business"}`}</a>}
-              <div className="muted small" style={{ marginTop: 6 }}>Businesses never see your number.</div>
+              <div className="muted small" style={{ marginTop: 6 }}>Businesses never see your name or number.</div>
               {!ended && (
                 <button className="btn ghost" style={{ marginTop: 10 }} disabled={shared || busy} onClick={askShare}>
-                  <Icon d="check" size={18} stroke={2.2} />{shared ? "The business knows you're interested" : busy ? "Sending…" : "I'm interested (sends only your name)"}
+                  <Icon d="check" size={18} stroke={2.2} />{shared ? "The business knows 1 more customer is interested" : busy ? "Sending…" : "I'm interested"}
                 </button>
               )}
             </>
@@ -543,12 +543,22 @@ export function OfferPage({ id }) {
       {confirmShare && (
         <Sheet onClose={() => setConfirmShare(false)}>
           <h2 className="title" style={{ fontSize: 19 }}>Tell the business you're interested?</h2>
-          <p className="muted"><b>{offer.business?.name}</b> will see only your name ({profile?.name || "not set"}). Your number is never shown to businesses; you contact them.</p>
-          <div className="gap"><button className="btn ghost" onClick={() => setConfirmShare(false)}>Cancel</button><button className="btn main" onClick={share}>Send my name</button></div>
+          <p className="muted"><b>{offer.business?.name}</b> sees only a count: "1 more customer is interested". Your name and number are never shown to businesses; you call them when you want.</p>
+          <div className="gap"><button className="btn ghost" onClick={() => setConfirmShare(false)}>Cancel</button><button className="btn main" onClick={share}>Yes, I'm interested</button></div>
         </Sheet>
       )}
     </>
   );
+}
+
+// "Seen" counts each phone once per offer: opening the same offer again doesn't add another view.
+function firstView(id) {
+  try {
+    const seen = JSON.parse(localStorage.getItem("lp-seen") || "[]");
+    if (seen.includes(id)) return false;
+    localStorage.setItem("lp-seen", JSON.stringify([id, ...seen].slice(0, 400)));
+  } catch { /* storage blocked: count it */ }
+  return true;
 }
 
 function ReportSheet({ offerId, onClose }) {
