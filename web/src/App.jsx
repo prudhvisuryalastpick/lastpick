@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, isLive } from "./api/index.js";
 import { Empty, QuoteStrip, Spinner } from "./components.jsx";
 import { Account, Contacts, Home, MapPage, OfferPage, CategoryPage } from "./pages/customer.jsx";
@@ -17,8 +17,8 @@ import { HelpButton } from "./pages/help.jsx";
 import { ConsentGate, Contact, DeleteAccountInfo, Grievance, Privacy, PrivacyCenter, Terms } from "./pages/privacy.jsx";
 import { OwnerReviews } from "./pages/reviews.jsx";
 import { BusinessInsights, Rules, Savings, Support, SupportThread } from "./pages/impact.jsx";
-import { APP_NAME, CONSENT_VERSION } from "./lib/config.js";
-import { match, navigate, useApp, useRoute } from "./state.jsx";
+import { APP_NAME, CONSENT_VERSION, IS_NATIVE } from "./lib/config.js";
+import { goBack, match, navigate, useApp, useRoute } from "./state.jsx";
 import { IS_ADMIN_APP, IS_OWNER_APP, IS_SUPPORT_APP } from "./lib/config.js";
 import { Desk } from "./pages/desk.jsx";
 import { Icon as LineIcon } from "./lib/icons.jsx";
@@ -117,6 +117,25 @@ export default function App() {
   // (the partner app has no separate opening screen any more: its home page for visitors is the welcome)
   const firstVisit = !loading && !session && !IS_ADMIN_APP && !IS_OWNER_APP && path === "/" && !welcomed();
   const ownerArea = path.startsWith("/owner");
+
+  // Android phone back button (Play Store apps): close an open sheet, else go back like the in-app Back button,
+  // else (on the home page) "Press back again to exit".
+  const sessionRef = useRef(session); sessionRef.current = session;
+  const { toast } = useApp();
+  useEffect(() => {
+    const capApp = IS_NATIVE ? window.Capacitor?.Plugins?.App : null;
+    if (!capApp?.addListener) return undefined;
+    let lastPress = 0;
+    const handle = capApp.addListener("backButton", () => {
+      const ev = new CustomEvent("lp:back", { cancelable: true });
+      if (!window.dispatchEvent(ev)) return; // a sheet or popup closed itself
+      if (goBack({ loggedIn: !!sessionRef.current })) return;
+      const t = Date.now();
+      if (t - lastPress < 2000) capApp.exitApp?.();
+      else { lastPress = t; toast?.("Press back again to exit"); }
+    });
+    return () => { Promise.resolve(handle).then((h) => h?.remove?.()).catch(() => {}); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the Business app always opens on the owner dashboard
   useEffect(() => { if (IS_OWNER_APP && ["/", "/map", "/contacts"].includes(path)) navigate("/owner", { replace: true }); }, [path]);

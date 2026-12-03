@@ -11,12 +11,48 @@ const readHash = () => {
   const [path, qs] = h.split("?");
   return { path: path || "/", query: Object.fromEntries(new URLSearchParams(qs || "")) };
 };
+// Pages visited inside the app (this tab/app session), so Back goes to the previous LastPick page, never out of
+// the app or nowhere. A page opened directly (link, fresh start, after login) has no previous page: Back then goes
+// to that page's parent (parentOf).
+const navStack = [];
+let replacing = false;
+const hashNow = () => (typeof window !== "undefined" && window.location.hash.slice(1)) || "/";
+function trackNav() {
+  const h = hashNow();
+  if (replacing) { replacing = false; if (navStack.length) navStack[navStack.length - 1] = h; else navStack.push(h); return; }
+  if (navStack.length > 1 && navStack[navStack.length - 2] === h) navStack.pop(); // went back
+  else if (navStack[navStack.length - 1] !== h) navStack.push(h);
+}
+if (typeof window !== "undefined") { trackNav(); window.addEventListener("hashchange", trackNav); }
 export function navigate(to, { replace = false } = {}) {
   const same = window.location.hash.slice(1) === to;
-  if (replace) window.location.replace("#" + to);
+  if (replace) { replacing = !same; window.location.replace("#" + to); }
   else window.location.hash = to;
   // going to the page you're already on: no hashchange fires, so re-render it anyway
   if (same) window.dispatchEvent(new HashChangeEvent("hashchange"));
+}
+// The page a screen belongs to, for Back when there's no earlier page in the app.
+export function parentOf(path, { owner = false, loggedIn = false } = {}) {
+  const home = owner ? "/owner" : "/"; // the partner app's home is /owner (logged in: dashboard; not: partner home)
+  if (path === "/" || (owner && path === "/owner")) return null; // home: nothing above it
+  if (path === "/login" || path === "/welcome") return home;
+  if (path.startsWith("/owner/rentals/")) return "/owner/rentals";
+  if (path.startsWith("/owner/")) return "/owner";
+  if (path.startsWith("/support/")) return "/support";
+  if (path.startsWith("/rental/")) return "/rentals";
+  if (path.startsWith("/subscribe/")) return "/plans";
+  if (path === "/help/compress") return "/help";
+  if (["/account/privacy", "/delete-account", "/grievance", "/privacy", "/terms", "/refund", "/contact", "/rules", "/plans", "/savings", "/support", "/help"].includes(path)) return loggedIn ? "/account" : home;
+  return home;
+}
+// Back: the previous page in the app, else the parent page. Returns false only on the home page (nothing to go to).
+export function goBack({ fallback, owner = IS_OWNER_APP, loggedIn = false } = {}) {
+  if (navStack.length > 1) { window.history.back(); return true; }
+  const path = hashNow().split("?")[0] || "/";
+  const to = fallback || parentOf(path, { owner, loggedIn });
+  if (!to || to === path) return false;
+  navigate(to, { replace: true });
+  return true;
 }
 const routeListeners = new Set();
 export const onRouteChange = (cb) => { routeListeners.add(cb); return () => routeListeners.delete(cb); };

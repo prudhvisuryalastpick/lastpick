@@ -19,6 +19,7 @@ import { bad, denied, needUuid, notFound, precondition, str } from "../util.js";
 import { RENTAL_PACKS, activateListing } from "./rentals.js";
 import { clearCache } from "../cache.js";
 import { PAY_PACKS, packsFor } from "./revenue.js";
+import { playBillingOn } from "../settings.js";
 import { GOOGLE_PRODUCTS, accountTag, consumePurchase, getPurchase, googlePlayOn, productFor } from "../googleplay.js";
 
 export const paymentsOn = () => !!(RAZORPAY_KEY_ID && RAZORPAY_KEY_SECRET);
@@ -143,7 +144,7 @@ export function paymentRoutes(r) {
   // 1. before opening Google's payment sheet: same checks as the website, and a reference for this purchase
   r.post("/api/payments/google/start", async (ctx) => {
     const u = needUser(ctx);
-    if (!googlePlayOn()) throw precondition("Payments in the app aren't switched on yet. Please try again later.");
+    if (!googlePlayOn() || !(await playBillingOn())) throw precondition("Payments in the app aren't switched on yet. Please try again later.");
     const k = await checkPack(ctx, u);
     const productId = productFor(k.plan, k.days, k.kind);
     if (!productId) throw bad("This pack can't be bought in the app");

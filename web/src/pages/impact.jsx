@@ -10,7 +10,7 @@ import {
 import { ago, errText, prettyPhone, rupee, telLink, waLink } from "../lib/format.js";
 import { compressPhoto } from "../lib/image.js";
 import { RESPONSE_PROMISE, topicsFor } from "../lib/helptopics.js";
-import { navigate, useApp } from "../state.jsx";
+import { goBack, navigate, useApp } from "../state.jsx";
 
 const Back = () => <div style={{ position: "relative", height: 62 }}><BackButton /></div>;
 
@@ -109,9 +109,10 @@ export function BusinessInsights() {
 // Small summary cards for the home screens
 // Page header in the app colour, with a back button
 export function PageHead({ title, sub, to }) {
+  const { session } = useApp();
   return (
     <div className="phead">
-      <button className="cround" aria-label="Back" onClick={() => (to ? navigate(to) : window.history.length > 1 ? window.history.back() : navigate("/"))}><Icon d="back" size={20} stroke={2.2} /></button>
+      <button className="cround" aria-label="Back" onClick={() => goBack({ fallback: to, loggedIn: !!session }) || navigate("/")}><Icon d="back" size={20} stroke={2.2} /></button>
       <div style={{ minWidth: 0 }}><h1>{title}</h1>{sub && <div className="sub">{sub}</div>}</div>
     </div>
   );

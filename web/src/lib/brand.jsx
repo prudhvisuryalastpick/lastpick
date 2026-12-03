@@ -24,8 +24,15 @@ export function logoSvg(v = VARIANT) {
   return rawLogoSvg(v);
 }
 
+// The LP logo is a trademark (application no. 8157129, India): a small ™ sits at its top-right corner everywhere.
+export const TRADEMARK = { appNo: "8157129", owner: "Puluri Prudhvi Surya", filed: "2 Dec 2026", cls: "35" };
 export function Logo({ size = 38 }) {
-  return <span className="logo-mark" style={{ width: size, height: size }} aria-hidden="true" dangerouslySetInnerHTML={{ __html: logoSvg() }} />;
+  return (
+    <span className="logo-wrap" style={{ width: size, height: size }}>
+      <span className="logo-mark" style={{ width: size, height: size }} aria-hidden="true" dangerouslySetInnerHTML={{ __html: logoSvg() }} />
+      <sup className="logo-tm" style={{ fontSize: Math.max(9, Math.round(size * 0.26)) }} aria-label="trademark">™</sup>
+    </span>
+  );
 }
 
 // Logo + app name, used on the welcome and login screens.

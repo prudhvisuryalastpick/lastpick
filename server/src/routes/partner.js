@@ -4,6 +4,7 @@ import { needUser } from "../auth.js";
 import { clearCache } from "../cache.js";
 import { many, one, q, tx } from "../db.js";
 import { freeMode, planActive } from "../plans.js";
+import { partnerAppSignupOn } from "../settings.js";
 import { limit } from "../ratelimit.js";
 import { olderHistoryCsv } from "../history.js";
 import { audit, mapBusiness, mapOffer, mapReview, needConsent, offerSelect } from "../shared.js";
@@ -84,8 +85,10 @@ export function partnerRoutes(r) {
         await c.query(`UPDATE businesses SET name = $2, category = $3, categories = $4, about = $5, address = $6, area = $7, city = $8, state = $9,
                        city_key = $10, pincode = $11, lat = $12, lng = $13, updated_at = now()${changed ? ", categories_changed_at = now()" : ""} WHERE id = $1`, [u.id, ...fields]);
       } else {
-        await c.query(`INSERT INTO businesses (id, name, category, categories, about, address, area, city, state, city_key, pincode, lat, lng)
-                       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`, [u.id, ...fields]);
+        // registering in the Partner app on Google Play can be switched off by an admin (the website always works)
+        if (b.viaApp === true && !(await partnerAppSignupOn())) throw precondition("Registration in the app is closed right now. Please contact LastPick support.");
+        await c.query(`INSERT INTO businesses (id, name, category, categories, about, address, area, city, state, city_key, pincode, lat, lng, via_app)
+                       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`, [u.id, ...fields, b.viaApp === true]);
       }
       await c.query(`INSERT INTO business_contacts (business_id, phone, whatsapp) VALUES ($1, $2, $3)
                      ON CONFLICT (business_id) DO UPDATE SET phone = $2, whatsapp = $3, updated_at = now()`, [u.id, phone, b.whatsapp !== false]);

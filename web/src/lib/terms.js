@@ -107,6 +107,7 @@ export const TERMS_SECTIONS = [
   ]],
   ["19. Contact", [
     `${operator}${LEGAL.address ? `, ${LEGAL.address}` : ""}. Website: ${WEBSITE_URL}. E-mail: ${SUPPORT_EMAIL}.`,
+    `LastPick™ and the LP logo are trademarks of Puluri Prudhvi Surya (Indian trademark application no. 8157129).`,
   ]],
 ];
 

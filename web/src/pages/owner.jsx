@@ -5,8 +5,8 @@ import { POSTING_RULES, POSTING_RULES_VERSION, partnerTermsSections, partnerTerm
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/index.js";
 import { OwnerRentals } from "./rentals.jsx";
-import { JoinedTicker, StatPair, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, PlanBar, PlanCard, Sheet, Spinner, Toggle } from "../components.jsx";
-import { ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
+import { JoinedTicker, StatPair, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp } from "../components.jsx";
+import { ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
 import { RatingBadge } from "./reviews.jsx";
 import { Icon } from "../lib/icons.jsx";
 import { ago, clockIST, day, daysLeft, errText, hoursText, istDayStart, prettyPhone, rupee, telLink, timeLeft, typePhone, validPhone, waLink } from "../lib/format.js";
@@ -21,10 +21,12 @@ export function OwnerGate({ children, allowWithoutPlan = false }) {
 }
 function Gate({ children, allowWithoutPlan }) {
   const { business, isOwner, loading } = useApp();
+  const noPay = useNoPayApp();
   if (loading) return <Spinner />;
   if (!business) return <BusinessForm first />;
   // rentals owners pay per listing (₹249 / ₹499), not for Business Pro
-  if (!isOwner && !allowWithoutPlan && business.category !== "rentals") return <OwnerPaywall />;
+  // Play Store app with no payments: no plans or prices; the team completes the registration
+  if (!isOwner && !allowWithoutPlan && business.category !== "rentals") return noPay ? <><PlanBar topUp={false} /><TeamWillContact kind="plan" /></> : <OwnerPaywall />;
   return children;
 }
 
@@ -92,8 +94,9 @@ function KycCard() {
 
 function StatusBanner() {
   const { business } = useApp();
+  const noPay = useNoPayApp();
   if (!business || business.status === "verified") return null;
-  if (business.status === "pending") return <KycCard />;
+  if (business.status === "pending") return <>{noPay && <TeamWillContact />}<KycCard /></>;
   const msg = {
     rejected: ["bad", `✖ Verification was rejected${business.statusNote ? ": " + business.statusNote : ""}. Update your business details or contact support.`],
     suspended: ["bad", `⛔ Your business is suspended${business.statusNote ? ": " + business.statusNote : ""}. Your offers are hidden. Contact support.`],
@@ -110,6 +113,7 @@ export function OwnerDashboard() {
 }
 function OfferDashboard() {
   const { business, subs, setMode, trial, freeMode: freeLaunch } = useApp();
+  const noPay = useNoPayApp();
   const [offers, setOffers] = useState(null);
   const [leads, setLeads] = useState(null);
   const now = useNow(30000);
@@ -153,12 +157,12 @@ function OfferDashboard() {
           <div className="bars" aria-hidden="true">{perDay.map((n, k) => <span key={k} style={{ height: 8 + (n / maxDay) * 56, animationDelay: `${0.1 + k * 0.07}s` }} />)}</div>
         </div>
       </div>
-      {business.status === "verified" && <PlanBar />}
       <div className="kpis three lift">
         <div className="kpi"><div className="n">{offers ? live.length : "…"}</div><div className="l">Live offers</div></div>
         <div className="kpi"><div className="n">{views}</div><div className="l">Views</div></div>
         <div className="kpi"><div className="n">{business.rating?.count ? <>{Number(business.rating.avg).toFixed(1)}<span style={{ color: "#E0A800" }}>★</span></> : "–"}</div><div className="l">{business.rating?.count ? `${business.rating.count} reviews` : "No reviews yet"}</div></div>
       </div>
+      {business.status === "verified" && <PlanBar />}
       <StatusBanner />
       {stats && <>
         <StatPair left={business.pincode ? { label: `Partners in ${business.area || business.pincode}`, n: stats.partners.area, sub: `pincode ${business.pincode}` } : null}
@@ -168,7 +172,7 @@ function OfferDashboard() {
       <a className="cta" href="#/owner/post"><span className="plus" aria-hidden="true">＋</span>
         <span className="grow"><b style={{ display: "block", fontSize: 16 }}>Post an offer</b><span className="small" style={{ color: "#C9D8E8" }}>Goes live to customers within 30 km</span></span><span aria-hidden="true">›</span></a>
       <ContactCard />
-      {business.status !== "verified" && <a className="banner" style={{ background: "var(--warn-soft)", color: "var(--warn)" }} href="#/plans"><span>After verification, {PLANS.owner.name} from {rupee(cheapest.price)} for {cheapest.days} days.</span></a>}
+      {business.status !== "verified" && !noPay && <a className="banner" style={{ background: "var(--warn-soft)", color: "var(--warn)" }} href="#/plans"><span>After verification, {PLANS.owner.name} from {rupee(cheapest.price)} for {cheapest.days} days.</span></a>}
       {live.length > 0 && <>
         <div className="sect"><h3>Live now</h3><a className="link small" href="#/owner/offers">All offers</a></div>
         {live.slice(0, 3).map((o) => (
@@ -225,19 +229,29 @@ export function OwnerLeads() {
 // ------------------------------------------------------------------ My offers
 // live, or scheduled to go live later
 const isCurrent = (o, now) => (o.status === "live" || o.status === "scheduled") && o.endsAt > now;
+// A past offer (live/ended offer, or a one-line archive record) as a draft for the post form.
+const istHHMM = (t) => { const d = new Date(t + 19800000); return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; };
+export function againFrom(o) {
+  const base = { category: o.category, title: o.title || "", festival: o.festival || "" };
+  const list = typeof o.items === "string"
+    ? o.items.split("; ").map((t) => { const m = t.match(/^(.*) (\d+(?:\.\d+)?)>(\d+(?:\.\d+)?)$/); return m ? { n: m[1], a: m[2], p: m[3] } : null; }).filter(Boolean)
+    : (o.items || []);
+  if (o.category === "bus") return { ...base, routes: list.filter((x) => x.f && x.t).map((x) => ({ f: x.f, t: x.t, time: x.d ? istHHMM(x.d) : "", s: x.s ? String(x.s) : "", a: String(x.a ?? ""), p: String(x.p ?? "") })) };
+  const lines = list.filter((x) => x.t && x.d != null && !x.f).map((x) => ({ n: x.n, b: x.b || "", t: x.t, d: String(x.d ?? "") }));
+  if (lines.length) return { ...base, lines };
+  const items = list.map((x) => { const q = /^(\d+)\s+(.+)$/.exec(x.q || ""); return { n: x.n, a: String(x.a ?? ""), p: String(x.p ?? ""), ...(q ? { qn: q[1], qu: q[2] } : {}) }; });
+  return { ...base, items: items.length ? items : [{ n: o.title, a: String(o.origPrice ?? ""), p: String(o.price ?? "") }] };
+}
+
 export function OwnerOffers() {
   const { toast, business } = useApp();
   const [offers, setOffers] = useState(null);
   const [history, setHistory] = useState(null);
   const [tab, setTab] = useState("current");
-  // "Post again": copy a past offer (from its one-line record) into today's post form
-  const postAgain = (h) => {
-    const items = h.items && typeof h.items === "string"
-      ? h.items.split("; ").map((t) => { const m = t.match(/^(.*) (\d+(?:\.\d+)?)>(\d+(?:\.\d+)?)$/); return m ? { n: m[1], a: m[2], p: m[3] } : null; }).filter(Boolean)
-      : (h.items || []).map((it) => ({ n: it.n, a: String(it.a), p: String(it.p) }));
-    try { sessionStorage.setItem("lp-post-again", JSON.stringify({ category: h.category, title: h.title, items: items.length ? items : [{ n: h.title, a: String(h.origPrice), p: String(h.price) }] })); } catch { /* ignore */ }
-    navigate("/owner/post");
-  };
+  // "Post again": copy a past offer into today's post form. The partner checks it (prices, end time), sees the usual
+  // check before posting, and posts; nothing goes live without that. Offers from the last days have every detail
+  // (items with quantity, shop sale lines, bus routes, festival); older one-line records have names and prices.
+  const postAgain = (o) => { try { sessionStorage.setItem("lp-post-again", JSON.stringify(againFrom(o))); } catch { /* ignore */ } navigate("/owner/post"); };
   const [ending, setEnding] = useState(null);
   const now = useNow(30000);
   const load = () => api.myOffers().then(setOffers).catch(() => setOffers([]));
@@ -256,14 +270,14 @@ export function OwnerOffers() {
       <div className="tabs"><button className={tab === "current" ? "on" : ""} onClick={() => setTab("current")}>Current</button><button className={tab === "history" ? "on" : ""} onClick={() => setTab("history")}>History</button></div>
       {tab === "history" ? (
         <>
-          <div className="banner ok" style={{ margin: "0 16px 10px" }}>Offers end the same day. The last 30 days show here as short one-line records. Older months are kept for 1 year as files you can download below. "Post again" copies one into today's form ({business?.category === "ads" ? "it counts as your 1 ad today" : `it counts as one of your ${business?.category === "bus" ? 5 : 3} posts today`}).</div>
+          <div className="banner ok" style={{ margin: "0 16px 10px" }}>Offers end the same day. The last 30 days show here as short one-line records. Older months are kept for 1 year as files you can download below. "Post again" copies one into today's form: check the prices and time, then post ({business?.category === "ads" ? `it counts as your ${ADS_POSTS_PER_DAY} ad today` : `it counts as one of your ${business?.category === "bus" ? BUS_POSTS_PER_DAY : POSTS_PER_DAY} posts today`}).</div>
           {(offers || []).filter((o) => !(isCurrent(o, now))).map((o) => (
             <div className="item" key={o.id}>
               <OfferImage offer={o} className="ic" />
               <div className="grow"><b style={{ fontSize: 14 }}>{o.title}</b>
                 <div className="muted small oneline">{o.items?.length ? o.items.map((it) => `${it.n} ${it.a}>${it.p}`).join("; ") : `${rupee(o.price)} (was ${rupee(o.origPrice)})`} · seen by {o.views || 0}</div>
                 <div className="muted small">{o.status === "removed" ? "Removed by LastPick for breaking the rules" : `Ended ${day(Math.min(o.endsAt, now))}`}</div></div>
-              <span className="pill p-mute">{o.status === "removed" ? "Removed" : "Ended"}</span>
+              {o.status === "removed" ? <span className="pill p-mute">Removed</span> : <button className="btn sm line" onClick={() => postAgain(o)}>Post again</button>}
             </div>
           ))}
           {!history ? <Spinner /> : history.length === 0 && !(offers || []).some((o) => !(isCurrent(o, now))) ? <Empty icon="🗄️" title="No history yet">Ended offers appear here.</Empty> : history.map((h) => (
@@ -372,6 +386,16 @@ function SeatsEditor({ offer }) {
 }
 
 // ------------------------------------------------------------------ Post an offer
+// The copy made by "Post again". The form can be built more than once while the page loads (React checks,
+// shop details refreshing), so the copy is kept for a few seconds after it is first read.
+let againHeld = null;
+function takeAgain() {
+  try {
+    const raw = sessionStorage.getItem("lp-post-again");
+    if (raw) { sessionStorage.removeItem("lp-post-again"); againHeld = { v: JSON.parse(raw), at: Date.now() }; }
+  } catch { /* ignore */ }
+  return againHeld && Date.now() - againHeld.at < 5000 ? againHeld.v : null;
+}
 export function PostOffer() {
   const { business, toast, config } = useApp();
   // a partner posts ONLY in its own registered categories (a bakery posts bakery offers). No job openings.
@@ -388,14 +412,16 @@ export function PostOffer() {
   // An offer is a list of items (up to 10). Names come from My items (the partner's own list, names only);
   // each day the partner types the actual price, the offer price and, if they like, a quantity ("10 plates").
   const row = (n, unit) => ({ n, a: "", p: "", qn: "", qu: unit });
+  const againRef = useRef(null); // the offer copied by "Post again", if any
   const [f, setF] = useState(() => {
-    let again = null; try { again = JSON.parse(sessionStorage.getItem("lp-post-again") || "null"); sessionStorage.removeItem("lp-post-again"); } catch { /* ignore */ }
+    let again = takeAgain();
     const cat = again?.category && allowed.includes(again.category) ? again.category : allowed[0];
     if (again && again.category !== cat) again = null; // an old offer from another category: start clean
     const unit = itemOptions(cat).units[0];
-    return { category: cat, emoji: "📦", title: again?.title || "", festival: "", start: "now",
-      items: (again?.items || []).filter((x) => !x.t).map((x) => ({ ...row(x.n, unit), a: String(x.a ?? ""), p: String(x.p ?? "") })), hours: runs24x7(cat) ? 6 : "close",
-      lines: (again?.items || []).filter((x) => x.t).map((x) => ({ n: x.n, b: x.b || "", t: x.t, d: String(x.d ?? "") })) };
+    againRef.current = again;
+    return { category: cat, emoji: "📦", title: again?.title || "", festival: again?.festival || "", start: "now",
+      items: (again?.items || []).map((x) => ({ ...row(x.n, x.qu || unit), a: String(x.a ?? ""), p: String(x.p ?? ""), qn: x.qn || "" })), hours: runs24x7(cat) ? 6 : "close",
+      lines: (again?.lines || []).map((x) => ({ n: x.n, b: x.b || "", t: x.t, d: String(x.d ?? "") })) };
   });
   const lists = useOfferLists();
   const freeText = FREE_TEXT_CATEGORIES.includes(f.category);
@@ -415,7 +441,7 @@ export function PostOffer() {
   const setItem = (i, k, v) => setF((p) => ({ ...p, items: p.items.map((x, j) => (j === i ? { ...x, [k]: v } : x)) }));
   // Bus tickets: routes instead of items (up to 6): from, to, departure time, seats left, actual and offer price
   const blankRoute = (from = "") => ({ f: from, t: "", time: "", s: "", a: "", p: "" });
-  const [routes, setRoutes] = useState(() => [blankRoute()]);
+  const [routes, setRoutes] = useState(() => (againRef.current?.routes?.length ? againRef.current.routes.slice(0, BUS_MAX_ROUTES) : [blankRoute()]));
   const setRoute = (i, k, v) => setRoutes((l) => l.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   const addRoute = () => setRoutes((l) => (l.length >= BUS_MAX_ROUTES ? l : [...l, blankRoute(l[l.length - 1]?.f || "")]));
   const removeRoute = (i) => setRoutes((l) => (l.length > 1 ? l.filter((_, j) => j !== i) : [blankRoute()]));
@@ -537,7 +563,7 @@ export function PostOffer() {
   const anyAllDay = allowed.some((c) => runs24x7(c));
   if (!postingOpen && !anyAllDay) return (
     <div className="page"><StatusBanner />
-      <div className="card" style={{ textAlign: "center", padding: 24, marginTop: 16 }}>
+      <div className="card" style={{ display: "block", textAlign: "center", padding: 24, marginTop: 16 }}>
         <div style={{ fontSize: 40 }}>🌙</div>
         <h2>Posting opens at 4 AM</h2>
         <p className="muted">You can post offers between 4 AM and 10:30 PM (India time), and every offer ends by 11 PM the same day. Only hotels and local ads can post at night.</p>
@@ -662,6 +688,7 @@ export function PostOffer() {
         <div className={"banner " + (postsLeft > 0 ? "ok" : "warn")} style={{ margin: "0 0 12px" }}>{postsLeft > 0
           ? (perDay === 1 ? "📅 You can post 1 ad today (1 ad a day)." : `📅 You can post ${postsLeft} more offer${postsLeft > 1 ? "s" : ""} today (${perDay} a day).`)
           : perDay === 1 ? "📅 You've posted your ad today. You can post again tomorrow (from midnight)." : `📅 You've posted ${perDay} offers today. You can post again tomorrow${isBusCat ? " (from midnight)" : " from 4 AM"}.`}</div>
+        {againRef.current && <div className="banner ok" style={{ margin: "0 0 12px" }}>🔁<span>Copied from a past offer. Check today's prices{f.category === "bus" ? ", times and seats" : " and the end time"}, then post.</span></div>}
         {!postingOpen && <div className="banner warn" style={{ margin: "0 0 12px" }}>🌙<span>Posting is closed now. Partners can post from 4 AM to 10:30 PM (India time); hotels and local ads can post any time. Post again at 4 AM.</span></div>}
         <button className="btn main" disabled={busy || problems.length > 0 || postsLeft === 0 || !postingOpen} onClick={submit}>{busy ? "Posting…" : job ? "📣 Post job opening" : "🚀 Make offer live"}</button>
         {problems.length > 0 && <div className="note">Add {problems.join(", ")}.</div>}
@@ -875,6 +902,7 @@ export function BusinessPage() {
 
 function BusinessForm({ first = false }) {
   const { business, profile, refresh, toast } = useApp();
+  const noPay = useNoPayApp();
   const needsConsent = profile?.partnerConsentVersion !== CONSENT_VERSION;
   const [f, setF] = useState(() => ({
     name: business?.name || "", category: business?.category || signupBizType() || "food", about: business?.about || "", address: business?.address || "",
@@ -941,10 +969,10 @@ function BusinessForm({ first = false }) {
       const city = f.city.trim().replace(/\s+/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
       // the category is fixed after registration (only the LastPick team can change it)
       const categories = business ? (business.categories?.length ? business.categories : [business.category]) : [f.category];
-      await api.saveBusiness({ ...business, ...f, category: business ? business.category : f.category, whatsapp: false, categories, name: f.name.trim(), area: f.area.trim(), city, phone: f.phone.trim() });
+      await api.saveBusiness({ ...business, ...f, category: business ? business.category : f.category, whatsapp: false, categories, name: f.name.trim(), area: f.area.trim(), city, phone: f.phone.trim(), ...(first && IS_NATIVE ? { viaApp: true } : {}) });
       if (needsConsent) await api.recordConsent("partner", { items: ["genuine-offers", "categories", "licences", "number-visible", "customer-data-use"], readFull: true, docText: termsDoc.text, docHash: termsDoc.hash });
       await refresh();
-      toast(first ? "Business created. Next: choose your plan." : "Business details saved");
+      toast(first ? (noPay ? "Thank you for registering! Our team will contact you soon." : "Business created. Next: choose your plan.") : "Business details saved");
       if (!first) navigate("/owner");
     } catch (e) { toast(errText(e)); }
     setBusy(false);

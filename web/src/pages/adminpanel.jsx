@@ -133,7 +133,7 @@ function AreaTable({ f, toast, pickPincode }) {
   );
 }
 
-const STATUS_CHIPS = [["all", "All"], ["pending", "Waiting for KYC"], ["verified", "Verified"], ["suspended", "Suspended"], ["rejected", "Rejected"], ["expiring", "Plan ending soon"]];
+const STATUS_CHIPS = [["all", "All"], ["app", "Registered in app · to complete"], ["pending", "Waiting for KYC"], ["verified", "Verified"], ["suspended", "Suspended"], ["rejected", "Rejected"], ["expiring", "Plan ending soon"]];
 const planText = (b) => {
   const now = Date.now();
   if (b.planUntil && b.planUntil > now) { const d = Math.ceil((b.planUntil - now) / 86400000); return [b.plan === "expiring" ? "warn" : "ok", d <= 3 ? `Ends in ${d} day${d === 1 ? "" : "s"}` : `Active · ${d} days`]; }
@@ -149,7 +149,9 @@ function Partners({ f, toast, isAdmin }) {
   const load = (first = false) => { if (first) setList(null); api.adminBusinesses({ ...areaOnly(f), q: f.q }).then(setList).catch((e) => { if (first) { toast(errText(e)); setList([]); } }); };
   useLive(load, [key]);
   if (!list) return <Spinner />;
-  const match = (b, c) => c === "all" || b.status === c || (c === "expiring" && b.plan === "expiring");
+  // "Registered in app": signed up in the Partner Play Store app (no payments there) and not yet complete
+  const appTodo = (b) => b.viaApp && (b.status !== "verified" || (b.plan === "none" && !(b.trialEndsAt > Date.now())));
+  const match = (b, c) => c === "all" || b.status === c || (c === "expiring" && b.plan === "expiring") || (c === "app" && appTodo(b));
   const rows = list.filter((b) => match(b, chip));
   const verify = async (b) => { try { await api.setBusinessStatus(b.id, "verified", ""); toast(`${b.name} verified`); load(); } catch (e) { toast(errText(e)); } };
   return (
@@ -161,7 +163,7 @@ function Partners({ f, toast, isAdmin }) {
           <thead><tr><th>Shop</th><th>Owner · phone</th><th>Category</th><th>Area</th><th>Status</th><th>Business Pro</th><th>Offers</th><th>Actions</th></tr></thead>
           <tbody>{rows.map((b) => { const [tone, ptxt] = planText(b); return (
             <tr key={b.id}>
-              <td><b>{b.name}</b><div className="muted small">Joined {b.createdAt ? ago(b.createdAt) : "–"}</div></td>
+              <td><b>{b.name}</b><div className="muted small">Joined {b.createdAt ? ago(b.createdAt) : "–"}{b.viaApp ? " · 📱 in app" : ""}</div></td>
               <td>{b.ownerName || "–"}<div className="muted small">{b.phone || "No number"}</div></td>
               <td>{(b.categories || [b.category]).map((c) => categoryOf(c)?.label || c).join(", ")}</td>
               <td>{[b.city, b.state].filter(Boolean).join(", ") || "–"}<div className="muted small">{[b.pincode, b.area].filter(Boolean).join(" · ")}</div></td>
@@ -295,6 +297,12 @@ function Settings({ toast }) {
     { key: "free", title: "Free launch mode", on: !!s.freeMode, status: s.freeMode ? "ON · partners post free" : "OFF · partners need Business Pro",
       text: "When ON, every verified partner can post without paying. Turn it OFF when Business Pro payments start.",
       flip: () => save({ freeMode: !s.freeMode }, s.freeMode ? "Free launch mode is off" : "Free launch mode is on") },
+    { key: "appsignup", title: "Registration in Partner app", on: s.partnerAppSignup !== false, status: s.partnerAppSignup !== false ? "ON · partners can register in the Play Store app" : "OFF · register button hidden in the app",
+      text: "Partners who register in the Play Store app see \"Our team will contact you soon to complete your registration\" and can't post until you complete it. The website always allows registration.",
+      flip: () => save({ partnerAppSignup: s.partnerAppSignup === false }, s.partnerAppSignup === false ? "Registration in the Partner app is on" : "Registration in the Partner app is off") },
+    { key: "playbilling", title: "Google Play payments in the apps", on: !!s.playBilling, status: s.playBilling ? "ON · plans can be bought in the Play Store apps" : "OFF · no prices or payments in the apps",
+      text: s.playBillingReady ? "Turn ON only after the Google payments profile (BillDesk) is approved. While OFF, the apps show no plans or prices; partners pay on the website (Razorpay)." : "Not set up on the server yet (Google Play service account missing). The apps show no plans or prices; partners pay on the website (Razorpay).",
+      flip: () => save({ playBilling: !s.playBilling }, s.playBilling ? "Google Play payments are off: no prices in the apps" : "Google Play payments are on") },
     { key: "device", title: "One device at a time", on: s.singleDevice !== false, status: s.singleDevice !== false ? "ON · one login per customer" : "OFF · several devices allowed",
       text: "Logging in on a new phone logs the customer out of the old one. Partners always stay one device.",
       flip: () => save({ singleDevice: s.singleDevice === false }, s.singleDevice === false ? "One device at a time is on" : "Customers can use several devices") },

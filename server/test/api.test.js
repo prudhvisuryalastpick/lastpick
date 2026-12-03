@@ -1202,7 +1202,17 @@ test("support desk: ticket numbers, photos, area in-charges see only their area,
 test("Google Play in the partner app: same packs, checked with Google, counted once, test purchases are ₹0", async () => {
   const a = client("admin"); await a.login("admin@test.lastpick.in");
   const o = client("partner"); await o.login("owner@test.lastpick.in");
+  // Google Play Billing stays off (no prices or buy buttons in the apps) until an admin switches it on
+  assert.equal((await o.get("/api/config")).data.googlePlay, false);
+  assert.equal((await o.post("/api/payments/google/start", { plan: "owner", days: 5 })).status, 409);
+  assert.equal((await a.get("/api/admin/settings")).data.playBilling, false);
+  assert.equal((await a.post("/api/admin/settings", { playBilling: true })).data.playBilling, true);
   assert.equal((await o.get("/api/config")).data.googlePlay, true);
+  // registration in the Partner Play Store app: on by default, admins can switch it off
+  assert.equal((await o.get("/api/config")).data.partnerAppSignup, true);
+  assert.equal((await a.post("/api/admin/settings", { partnerAppSignup: false })).data.partnerAppSignup, false);
+  assert.equal((await o.get("/api/config")).data.partnerAppSignup, false);
+  await a.post("/api/admin/settings", { partnerAppSignup: true });
   // Business Pro packs follow the same rules as the website
   const bad = await o.post("/api/payments/google/start", { plan: "owner", days: 7 });
   assert.equal(bad.status, 400);

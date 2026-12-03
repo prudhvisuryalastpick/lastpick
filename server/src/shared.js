@@ -84,5 +84,5 @@ export const mapBusiness = (b) => b && ({
   rating: b.rating_count ? { avg: num(b.rating_avg), count: b.rating_count } : null,
   about: b.about, address: b.address, area: b.area, city: b.city, state: b.state, pincode: b.pincode, lat: b.lat, lng: b.lng,
   status: b.status, statusNote: b.status_note, createdAt: ms(b.created_at), trialEndsAt: ms(b.trial_ends_at),
-  phone: b.phone || "", whatsapp: b.whatsapp !== false,
+  phone: b.phone || "", whatsapp: b.whatsapp !== false, viaApp: b.via_app === true,
 });

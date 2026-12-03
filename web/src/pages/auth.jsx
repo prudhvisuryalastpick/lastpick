@@ -6,9 +6,9 @@ import { api, isLive } from "../api/index.js";
 import { DEMO_ACCOUNTS } from "../api/index.js";
 import { Sheet, SocialLinks, Spinner } from "../components.jsx";
 import { SignUp } from "./signup.jsx";
-import { CATEGORIES, APP_NAME, IS_ADMIN_APP, IS_OWNER_APP, IS_SUPPORT_APP, OTP_LOGIN, PLANS } from "../lib/config.js";
+import { CATEGORIES, APP_NAME, IS_ADMIN_APP, IS_NATIVE, IS_OWNER_APP, IS_SUPPORT_APP, OTP_LOGIN, PLANS, SUPPORT_EMAIL } from "../lib/config.js";
 import { errText, indianPhone, mobileProblem, prettyPhone, rupee, typePhone, validPhone } from "../lib/format.js";
-import { navigate, useApp } from "../state.jsx";
+import { goBack, navigate, useApp } from "../state.jsx";
 import { ConsentBoxes, NOTICE_ITEMS, consentPayload } from "./privacy.jsx";
 import { Icon, catStyle } from "../lib/icons.jsx";
 
@@ -90,8 +90,17 @@ export function Login({ next = "/", start }) {
   // Log in: e-mail or mobile + password; sign up with an e-mail code (Amazon SES).
   // WhatsApp login (mobile + WhatsApp code) is kept and used only when the server switches it on.
   const WA = !IS_ADMIN_APP && !!config?.whatsappLogin;
-  const [step, setStep] = useState(start === "signup" && !IS_ADMIN_APP ? "signup" : WA || OTP_LOGIN ? "enter" : "password"); // enter | code | password | reset | signup
+  // Partner app on Google Play: an admin can switch registration in the app off (the website always allows it)
+  const signupClosed = IS_OWNER_APP && IS_NATIVE && config?.partnerAppSignup === false;
+  const [step, setStep] = useState(start === "signup" && !IS_ADMIN_APP && !signupClosed ? "signup" : WA || OTP_LOGIN ? "enter" : "password"); // enter | code | password | reset | signup
   useEffect(() => { if (WA && step === "password") setStep("enter"); }, [WA]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Back: from a later step to the first step of this screen; from the first step to the previous page (or home)
+  const firstStep = WA || OTP_LOGIN ? "enter" : "password";
+  const back = () => {
+    if (step !== firstStep && !(step === "signup" && start === "signup")) { setStep(firstStep); return; }
+    if (IS_ADMIN_APP) return;
+    goBack({ fallback: IS_OWNER_APP ? "/owner" : "/" });
+  };
   const [method, setMethod] = useState("phone");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -253,7 +262,7 @@ export function Login({ next = "/", start }) {
     <div className="auth">
       <div id="otp-captcha" />
       <div className="row">
-        <button className="back" style={{ position: "static" }} aria-label="Back" onClick={() => (step === "enter" || !(OTP_LOGIN || WA) ? navigate(IS_OWNER_APP || IS_ADMIN_APP ? "/login" : "/") : setStep("enter"))}>‹</button>
+        <button className="back" style={{ position: "static" }} aria-label="Back" onClick={back}>‹</button>
         {!IS_ADMIN_APP && <span className="gap" style={{ gap: 8, alignItems: "center" }}>
           <SocialLinks className="pill-icons" />
           <span className="trialpill">{IS_OWNER_APP ? "🛡️ Verified partners only" : "⏱️ Deals for today only"}</span>
@@ -339,8 +348,9 @@ export function Login({ next = "/", start }) {
           {OTP_LOGIN && <button type="button" className="link" style={{ color: "var(--muted)" }} onClick={() => setStep("enter")}>Use a one-time code instead</button>}
         </form>
         {step === "password" && !IS_ADMIN_APP && <div className="box small" style={{ marginTop: 16, background: "var(--brand-soft)" }}><b>One device at a time.</b> If you're logged in on another phone or browser, it will be logged out when you log in here.</div>}
-        {step === "password" && !IS_ADMIN_APP && <button className="btn ghost" style={{ marginTop: 14 }} onClick={() => { setStep("signup"); setErr(""); }}>
+        {step === "password" && !IS_ADMIN_APP && !signupClosed && <button className="btn ghost" style={{ marginTop: 14 }} onClick={() => { setStep("signup"); setErr(""); }}>
           {IS_OWNER_APP ? "Register your shop" : "New here? Create an account"}</button>}
+        {step === "password" && signupClosed && <div className="muted small center" style={{ marginTop: 14 }}>New registrations aren't open in the app right now. To join, write to <a className="link" href={"mailto:" + SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a>.</div>}
         {step === "password" && IS_OWNER_APP && <div className="su-note" style={{ marginTop: 8 }}>Free to join · takes about 3 minutes</div>}
         {!isLive && !OTP_LOGIN && <div style={{ marginTop: 18 }}>
           <div className="label-up" style={{ padding: "0 0 8px" }}>Demo accounts (one tap)</div>
@@ -349,7 +359,7 @@ export function Login({ next = "/", start }) {
       </>}
 
       <div className="center small muted" style={{ paddingTop: 24 }}>
-        India only · 18+ · <a href="#/privacy">Privacy</a> · <a href="#/terms">Terms</a> · <a href="#/plans">Plans</a> · <a href="#/contact">Contact</a>
+        India only · 18+ · <a href="#/privacy">Privacy</a> · <a href="#/terms">Terms</a> · {!(IS_NATIVE && !config?.googlePlay) && <><a href="#/plans">Plans</a> · </>}<a href="#/contact">Contact</a>
       </div>
     </div>
   );
@@ -357,7 +367,8 @@ export function Login({ next = "/", start }) {
 
 // ------------------------------------------------------------------ Complete profile (new one-time-code accounts)
 export function CompleteProfile() {
-  const { profile, refresh, toast, customersFree } = useApp();
+  const { profile, refresh, toast, customersFree, config } = useApp();
+  const noPay = IS_NATIVE && !config?.googlePlay; // Play Store app with no payments: no prices
   const viaPhone = !!profile?.phone;
   const [name, setName] = useState("");
   const [other, setOther] = useState("");
@@ -387,7 +398,7 @@ export function CompleteProfile() {
         <div className="small" style={{ opacity: .8, marginTop: 2 }}>No pass and nothing to pay. See owners' numbers and call them.</div>
         <div style={{ height: 8, background: "rgba(255,255,255,.18)", borderRadius: 99, marginTop: 14, overflow: "hidden" }}><div style={{ height: "100%", background: "var(--hi)", borderRadius: 99, animation: "grow 1.4s ease .3s both", transformOrigin: "left" }} /></div>
       </div>
-      ) : (
+      ) : noPay ? null : (
       <div className="plan" style={{ margin: "8px 0 0" }}>
         <div className="row"><span className="small" style={{ fontWeight: 700, letterSpacing: .6, textTransform: "uppercase", color: "var(--hi)" }}>Your plan</span><span className="small" style={{ opacity: .75 }}>{IS_OWNER_APP ? PLANS.owner.name : PLANS.customer.name}</span></div>
         <div style={{ fontFamily: "var(--font-h)", fontWeight: 800, fontSize: 28, marginTop: 6 }}>{rupee(IS_OWNER_APP ? PLANS.owner.price : PLANS.customer.price)} / {PLANS.customer.period}</div>

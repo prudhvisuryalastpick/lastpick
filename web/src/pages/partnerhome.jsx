@@ -38,6 +38,10 @@ const SLIDES = [
 
 export function PartnerLanding() {
   const { config } = useApp();
+  // Play Store app: no prices while Google Play Billing is off; sign-up can be switched off by an admin
+  const noPay = IS_NATIVE && !config?.googlePlay;
+  const closed = IS_NATIVE && config?.partnerAppSignup === false;
+  const join = (type) => (closed ? navigate("/login") : signup(type));
   const stats = useStats("");
   const top = (
     <div className="shero-top">
@@ -52,7 +56,7 @@ export function PartnerLanding() {
   const packs = PLANS.owner.packs;
   return (
     <>
-      <StickerHero top={top} variant="partner" slides={SLIDES} badge="NO · COMMISSION · VERIFIED · " badgeIcon="check" onOpen={(type) => signup(type)}
+      <StickerHero top={top} variant="partner" slides={closed ? SLIDES.map((x) => ({ ...x, cta: "Log in" })) : SLIDES} badge="NO · COMMISSION · VERIFIED · " badgeIcon="check" onOpen={(type) => join(type)}
         pill={<a className="pill light" href="#/guide">Watch 1-min guide</a>}
         counts={stats ? [
           { icon: "store", n: stats.partners.total, label: "partners" },
@@ -63,33 +67,35 @@ export function PartnerLanding() {
       <SectionHead title="Who it's for" />
       <div className="catgrid">
         {HOME_TILES.map((t, k) => { const st = catStyle(t.id); return (
-          <button key={t.id} className="cattile" onClick={() => signup(t.id)}>
+          <button key={t.id} className="cattile" onClick={() => join(t.id)}>
             <PhotoSticker photos={config?.categoryPhotos?.[t.id]} icon={st.icon} bg={st.tint} fg={st.ink} size={54} rot={[-6, 4, -3, 6][k % 4]} offset={k} />
-            <b>{st.short}</b><span>Join free</span>
+            <b>{st.short}</b><span>{closed ? "Log in" : "Join free"}</span>
           </button>); })}
       </div>
       {!IS_NATIVE && <a className="playlink" href={PLAY_URLS.partner} target="_blank" rel="noreferrer"><Icon d="M5 4l14 8-14 8z" size={16} stroke={2.2} /><span><b>Get the Partner app on Google Play</b> · Android only. On iPhone, use this website.</span></a>}
       <div className="bigbanners">
-        <button className="bigban dark" onClick={() => signup()}><span><small>POST IN 1 MINUTE</small><b>Customers call you</b><em>Within 30 km, the same day</em></span><IconSticker icon="phone" bg="#FFEDD5" fg="#9A3412" size={58} rot={8} /></button>
-        <button className="bigban light" onClick={() => signup()}><span><small>0% COMMISSION</small><b>Keep every rupee</b><em>Customers pay you directly</em></span><IconSticker icon="rupeeSave" bg="#DCFCE7" fg="#15803D" size={58} rot={-6} /></button>
+        <button className="bigban dark" onClick={() => join()}><span><small>POST IN 1 MINUTE</small><b>Customers call you</b><em>Within 30 km, the same day</em></span><IconSticker icon="phone" bg="#FFEDD5" fg="#9A3412" size={58} rot={8} /></button>
+        <button className="bigban light" onClick={() => join()}><span><small>0% COMMISSION</small><b>Keep every rupee</b><em>Customers pay you directly</em></span><IconSticker icon="rupeeSave" bg="#DCFCE7" fg="#15803D" size={58} rot={-6} /></button>
       </div>
       <SectionHead title="How it works" />
       <div className="howgrid">
         {[["1", "Register free", "Your name, mobile, shop and business type. Takes 2 minutes."], ["2", "Get verified", "LastPick checks your business (KYC) before offers go live."], ["3", "Post offers", "Up to 3 a day. Customers near you see them and call you."]].map(([n, t, d]) => (
           <div key={n} className="howcard"><span className="num">{n}</span><b>{t}</b><span>{d}</span></div>))}
       </div>
+      {!noPay && <>
       <SectionHead title={`${PLANS.owner.name} · from ₹${perDay(packs[packs.length - 1])} a day`} />
       <div className="packs">
         {packs.map((o, i) => {
           const cmp = packCompare("owner", o), best = i === packs.length - 1, d = perDay(o);
           return (
-            <button key={o.days} type="button" className={"pack" + (best ? " on" : "")} onClick={() => signup()}>
+            <button key={o.days} type="button" className={"pack" + (best ? " on" : "")} onClick={() => join()}>
               {cmp && <span className={"tag " + (best ? "best" : "")}>{best ? "Best value · " : ""}Save {cmp.save}%</span>}
               <span className="grow"><span className="d" style={{ display: "block" }}>{o.days} days</span><span className="pd">{i === 0 ? `₹${d} a day · try it out` : best ? `Just ₹${d} a day` : `Under ₹${Math.ceil(d)} a day (₹${d})`}</span></span>
               <span style={{ textAlign: "right" }}>{cmp && <span className="was" style={{ display: "block" }}>{rupee(cmp.was)}</span>}<span className="pr">{rupee(o.price)}</span></span>
             </button>);
         })}
       </div>
+      </>}
       <ContactCard style={{ margin: "14px 16px 16px" }} />
     </>
   );

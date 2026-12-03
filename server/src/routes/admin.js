@@ -1,6 +1,7 @@
 // Admin panel API. "admin" (super admin) sees all of India. A "moderator" (area agent) sees only their area:
 // the states in users.regions, narrowed to users.area_cities and/or users.area_pincodes when those are set.
-import { setSetting, singleDeviceOn } from "../settings.js";
+import { partnerAppSignupOn, playBillingOn, setSetting, singleDeviceOn } from "../settings.js";
+import { googlePlayOn } from "../googleplay.js";
 import { needUser } from "../auth.js";
 import { PLAN_NAMES, notify } from "../notify.js";
 import { clearCache } from "../cache.js";
@@ -252,6 +253,7 @@ export function adminRoutes(r) {
     const s = str(ctx.query.q, 80).toLowerCase();
     const digits = s.replace(/\D/g, "");
     const plan = ["active", "expiring", "none"].includes(ctx.query.plan) ? ctx.query.plan : null;
+    const viaApp = ctx.query.via === "app"; // registered in the Partner app (Google Play): the team completes their registration
     const bf = bizFilter(ctx.query || {}, 5);
     const rows = await many(
       `SELECT b.*, c.phone, u.name AS owner_name, (SELECT count(*) FROM business_contacts c2 WHERE c2.phone = c.phone)::int AS same_phone,
@@ -269,17 +271,18 @@ export function adminRoutes(r) {
       const end = subActive({ status: b.s_status, current_period_end: b.s_end }) ? ms(b.s_end) : null;
       return !end ? "none" : end - now < 3 * DAY ? "expiring" : "active";
     };
-    return rows.filter((b) => me.canSee({ state: b.state, city: b.city, pincode: b.pincode })).filter((b) => !plan || planOf(b) === plan || (plan === "active" && planOf(b) === "expiring")).map((b) => {
+    return rows.filter((b) => me.canSee({ state: b.state, city: b.city, pincode: b.pincode })).filter((b) => !viaApp || b.via_app).filter((b) => !plan || planOf(b) === plan || (plan === "active" && planOf(b) === "expiring")).map((b) => {
       const flags = [];
       if (b.report_count >= 2) flags.push(`Reported ${b.report_count}×`);
       if (b.same_phone > 1) flags.push("Same phone as another business");
       if (Date.now() - ms(b.created_at) < 2 * DAY) flags.push("New in last 48 h");
       if (b.categories_changed_at && Date.now() - ms(b.categories_changed_at) < 7 * DAY) flags.push("Changed categories this week");
+      if (b.via_app && (b.status !== "verified" || planOf(b) === "none")) flags.push("Registered in app · contact to complete");
       return {
         id: b.id, name: b.name, ownerName: b.owner_name || "", pincode: b.pincode, liveOffers: b.live, pastOffers: b.past, plan: planOf(b), category: b.category, categories: b.categories?.length ? b.categories : [b.category],
         rating: b.rating_count ? { avg: Number(b.rating_avg), count: b.rating_count } : null, address: b.address, area: b.area, city: b.city, state: b.state,
         lat: b.lat, lng: b.lng, status: b.status, statusNote: b.status_note, reportCount: b.report_count, createdAt: ms(b.created_at), phone: maskPhone(b.phone), masked: true, flags,
-        trialEndsAt: ms(b.trial_ends_at), planUntil: subActive({ status: b.s_status, current_period_end: b.s_end }) ? ms(b.s_end) : null,
+        viaApp: b.via_app === true, trialEndsAt: ms(b.trial_ends_at), planUntil: subActive({ status: b.s_status, current_period_end: b.s_end }) ? ms(b.s_end) : null,
       };
     });
   });
@@ -408,7 +411,8 @@ export function adminRoutes(r) {
   });
 
   // Super admins: app switches (one device at a time for customers).
-  const settingsNow = async () => ({ singleDevice: await singleDeviceOn(), freeMode: await freeMode(), customerPass: await customerPassOn(), maintenance: await maintenanceSetting() });
+  const settingsNow = async () => ({ singleDevice: await singleDeviceOn(), freeMode: await freeMode(), customerPass: await customerPassOn(), maintenance: await maintenanceSetting(),
+    partnerAppSignup: await partnerAppSignupOn(), playBilling: await playBillingOn(), playBillingReady: googlePlayOn() });
   r.get("/api/admin/settings", async (ctx) => { staff(ctx); return settingsNow(); });
   // What partners name their offers and items, most used first (last 30 days): shows what to add to the dropdowns
   r.get("/api/admin/offer-names", async (ctx) => {
@@ -426,7 +430,7 @@ export function adminRoutes(r) {
 
   r.post("/api/admin/settings", async (ctx) => {
     const me = superAdmin(ctx);
-    const { singleDevice, freeMode: free, customerPass, maintenance, offerLists } = ctx.body || {};
+    const { singleDevice, freeMode: free, customerPass, maintenance, offerLists, partnerAppSignup, playBilling } = ctx.body || {};
     if (offerLists && typeof offerLists === "object") {
       // dropdown lists for posting (offer names, items, brands, festivals): stored whole, read by the apps from /api/config
       if (JSON.stringify(offerLists).length > 200000) throw bad("The lists are too long");
@@ -434,12 +438,17 @@ export function adminRoutes(r) {
       audit("offer_lists_changed", me.id, {});
       return { ...(await settingsNow()), offerLists };
     }
-    if (typeof singleDevice !== "boolean" && typeof free !== "boolean" && typeof customerPass !== "boolean" && !maintenance) throw bad("Say which switch to turn on or off");
+    if (typeof singleDevice !== "boolean" && typeof free !== "boolean" && typeof customerPass !== "boolean" && typeof partnerAppSignup !== "boolean" && typeof playBilling !== "boolean" && !maintenance) throw bad("Say which switch to turn on or off");
+    if (typeof partnerAppSignup === "boolean") await setSetting("partner_app_signup", partnerAppSignup, me.id);
+    if (typeof playBilling === "boolean") {
+      if (playBilling && !googlePlayOn()) throw precondition("Google Play payments aren't set up on the server yet (service account missing)");
+      await setSetting("play_billing", playBilling, me.id);
+    }
     if (typeof customerPass === "boolean") await setSetting("customer_pass", customerPass, me.id);
     if (maintenance && typeof maintenance === "object") { await setMaintenance(maintenance, me.id); audit("maintenance_changed", me.id, maintenance); }
     if (typeof singleDevice === "boolean") await setSetting("single_device", singleDevice, me.id);
     if (typeof free === "boolean") await setFreeMode(free, me.id);
-    audit("setting_changed", me.id, { singleDevice, freeMode: free, customerPass });
+    audit("setting_changed", me.id, { singleDevice, freeMode: free, customerPass, partnerAppSignup, playBilling });
     return settingsNow();
   });
 

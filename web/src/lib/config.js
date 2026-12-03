@@ -1,10 +1,10 @@
 // ---- Change these to rebrand or reprice the app ----
 export const APP_NAME = "LastPick";
 export const SUPPORT_EMAIL = import.meta.env?.VITE_SUPPORT_EMAIL || "support@lastpick.in";
-// LastPick's Instagram page. Empty = not created yet: the icons show "coming soon".
-// Add the links here (or as VITE_INSTAGRAM_URL) once the page exists.
+// LastPick's Instagram pages: one for partners (Partner app and partner.lastpick.in), one for customers
+// (customer app and lastpick.in). VITE_INSTAGRAM_URL overrides both.
 export const SOCIAL = {
-  instagram: import.meta.env?.VITE_INSTAGRAM_URL || "https://www.instagram.com/lastpick_partner/",
+  instagram: import.meta.env?.VITE_INSTAGRAM_URL || (import.meta.env?.VITE_APP_VARIANT === "owner" ? "https://www.instagram.com/lastpick_partner/" : "https://www.instagram.com/lastpick_customer/"),
 };
 // Shown in the footer of the apps and lastpick.in (lower case on purpose, as the owner asked).
 // From the Udyam Registration Certificate (Ministry of MSME). Shown on the About page.
@@ -43,7 +43,7 @@ export const LEGAL = {
   address: env.VITE_LEGAL_ADDRESS || COMPANY.address,
   grievanceOfficer: env.VITE_GRIEVANCE_OFFICER || COMPANY.owner,
   grievanceEmail: env.VITE_GRIEVANCE_EMAIL || SUPPORT_EMAIL,
-  grievancePhone: env.VITE_GRIEVANCE_PHONE || "+91 99660 16395",
+  grievancePhone: env.VITE_GRIEVANCE_PHONE || "", // e-mail only (no phone number shown for complaints or support)
   jurisdiction: env.VITE_LEGAL_JURISDICTION || "", // courts for disputes; default in lib/terms.js: Hyderabad, Telangana
 };
 // Bump when the privacy notice or terms change: everyone is asked to accept again. Keep in sync with functions/index.js.

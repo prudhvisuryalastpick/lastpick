@@ -2,7 +2,7 @@
 // video (sent straight to R2); customers browse Homes | Workspaces near them and call or WhatsApp the owner.
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api/index.js";
-import { Empty, NeedLogin, Spinner } from "../components.jsx";
+import { Empty, NeedLogin, Spinner, TeamWillContact, useNoPayApp } from "../components.jsx";
 import { IS_NATIVE, RENTALS, rentUnit } from "../lib/config.js";
 import { errText, rupee } from "../lib/format.js";
 import { Icon } from "../lib/icons.jsx";
@@ -59,6 +59,7 @@ function statusText(l) {
 // ------------------------------------------------------------------ owner: post or edit a listing
 export function RentalForm({ id }) {
   const { toast } = useApp();
+  const noPay = useNoPayApp(); // Play Store app, Google Play Billing off: save the listing; the team puts it live
   const [l, setL] = useState(id ? null : { kind: "home", type: "2BHK", furnishing: "semi", tenant: "family", amenities: [], photos: [], video: null });
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
@@ -163,7 +164,11 @@ export function RentalForm({ id }) {
         {live
           ? <div className="card"><b>Live till {day(l.endsAt)}, 11:59 PM</b><div className="muted small">Renew below to add more days after that.</div></div>
           : null}
-        <div className="fld"><label>{live ? "Renew for" : "Show this listing for"}</label>
+{noPay ? <>
+          <TeamWillContact kind="rental" style={{ margin: "4px 0 12px" }} />
+          <button type="button" className="btn main" disabled={busy} onClick={saveOnly}>{saving ? "Saving…" : "Save listing"}</button>
+        </> : <>
+                <div className="fld"><label>{live ? "Renew for" : "Show this listing for"}</label>
           <div className="grid2">{RENTALS.packs.map((p) => (
             <button key={p.days} type="button" className={"packbtn " + (days === p.days ? "on" : "")} aria-pressed={days === p.days} onClick={() => setDays(p.days)}><b>{p.days} days</b><span>{rupee(p.price)}</span></button>))}</div>
           <span className="hint">Counted from today (Day 1); ends at 11:59 PM on the last day. {IS_NATIVE ? "Pay once, securely with Google Play." : "Pay once, securely with Razorpay."}</span></div>
@@ -171,6 +176,7 @@ export function RentalForm({ id }) {
           {l.id && <button type="button" className="btn ghost" disabled={busy} onClick={saveOnly}>{saving ? "Saving…" : "Save"}</button>}
           <button type="button" className="btn main" disabled={busy} onClick={post}>{saving ? "Posting…" : live ? `Renew · ${rupee(pack.price)}` : `Post listing · ${rupee(pack.price)}`}</button>
         </div>
+        </>}
       </div>
     </>
   );

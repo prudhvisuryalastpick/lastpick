@@ -4,7 +4,7 @@ import { SponsoredBanner } from "./revenue.jsx";
 import { StickerHero, IconSticker, PhotoSticker } from "./hero.jsx";
 import { ContactCard } from "./contactus.jsx";
 import { Logo } from "../lib/brand.jsx";
-import { InstallTopButton, useCanInstall, useInstall, JoinedTicker, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, Disclaimer, Empty, MapView, NeedLogin, WaReplyBox, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip } from "../components.jsx";
+import { useNoPayApp, InstallTopButton, useCanInstall, useInstall, JoinedTicker, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, Disclaimer, Empty, MapView, NeedLogin, WaReplyBox, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip } from "../components.jsx";
 import { APP_NAME, CATEGORIES, IS_CUSTOMER_APP, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, PARTNER_URL, PLANS, PLAY_URLS, REPORT_REASONS, categoryOf, cityKey } from "../lib/config.js";
 import { HOME_TILES, Icon, catStyle } from "../lib/icons.jsx";
 import { RatingBadge, ReviewSheet, ReviewsBlock } from "./reviews.jsx";
@@ -725,6 +725,7 @@ export function Account() {
 }
 function AccountInner() {
   const { profile, subs, business, isStaff, refresh, toast, setMode, trial, customersFree } = useApp();
+  const noPay = useNoPayApp(); // Play Store app with Google Play Billing off: no plans or prices
   const canInstall = useCanInstall();
   const [runInstall, installUi] = useInstall();
   const [name, setName] = useState(profile?.name || "");
@@ -757,15 +758,15 @@ function AccountInner() {
         if (plan === "customer" && (IS_OWNER_APP || customersFree)) return null; // customers are free: no plan card
         const left = daysLeft(trial?.[plan]);
         const [cls, icon, title, sub] = s?.active
-          ? ["ok", "✅", `${PLANS[plan].name} · active`, `Active till ${day(s.currentPeriodEnd)} · pay again any time to add more days`]
-          : left > 0 ? ["ok", "🎁", `Extra days from ${APP_NAME} · ${left} day${left > 1 ? "s" : ""} left`, `Until ${day(trial[plan])}. Then ${PLANS[plan].name} from ${rupee(PLANS[plan].price)} for 30 days.`]
-            : plan === "owner" && business.status !== "verified" ? ["no", "⏳", "Waiting for verification", `After that, ${PLANS.owner.name} from ${rupee(PLANS.owner.price)} for 30 days.`]
-              : ["no", "⚠️", `${PLANS[plan].name} · not active`, plan === "customer" ? "Pick a plan to see businesses' numbers" : "Pick a plan to keep posting offers"];
+          ? ["ok", "✅", `${PLANS[plan].name} · active`, noPay ? `Active till ${day(s.currentPeriodEnd)}` : `Active till ${day(s.currentPeriodEnd)} · pay again any time to add more days`]
+          : left > 0 ? ["ok", "🎁", `Extra days from ${APP_NAME} · ${left} day${left > 1 ? "s" : ""} left`, noPay ? `Until ${day(trial[plan])}.` : `Until ${day(trial[plan])}. Then ${PLANS[plan].name} from ${rupee(PLANS[plan].price)} for 30 days.`]
+            : plan === "owner" && business.status !== "verified" ? ["no", "⏳", "Waiting for verification", noPay ? "Our team will contact you soon to complete your registration." : `After that, ${PLANS.owner.name} from ${rupee(PLANS.owner.price)} for 30 days.`]
+              : ["no", "⚠️", `${PLANS[plan].name} · not active`, noPay ? "Our team will contact you soon to complete your registration." : plan === "customer" ? "Pick a plan to see businesses' numbers" : "Pick a plan to keep posting offers"];
         return (
           <div key={plan} className={"status " + cls} style={{ margin: "0 14px 12px", background: "#fff", boxShadow: "var(--shadow)" }}>
             <span className="mic" style={{ width: 40, height: 40, borderRadius: 12, display: "grid", placeItems: "center", flex: "none", background: cls === "ok" ? "var(--ok-soft)" : "var(--warn-soft)", color: cls === "ok" ? "var(--ok)" : "var(--warn)" }}><Icon d={cls === "ok" ? (s?.active ? "check" : "gift") : "clock"} size={20} stroke={2.2} /></span>
             <div className="grow"><b>{title}</b><div className="muted small">{sub}</div></div>
-            <a className="btn ghost sm" href={"#/plans" }>{s?.active ? "Renew" : "Plans"}</a>
+            {!noPay && <a className="btn ghost sm" href={"#/plans" }>{s?.active ? "Renew" : "Plans"}</a>}
           </div>
         );
       })}
@@ -784,7 +785,7 @@ function AccountInner() {
 
       <MenuGroup title="Your LastPick" items={[
         !IS_NATIVE && ["install", "Get the app on Google Play · Android only", IS_OWNER_APP ? PLAY_URLS.partner : PLAY_URLS.customer, IS_OWNER_APP ? "#FFEAD5" : "#E4F5F2", IS_OWNER_APP ? "#3B1606" : "#0F6E5C", true],
-        !(IS_CUSTOMER_APP && customersFree) && ["card", "Plans and pricing", "#/plans"],
+        !(IS_CUSTOMER_APP && customersFree) && !noPay && ["card", "Plans and pricing", "#/plans"],
         IS_CUSTOMER_APP ? ["store", "Own a business? Get LastPick Partner", PLAY_URLS.partner, "#FFF1E0", "#B35A00", true]
           : IS_OWNER_APP ? ["store", "Business profile", "#/owner/business"]
             : ["store", business ? "Switch to owner mode" : "Post offers as a business owner", () => { setMode("owner"); navigate("/owner"); }, "#FFF1E0", "#B35A00"],

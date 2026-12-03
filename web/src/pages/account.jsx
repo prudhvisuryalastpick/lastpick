@@ -2,7 +2,7 @@ import { Logo } from "../lib/brand.jsx";
 import { useEffect, useRef, useState } from "react";
 import { AdminRevenue } from "./revenue.jsx";
 import { api, isLive, canBuyInApp } from "../api/index.js";
-import { useInstall, TICKET_DAYS, TicketHint, BackButton, Empty, NeedLogin, PlanBar, PlanCard, Sheet, Spinner, useLive } from "../components.jsx";
+import { useInstall, TICKET_DAYS, TicketHint, BackButton, Empty, NeedLogin, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, useLive, useNoPayApp } from "../components.jsx";
 import { APP_NAME, INDIAN_STATES, IS_ADMIN_APP, IS_CUSTOMER_APP, IS_NATIVE, IS_OWNER_APP, PLANS, SUPPORT_EMAIL, planLabel, categoryOf, perDay, packCompare, cheapestPerDay, CATEGORIES, BUS_PACKS, ADS_PACKS } from "../lib/config.js";
 import { isInstalled } from "../lib/install.js";
 import { Icon } from "../lib/icons.jsx";
@@ -14,7 +14,21 @@ import { AdminSupport } from "./impact.jsx";
 // No free version. One Razorpay payment = 30 days (no auto-renewal: pay again to add 30 more days).
 // Admins can still turn plans on by hand in Admin → Plans (e.g. after a UPI transfer).
 export function Subscribe({ plan }) { return <Plans plan={plan} />; }
-export function Plans({ plan: initial }) {
+// Play Store app with Google Play Billing off: no plans, prices or buy buttons, only the plan status.
+export function Plans(props) {
+  const noPay = useNoPayApp();
+  const { session, business, isOwner } = useApp();
+  if (!noPay) return <PlansInner {...props} />;
+  const active = !!session && IS_OWNER_APP && business?.status === "verified" && isOwner;
+  return (
+    <>
+      <div style={{ position: "relative", height: 62 }}><BackButton /></div>
+      {session && IS_OWNER_APP && business?.status === "verified" && <PlanBar topUp={false} />}
+      {!active && <TeamWillContact kind={session && business ? "plan" : "register"} />}
+    </>
+  );
+}
+function PlansInner({ plan: initial }) {
   const { session, subs, profile, business, trial, refresh, config, toast, customersFree } = useApp();
   const [plan, setPlan] = useState(PLANS[initial] ? initial : IS_OWNER_APP ? "owner" : "customer");
   const [days, setDays] = useState(30);

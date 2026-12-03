@@ -80,12 +80,15 @@ jobs:
             "android": { "allowMixedContent": false },
             "plugins": { "SplashScreen": { "launchShowDuration": 1200, "backgroundColor": "#ffffff", "showSpinner": false } } }
           EOF
+          # partner app: no location at all (the shop location comes from its pincode and address, set once in
+          # Business profile), so no location plugin and no location permission in the Play Store listing
+          if [ "${{ matrix.variant }}" = owner ]; then npm uninstall --no-audit --no-fund @capacitor/geolocation; fi
           npx cap add android
           # app icons (LP logo). This step runs inside web/, so the folder is one level up.
           test -d ../android-assets/${{ matrix.variant }}/res || { echo "::error::Missing app icons in android-assets/${{ matrix.variant }}"; exit 1; }
           cp -r ../android-assets/${{ matrix.variant }}/res/* android/app/src/main/res/
-          # location permission for "Near me" and "Use my location"
-          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />#' android/app/src/main/AndroidManifest.xml
+          # location permission for "Near me" and "Use my location" (customer app only)
+          [ "${{ matrix.variant }}" = owner ] || sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />#' android/app/src/main/AndroidManifest.xml
           # partner app: Google Play payments (our own small plugin, Play Billing Library 8)
           if [ "${{ matrix.variant }}" = owner ]; then
             main=$(find android/app/src/main/java -name MainActivity.java | head -1)

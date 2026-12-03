@@ -15,3 +15,10 @@ export async function setSetting(key, value, by) {
 // ---- One device at a time for customers. On unless an admin switches it off. ----
 // (Partner and admin logins are always one device at a time.)
 export const singleDeviceOn = async () => (await getSetting("single_device", true)) !== false;
+
+// ---- Partner app on Google Play ----
+// Registration from the Partner Play Store app (the website always allows it). On unless an admin switches it off.
+export const partnerAppSignupOn = async () => (await getSetting("partner_app_signup", true)) !== false;
+// Google Play Billing inside the apps. Off until the Google payments profile (BillDesk) is approved: the apps then
+// show no prices or buy buttons at all, and partners pay on the website (Razorpay). The billing code stays in place.
+export const playBillingOn = async () => (await getSetting("play_billing", false)) === true;

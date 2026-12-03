@@ -4,7 +4,7 @@ import { install, isInstalled, onInstallChange } from "./lib/install.js";
 import { api } from "./api/index.js";
 import { Icon, catStyle } from "./lib/icons.jsx";
 import { clockIST, discount, distanceKm, hoursText, timerText, kmText, rupee, timeLeft, isJob } from "./lib/format.js";
-import { navigate, useApp, useNow } from "./state.jsx";
+import { goBack, navigate, useApp, useNow } from "./state.jsx";
 import { msToNextSlot, quoteForOffer, stripQuotes } from "./lib/quotes.js";
 
 export const Spinner = () => <div className="spinner" aria-label="Loading" />;
@@ -268,14 +268,18 @@ export function OtpBoxes({ value, onChange, state, id, autoFocus }) {
 export function Sheet({ onClose, children }) {
   useEffect(() => {
     const k = (e) => e.key === "Escape" && onClose();
+    const back = (e) => { e.preventDefault(); onClose(); }; // Android phone back closes the sheet first
     window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
+    window.addEventListener("lp:back", back);
+    return () => { window.removeEventListener("keydown", k); window.removeEventListener("lp:back", back); };
   }, [onClose]);
   return <div className="overlay" onClick={(e) => e.target === e.currentTarget && onClose()}><div className="sheet">{children}</div></div>;
 }
 
+// Back: the previous page in the app; with none (opened from a link, a fresh start), "to" or the page's parent.
 export function BackButton({ to }) {
-  return <button className="back" aria-label="Back" onClick={() => (to ? navigate(to) : window.history.length > 1 ? window.history.back() : navigate("/"))}><Icon d="back" size={20} stroke={2.2} /></button>;
+  const { session } = useApp();
+  return <button className="back" aria-label="Back" onClick={() => goBack({ fallback: to, loggedIn: !!session }) || navigate("/")}><Icon d="back" size={20} stroke={2.2} /></button>;
 }
 
 // Requires login; otherwise shows a prompt that returns here after login.
@@ -453,11 +457,32 @@ export function InstallTopButton() {
   );
 }
 
+// ---------- Play Store apps with no payments ----------
+// While Google Play Billing is off (admin switch, until the Google payments profile is approved) the Play Store
+// apps show no plans, prices or buy buttons at all. Partners pay on the website (Razorpay); partners who register
+// in the app are contacted by the LastPick team to complete their registration.
+export function useNoPayApp() { const { config } = useApp(); return IS_NATIVE && !config?.googlePlay; }
+const TEAM_MSG = {
+  register: ["Thank you for registering! 🎉", "Our team will contact you soon to complete your registration. You can post offers once this is done."],
+  plan: ["Almost there", "Our team will contact you soon to complete your registration. You can post offers once this is done."],
+  rental: ["Our team will contact you", "To put your listing live, our team will contact you soon to complete it."],
+};
+export function TeamWillContact({ kind = "register", style }) {
+  const [t, d] = TEAM_MSG[kind] || TEAM_MSG.register;
+  return (
+    <div className="teamcard" role="status" style={style}>
+      <span className="tci" aria-hidden="true"><Icon d="headset" size={22} stroke={2} /></span>
+      <div><b>{t}</b><div className="small">{d}</div><div className="small muted" style={{ marginTop: 6 }}>Questions? <a className="link" href={"mailto:" + SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a></div></div>
+    </div>
+  );
+}
+
 // ---------- Partner plan bar: one bar for the current plan, at the top of the partner's screens ----------
 // The day of payment is Day 1 and a plan runs till 11:59 PM (India time) on its last day.
 const IST_MS = 19800000;
 const istDayNo = (t) => Math.floor((t + IST_MS) / 86400000);
-const shortDay = (ts) => new Date(ts).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+const shortDay = (ts) => new Date(ts).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata",
+  ...(new Date(ts).getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
 export function planBarState({ sub, trialEnd, freeMode, now = Date.now() }) {
   if (sub?.active && sub.currentPeriodEnd > now) {
     const left = istDayNo(sub.currentPeriodEnd) - istDayNo(now) + 1;
@@ -473,6 +498,7 @@ export function planBarState({ sub, trialEnd, freeMode, now = Date.now() }) {
 }
 export function PlanBar({ topUp = true }) {
   const { subs, trial, config, business } = useApp();
+  const noPay = useNoPayApp();
   const now = useNow(60000);
   const st = planBarState({ sub: subs?.owner, trialEnd: trial?.owner, freeMode: !!config?.freeMode, now });
   if (st.kind === "pro" && business?.category === "ads") st.title = `Local ads · ${st.packDays === 1 ? "1 day" : `${st.packDays || ""} days`}`;
@@ -493,8 +519,8 @@ export function PlanBar({ topUp = true }) {
       <div className="pbsub">
         <span>{hourly ? `24 hours · ends ${shortDay(st.until)}, ${endTime}` : st.kind === "pro" ? `${st.dayNo ? `Day ${st.dayNo} of ${st.total} · ` : ""}till ${shortDay(st.until)}, 11:59 PM`
           : st.kind === "free" ? `Till ${shortDay(st.until)}, 11:59 PM`
-            : st.freeMode ? "Posting is free right now" : (business?.category === "ads" ? "Pick 1, 5, 15 or 30 days to post your ad" : business?.category === "bus" ? "Pick 15 or 30 days to post offers" : "Pick 5, 15 or 30 days to post offers")}</span>
-        {topUp && <a href="#/plans">{st.kind === "pro" ? "Top up" : "See packs"}</a>}
+            : st.freeMode ? "Posting is free right now" : noPay ? "Our team will contact you to complete it" : (business?.category === "ads" ? "Pick 1, 5, 15 or 30 days to post your ad" : business?.category === "bus" ? "Pick 15 or 30 days to post offers" : "Pick 5, 15 or 30 days to post offers")}</span>
+        {topUp && !noPay && <a href="#/plans">{st.kind === "pro" ? "Top up" : "See packs"}</a>}
       </div>
     </div>
   );
