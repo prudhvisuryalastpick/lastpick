@@ -244,7 +244,7 @@ test("partner: business, verification, offers, daily limit", async () => {
   // a sale line (type of offer + discount + brands), a festival tag, and a later start: saved as "scheduled"
   assert.equal((await p.post("/api/owner/offers", { title: "Third", category: "stay", items: [{ n: "Deluxe room", t: "flat", d: 0 }], endsAt: ends })).status, 400);
   const third = await p.post("/api/owner/offers", { title: "Third", category: "stay", items: [{ n: "Deluxe room", t: "flat", d: 20, b: "All brands" }, { n: "Suite", t: "b1g1" }],
-    festival: "Diwali", startsAt: soon(30), endsAt: ends });
+    festival: "Diwali", startsAt: Date.now() + 30 * 60000, endsAt: Date.now() + 6 * 3600000 }); // hotels run 24x7: times work at any hour
   assert.equal(third.status, 200, JSON.stringify(third.data));
   assert.equal(third.data.scheduled, true);
   const mine = (await p.get("/api/owner/offers")).data.find((x) => x.id === third.data.id);
