@@ -136,6 +136,8 @@ jobs:
         working-directory: web/android
         run: ./gradlew assembleRelease bundleRelease --no-daemon
 
+      - name: Signing fingerprint (compare with Play Console → App integrity → Upload key)
+        run: keytool -printcert -jarfile web/android/app/build/outputs/bundle/release/*.aab | grep -E "SHA1:|Owner:" | sed 's/^/${{ matrix.appId }}  /'
       - uses: actions/upload-artifact@v4
         with:
           name: lastpick-${{ matrix.variant }}-release
