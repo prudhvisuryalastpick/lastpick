@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useRef, useCallback, useContext, useEffect, useState } from "react";
 import { api, finishGooglePurchases } from "./api/index.js";
 import { DEFAULT_LOCATION, IS_OWNER_APP, MAJOR_CITIES, cityKey } from "./lib/config.js";
 import { distanceKm } from "./lib/format.js";
@@ -230,7 +230,13 @@ export function AppProvider({ children }) {
   // Live location: asked when the app opens, kept up to date while it's open (watchPosition), and asked again
   // whenever the app comes back to the screen. Offers are always for within 30 km of here.
   const [locTry, setLocTry] = useState(0);
-  const retryLocation = useCallback(() => { setLocationStatus((s) => (s === "granted" ? s : "asking")); setLocTry((n) => n + 1); }, []);
+  const webFix = useRef(null); // set by the effect below: asks the browser for a position (precise first, then approximate)
+  const retryLocation = useCallback(() => {
+    setLocationStatus((s) => (s === "granted" ? s : "asking"));
+    // iPhone Safari shows its "Allow location?" question only when asked straight from a tap, so ask here first
+    if (webFix.current) webFix.current();
+    setLocTry((n) => n + 1);
+  }, []);
   useEffect(() => {
     // In the Play Store apps use the phone's own GPS (Capacitor Geolocation plugin): the web view's location can keep
     // handing back one old stored position. In a browser use navigator.geolocation. Always ask for a fresh fix.
@@ -253,6 +259,14 @@ export function AppProvider({ children }) {
       setLocationStatus(denied ? "denied" : "unavailable");
     };
     const opts = { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 };
+    // Browsers (iPhone above all): a precise GPS fix often times out indoors. Try precise for 10 s, then accept an
+    // approximate or recent position (Wi-Fi / mobile network, up to 5 minutes old). Only "denied" stops it.
+    const PRECISE = { enableHighAccuracy: true, maximumAge: 60000, timeout: 10000 };
+    const ROUGH = { enableHighAccuracy: false, maximumAge: 300000, timeout: 20000 };
+    const askWeb = () => navigator.geolocation.getCurrentPosition(ok, (e) => {
+      if (e?.code === 1) return fail(e);
+      navigator.geolocation.getCurrentPosition(ok, fail, ROUGH);
+    }, PRECISE);
     if (nativeGeo) {
       let id = null, alive = true;
       (async () => {
@@ -263,16 +277,23 @@ export function AppProvider({ children }) {
             if (asked && asked.location !== "granted" && asked.coarseLocation !== "granted") { fail({ code: 1 }); return; }
           }
           if (!alive) return;
-          ok(await nativeGeo.getCurrentPosition(opts));
+          // precise GPS for 10 s, then an approximate or recent position (Wi-Fi / mobile network) instead of failing
+          try { ok(await nativeGeo.getCurrentPosition({ enableHighAccuracy: true, maximumAge: 60000, timeout: 10000 })); }
+          catch (e1) {
+            if (/denied|permission/i.test(String(e1?.message || ""))) throw e1;
+            ok(await nativeGeo.getCurrentPosition({ enableHighAccuracy: false, maximumAge: 300000, timeout: 20000 }));
+          }
         } catch (e) { fail(e); }
         if (!alive) return;
-        try { id = await nativeGeo.watchPosition(opts, (p, err) => (p ? ok(p) : fail(err))); } catch { /* the first fix is enough */ }
+        try { id = await nativeGeo.watchPosition(opts, (p, err) => (p ? ok(p) : (/denied|permission/i.test(String(err?.message || "")) ? fail(err) : null))); } catch { /* the first fix is enough */ }
         if (!alive && id) nativeGeo.clearWatch({ id });
       })();
       return () => { alive = false; if (id) nativeGeo.clearWatch({ id }); };
     }
-    navigator.geolocation.getCurrentPosition(ok, fail, opts);
-    const watch = navigator.geolocation.watchPosition(ok, fail, opts);
+    webFix.current = askWeb;
+    askWeb();
+    // keep it fresh while the app is open; a failed update never undoes a position we already have
+    const watch = navigator.geolocation.watchPosition(ok, (e) => { if (e?.code === 1) fail(e); }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 60000 });
     return () => navigator.geolocation.clearWatch(watch);
   }, [locTry]);
   // back on screen (e.g. after turning location on in settings): try again

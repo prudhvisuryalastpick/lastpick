@@ -262,6 +262,47 @@ export function AllDayNote({ category }) {
   );
 }
 
+// How to turn location on, for the phone and browser in use. iPhones never ask again after "Don't Allow",
+// so the steps there go through Settings.
+export const IS_IPHONE = typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+export function LocationHelp({ denied }) {
+  if (IS_IPHONE && !IS_NATIVE) {
+    const chrome = /CriOS/.test(navigator.userAgent);
+    return (
+      <div className="lochelp">
+        <b>{denied ? "Location is blocked on this iPhone. To allow it:" : "On iPhone, if nothing happens:"}</b>
+        <ol>
+          <li>Open <b>Settings → Privacy & Security → Location Services</b> and turn it <b>On</b>.</li>
+          <li>On the same screen tap <b>{chrome ? "Chrome" : "Safari Websites"}</b> → choose <b>While Using the App</b>, and turn on <b>Precise Location</b>.</li>
+          {!chrome && <li>Back in Safari, tap <b>aA</b> (or ⋯) in the address bar → <b>Website Settings</b> → <b>Location</b> → <b>Allow</b>.</li>}
+          <li>Come back here and tap the button again.</li>
+        </ol>
+      </div>
+    );
+  }
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+  const laptop = !IS_NATIVE && !/Android|iPhone|iPad|iPod|Mobile/.test(ua) && !(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (laptop) {
+    const mac = /Macintosh|Mac OS X/.test(ua);
+    return (
+      <div className="lochelp">
+        <b>{denied ? "Location is blocked on this computer. To allow it:" : "On a laptop, if nothing happens:"}</b>
+        <ol>
+          <li>Click the <b>🔒 lock</b> (or the location icon) at the left of the address bar → <b>Location</b> → <b>Allow</b>.</li>
+          {mac
+            ? <li>Open <b>System Settings → Privacy & Security → Location Services</b>, turn it <b>On</b>, and tick your browser (Chrome or Safari).</li>
+            : <li>Open Windows <b>Settings → Privacy & security → Location</b>: turn on <b>Location services</b> and <b>Let apps access your location</b> (and <b>Let desktop apps access your location</b>).</li>}
+          <li>Keep <b>Wi-Fi turned on</b>: laptops find their location from nearby Wi-Fi networks.</li>
+          <li>Reload this page and click the button again.</li>
+        </ol>
+      </div>
+    );
+  }
+  return <div className="lochelp">{denied
+    ? <>Location is blocked for this app. Tap the 🔒 lock (or ⋮) next to the address → <b>Permissions</b> → <b>Location</b> → <b>Allow</b>, then tap the button again. In the Play Store app: phone <b>Settings → Apps → LastPick → Permissions → Location → Allow</b>.</>
+    : <>Turn on Location (GPS) on your phone, then tap the button below.</>}</div>;
+}
+
 export function Toggle({ on, onChange, title, sub }) {
   return (
     <div className="toggle">

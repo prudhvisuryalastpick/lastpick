@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, isLive } from "./api/index.js";
-import { Empty, QuoteStrip, Spinner } from "./components.jsx";
+import { Empty, LocationHelp, QuoteStrip, Spinner } from "./components.jsx";
 import { Account, Contacts, Home, MapPage, OfferPage, CategoryPage } from "./pages/customer.jsx";
 import { OwnerRentals, RentalDetail, RentalForm, RentalsPage } from "./pages/rentals.jsx";
 import { CompressHelp } from "./pages/compresshelp.jsx";
@@ -213,7 +213,7 @@ function LocationPrompt({ partner }) {
         <p>{APP_NAME} works based on your location. {partner
           ? "We use it to place your shop on the map and show your offers to customers within 30 km."
           : "We use it to show you offers from businesses within 30 km of where you are."} Without it, the app can't show {partner ? "your shop to customers" : "offers near you"}.</p>
-        {!denied && <div className="locprompt-help">Turn on Location (GPS) on your phone, then tap the button below.</div>}
+        <LocationHelp denied={denied} />
         <button className="btn main" onClick={retryLocation}>Turn on location</button>
         <button className="link" style={{ marginTop: 10 }} onClick={later}>Not now</button>
         <div className="muted small" style={{ marginTop: 10 }}>Your location stays on your phone and is never saved.</div>

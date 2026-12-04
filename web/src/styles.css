@@ -1381,3 +1381,5 @@ button.maint-back:disabled { opacity: .85; }
 .leadrow .lc.fresh em { position: absolute; top: -8px; right: -4px; font-style: normal; font-size: 9.5px; font-weight: 800; color: #fff; background: #DC2626; padding: 1px 5px; border-radius: 999px; white-space: nowrap; }
 .lr-live { color: #15803D; font-weight: 700; }
 .lr-live::before { content: "● "; font-size: 9px; vertical-align: 1px; }
+.lochelp { text-align: left; font-size: 13.5px; line-height: 1.45; padding: 12px 14px; border-radius: 14px; background: var(--soft); color: var(--ink); margin: 10px 0 4px; }
+.lochelp ol { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; }
