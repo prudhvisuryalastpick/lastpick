@@ -52,6 +52,13 @@ export const offerSummary = (o) => ({
   endsAt: o.endsAt, businessName: o.business.name, area: o.business.area, city: o.business.city,
 });
 
+// partner shop details change requests (details are locked after registration)
+export const CHANGE_FIELDS = ["name", "phone", "address", "area", "other"];
+export const mapChangeRequest = (r) => ({
+  id: r.id, businessId: r.business_id, field: r.field, details: r.details, reason: r.reason, status: r.status, note: r.note || "",
+  createdAt: ms(r.created_at), decidedAt: ms(r.decided_at),
+  ...(r.business_name !== undefined ? { businessName: r.business_name, city: r.city, current: r.current_value ?? null } : {}),
+});
 export const mapReview = (r) => ({
   id: r.id, businessId: r.business_id, customerId: r.customer_id, name: r.name, rating: r.rating, text: r.text, offerTitle: r.offer_title,
   status: r.status, edited: r.edited, createdAt: ms(r.created_at), reply: r.reply_text ? { text: r.reply_text, at: ms(r.reply_at) } : null,

@@ -46,6 +46,7 @@ export const PARTNER_FAQ = [
     ["Why do you need my photo?", "For KYC. It's seen only by you and the LastPick team, never by customers."],
     ["What does KYC in progress mean?", "Our team is checking your business. You can post offers once it's verified."],
     ["How long does verification take?", "Usually within 1–2 working days. You get an e-mail when your business is approved."],
+    ["Can I change my shop name, address or contact number?", "These details are locked after you register, to protect customers. In Business profile, tap Request a change, write the new details and the reason. Our team checks it and updates your shop. Video KYC will be done by the LastPick team for the trust of customers."],
     ["How do I set my shop location?", "When you register, enter your shop pincode and address. State, city and areas fill in, and we place your shop on the map from them. No GPS needed, so you can register from home. After that, only LastPick support can change it."],
   ]],
   ["Posting offers", [

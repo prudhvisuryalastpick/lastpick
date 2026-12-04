@@ -7,7 +7,7 @@ import { freeMode, planActive } from "../plans.js";
 import { partnerAppSignupOn } from "../settings.js";
 import { limit } from "../ratelimit.js";
 import { olderHistoryCsv } from "../history.js";
-import { audit, mapBusiness, mapOffer, mapReview, needConsent, offerSelect } from "../shared.js";
+import { CHANGE_FIELDS, audit, mapBusiness, mapChangeRequest, mapOffer, mapReview, needConsent, offerSelect } from "../shared.js";
 import {
   POSTING_HOURS, closingTimeIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, postsPerDay, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
 } from "../util.js";
@@ -70,10 +70,14 @@ export function partnerRoutes(r) {
       const pt = await locateShop({ address: fields[4], area: fields[5], city, state: fields[7], pincode });
       if (pt) { fields[10] = pt.lat; fields[11] = pt.lng; }
     }
-    let isNew = false;
+    let isNew = false, locked = false;
     await tx(async (c) => {
-      const prev = (await c.query("SELECT categories, pincode, lat, lng, state, city, city_key FROM businesses WHERE id = $1 FOR UPDATE", [u.id])).rows[0];
+      const prev = (await c.query("SELECT b.categories, b.pincode, b.lat, b.lng, b.state, b.city, b.city_key, b.name, b.address, b.area, b.status, k.phone FROM businesses b LEFT JOIN business_contacts k ON k.business_id = b.id WHERE b.id = $1 FOR UPDATE OF b", [u.id])).rows[0];
       isNew = !prev;
+      // shop details are locked after registration, to protect customers: name, contact number, address and area stay
+      // as registered (a partner sends a change request; the LastPick team changes them). A rejected registration can be fixed.
+      locked = !!prev && prev.status !== "rejected";
+      if (locked) { fields[0] = prev.name; fields[4] = prev.address; fields[5] = prev.area; }
       if (prev) {
         const changed = [...prev.categories].sort().join() !== [...categories].sort().join();
         // the category is fixed after registration; only the LastPick team can change it (admin panel)
@@ -90,13 +94,37 @@ export function partnerRoutes(r) {
         await c.query(`INSERT INTO businesses (id, name, category, categories, about, address, area, city, state, city_key, pincode, lat, lng, via_app)
                        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`, [u.id, ...fields, b.viaApp === true]);
       }
-      await c.query(`INSERT INTO business_contacts (business_id, phone, whatsapp) VALUES ($1, $2, $3)
+      if (!(locked && prev.phone)) await c.query(`INSERT INTO business_contacts (business_id, phone, whatsapp) VALUES ($1, $2, $3)
                      ON CONFLICT (business_id) DO UPDATE SET phone = $2, whatsapp = $3, updated_at = now()`, [u.id, phone, b.whatsapp !== false]);
     });
     clearCache("feed:"); clearCache("cities:");
     if (isNew) await notify(u.id, "business_received", { business: name });
     return myBusiness(u.id);
   });
+
+  // ---------- locked shop details: change requests (the LastPick team checks and changes them) ----------
+  r.get("/api/business/change-requests", async (ctx) => {
+    const u = needUser(ctx);
+    const rows = await many("SELECT * FROM business_change_requests WHERE business_id = $1 ORDER BY created_at DESC LIMIT 20", [u.id]);
+    return rows.map(mapChangeRequest);
+  });
+  r.post("/api/business/change-requests", async (ctx) => {
+    const u = needUser(ctx);
+    const biz = await one("SELECT id FROM businesses WHERE id = $1", [u.id]);
+    if (!biz) throw precondition("Register your business first.");
+    const field = CHANGE_FIELDS.includes(ctx.body?.field) ? ctx.body.field : null;
+    if (!field) throw bad("Choose what you want to change");
+    const details = str(ctx.body?.details, 500);
+    const reason = str(ctx.body?.reason, 300);
+    if (details.length < 3) throw bad("Write the new details");
+    if (reason.length < 3) throw bad("Write the reason for the change");
+    await limit(u.id, "changeRequest", 5, 86400, "You've sent 5 requests today. Our team will get back to you.");
+    const open = await one("SELECT id FROM business_change_requests WHERE business_id = $1 AND field = $2 AND status = 'open'", [u.id, field]);
+    if (open) throw precondition("You already have a request for this waiting. Our team will get back to you.");
+    const row = (await q("INSERT INTO business_change_requests (business_id, field, details, reason) VALUES ($1, $2, $3, $4) RETURNING *", [u.id, field, details, reason])).rows[0];
+    await audit("change_requested", u.id, { field });
+    return mapChangeRequest(row);
+  }, { limit: "write" });
 
   // ---------- offers ----------
   r.get("/api/owner/offers", async (ctx) => {

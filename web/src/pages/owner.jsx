@@ -59,6 +59,7 @@ function KycCard() {
       ? ["Mobile number", profile?.phoneVerified ? "✓ Verified" : "⚠️ Mobile number is not verified (verify in Account)", profile?.phoneVerified ? "var(--ok)" : "var(--warn)"]
       : ["Mobile number", profile?.phone ? "✓ Added" : "Not added", profile?.phone ? "var(--ok)" : "var(--warn)"],
     ["Business details & location", "✓ Sent", "var(--ok)"],
+    ["Video KYC by LastPick team", "We'll call you", "var(--warn)"],
     ["KYC check by LastPick", "In progress", "var(--warn)"],
   ];
   return (
@@ -66,6 +67,7 @@ function KycCard() {
       <div style={{ background: "#FFF7ED", border: "1px solid #FED7AA", borderRadius: 16, padding: 14, color: "#7C2D12" }}>
         <b style={{ fontSize: 15 }}>We're checking your business</b>
         <div className="small" style={{ marginTop: 6, lineHeight: 1.5 }}>Your KYC is in progress. You can finish your shop profile now. Your offers go live for customers once we verify you. We'll e-mail you as soon as it's done.</div>
+        <div className="small" style={{ marginTop: 6, lineHeight: 1.5, fontWeight: 600 }}>🎥 {VIDEO_KYC_TEXT}</div>
       </div>
       <div style={{ background: "#fff", borderRadius: 16, padding: "4px 14px" }}>
         {rows.map(([a, b, c]) => <div key={a} className="row" style={{ padding: "11px 0", borderBottom: "1px solid var(--soft)", fontSize: 13.5 }}><span>{a}</span><b style={{ color: c }}>{b}</b></div>)}
@@ -932,6 +934,107 @@ export function BusinessPage() {
   return <NeedLogin why="Log in to manage your business"><BusinessForm /></NeedLogin>;
 }
 
+// ------------------------------------------------------------------ Locked shop details + change request
+export const VIDEO_KYC_TEXT = "Video KYC will be done by the LastPick team for the trust of customers.";
+const CHANGE_OPTIONS = [["address", "Shop address"], ["name", "Business name"], ["phone", "Contact number for customers"], ["area", "Area"], ["other", "Something else"]];
+const CHANGE_HINTS = { address: "New shop number, street, area, city, pincode", name: "New business name, as on your name board", phone: "New contact number for customers", area: "New area or locality", other: "What should change?" };
+function LockedRow({ label, value }) {
+  return <div className="fld"><label>{label}</label><div className="locked-field" aria-label={`${label} (locked)`}><span>{value || "–"}</span><span aria-hidden="true">🔒</span></div></div>;
+}
+function LockedProfile({ business, needsConsent, termsDoc, setTermsDoc, agree, setAgree }) {
+  const { profile, refresh, toast } = useApp();
+  const [asking, setAsking] = useState(false);
+  const [mine, setMine] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const loadMine = () => api.myChangeRequests().then(setMine).catch(() => {});
+  useEffect(() => { loadMine(); }, []);
+  const phone = business.phone || profile?.phone || "";
+  const agreeNow = async () => {
+    setBusy(true);
+    try { await api.recordConsent("partner", { items: ["genuine-offers", "categories", "licences", "number-visible", "customer-data-use"], readFull: true, docText: termsDoc.text, docHash: termsDoc.hash }); await refresh(); toast("Thank you. Agreement saved."); } catch (e) { toast(errText(e)); }
+    setBusy(false);
+  };
+  const label = Object.fromEntries(CHANGE_OPTIONS);
+  return (
+    <>
+      <div style={{ position: "relative", height: 54 }}><BackButton to="/account" /></div>
+      <div className="page-h" style={{ paddingTop: 0 }}><h1 className="title">Business profile</h1>
+        <div className="muted">Customers see these details on your offers</div></div>
+      <StatusBanner />
+      <div className="form" style={{ paddingTop: 12 }}>
+        <div className="banner" style={{ margin: 0, alignItems: "flex-start" }}><span aria-hidden="true">🔒</span><span>
+          <b>Your shop details are locked to protect customers.</b> To change them, send a change request.<br />
+          <span className="small">🎥 {VIDEO_KYC_TEXT}</span></span></div>
+        <LockedRow label="Business name" value={business.name} />
+        <div className="fld"><label>Main category</label><div className="locked-field" aria-label="Category (locked)"><span>{categoryOf(business.category)?.label}</span><span aria-hidden="true">🔒</span></div>
+          <span className="hint">Picked once when you joined. To change it, e-mail <a className="link" href={"mailto:" + SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a>.</span></div>
+        <LockedRow label="Contact number for customers" value={phone ? prettyPhone(phone) : ""} />
+        <LockedRow label="Shop address" value={business.address} />
+        <LockedRow label="Area" value={business.area} />
+        <div className="two">
+          <LockedRow label="City / district" value={business.city} />
+          <LockedRow label="State" value={business.state} />
+        </div>
+        <LockedRow label="Pincode" value={business.pincode} />
+        <button type="button" className="btn main" onClick={() => setAsking(true)}>Request a change</button>
+        {mine.length > 0 && (
+          <div style={{ background: "#fff", borderRadius: 16, padding: "4px 14px" }}>
+            <div className="small" style={{ fontWeight: 700, padding: "10px 0 4px" }}>Your change requests</div>
+            {mine.slice(0, 5).map((r) => (
+              <div key={r.id} className="row" style={{ padding: "10px 0", borderTop: "1px solid var(--soft)", fontSize: 13.5, alignItems: "flex-start", gap: 10 }}>
+                <span>{label[r.field] || r.field}<div className="muted small">{r.details}</div>{r.note ? <div className="muted small">Team: {r.note}</div> : null}</span>
+                <b style={{ color: r.status === "done" ? "var(--ok)" : r.status === "rejected" ? "var(--bad)" : "var(--warn)", flex: "none" }}>{r.status === "done" ? "✓ Done" : r.status === "rejected" ? "Not changed" : "Waiting"}</b>
+              </div>))}
+          </div>)}
+        {needsConsent && <>
+          <div className="muted small" style={{ marginTop: 4 }}>Please read your updated Partner Agreement for <b>{categoryOf(business.category)?.label}</b> businesses to the end.</div>
+          <TermsBox key={business.category} title={partnerTermsTitle(business.category)} sections={partnerTermsSections(business.category)} getText={() => partnerTermsText(business.category)} read={!!termsDoc && termsDoc.category === business.category} onRead={(doc) => setTermsDoc({ ...doc, category: business.category })} />
+          <label className="toggle" style={{ cursor: "pointer", justifyContent: "flex-start", alignItems: "flex-start" }}>
+            <input type="checkbox" aria-label="I agree to the business terms" disabled={!termsDoc} checked={agree && !!termsDoc} onChange={(e) => setAgree(e.target.checked)} style={{ width: 20, height: 20, flex: "none" }} />
+            <span className="small">I have read the entire {APP_NAME} Partner Agreement above, including the Terms and Conditions, and I agree to it.</span>
+          </label>
+          <button type="button" className="btn dark" disabled={busy || !termsDoc || !agree} onClick={agreeNow}>{busy ? "Saving…" : "Save agreement"}</button>
+        </>}
+      </div>
+      {asking && <ChangeRequestSheet onClose={() => setAsking(false)} onSent={() => { setAsking(false); loadMine(); }} />}
+    </>
+  );
+}
+function ChangeRequestSheet({ onClose, onSent }) {
+  const { toast } = useApp();
+  const [field, setField] = useState("address");
+  const [details, setDetails] = useState("");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const ok = details.trim().length >= 3 && reason.trim().length >= 3;
+  const send = async () => {
+    setBusy(true);
+    try { await api.requestChange(field, details.trim(), reason.trim()); toast("Request sent. Our team will check it and get back to you."); onSent(); } catch (e) { toast(errText(e)); setBusy(false); }
+  };
+  return (
+    <Sheet onClose={onClose}>
+      <div role="dialog" aria-modal="true" aria-labelledby="lock-h">
+      <div style={{ textAlign: "center" }}>
+        <div aria-hidden="true" style={{ fontSize: 34 }}>🔒</div>
+        <h2 id="lock-h" style={{ margin: "4px 0 8px" }}>Your shop details are locked</h2>
+        <p className="small" style={{ margin: "0 0 6px", lineHeight: 1.5 }}>To protect customers, your shop name, address and contact number can't be changed after you register. Customers find and trust your shop by these details.</p>
+        <p className="small muted" style={{ margin: "0 0 12px" }}>🎥 {VIDEO_KYC_TEXT}</p>
+      </div>
+      <div className="form" style={{ padding: 0 }}>
+        <div className="fld"><label htmlFor="cr-field">What do you want to change?</label>
+          <select id="cr-field" value={field} onChange={(e) => setField(e.target.value)}>{CHANGE_OPTIONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
+        <div className="fld"><label htmlFor="cr-details">New details</label>
+          <textarea id="cr-details" rows={2} maxLength={500} value={details} onChange={(e) => setDetails(e.target.value)} placeholder={CHANGE_HINTS[field]} /></div>
+        <div className="fld"><label htmlFor="cr-reason">Reason</label>
+          <input id="cr-reason" maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. we moved to a new shop" /></div>
+        <button type="button" className="btn main" disabled={busy || !ok} onClick={send}>{busy ? "Sending…" : "Send change request"}</button>
+        <button type="button" className="btn ghost" onClick={onClose}>Close</button>
+      </div>
+      </div>
+    </Sheet>
+  );
+}
+
 function BusinessForm({ first = false }) {
   const { business, profile, refresh, toast } = useApp();
   const noPay = useNoPayApp();
@@ -1009,6 +1112,11 @@ function BusinessForm({ first = false }) {
     } catch (e) { toast(errText(e)); }
     setBusy(false);
   };
+
+  // after registration the shop details are locked (customers trust them): changes go to the LastPick team as a request
+  if (!first && business && business.status !== "rejected") {
+    return <LockedProfile business={business} needsConsent={needsConsent} termsDoc={termsDoc} setTermsDoc={setTermsDoc} agree={f.agree} setAgree={(v) => set("agree", v)} />;
+  }
 
   return (
     <>

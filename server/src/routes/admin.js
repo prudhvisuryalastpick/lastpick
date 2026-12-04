@@ -9,7 +9,7 @@ import { many, one, q, rmany, rone, tx } from "../db.js";
 import { customerPassOn, freeMode, setFreeMode, subActive } from "../plans.js";
 import { maintenanceSetting, setMaintenance } from "../maintenance.js";
 import { moveOldHistory, storageStats } from "../history.js";
-import { addPlanDays, audit } from "../shared.js";
+import { addPlanDays, audit, mapChangeRequest } from "../shared.js";
 import { CATEGORY_PHOTO_IDS, R2_ON, deleteFile, fileUrl, newKey, saveFile, storageCheck } from "../storage.js";
 import { getSetting } from "../settings.js";
 import { platformImpact } from "./insights.js";
@@ -384,6 +384,31 @@ export function adminRoutes(r) {
     clearCache("feed:"); clearCache("cities:");
     await audit("admin_details_changed", me.id, { businessId: id, changes, reason });
     return { changed: Object.keys(changes) };
+  });
+
+  // Partners' requests to change their locked shop details. The team changes the details above, then closes the request.
+  r.get("/api/admin/change-requests", async (ctx) => {
+    const me = staff(ctx);
+    const status = ["open", "done", "rejected"].includes(ctx.query?.status) ? ctx.query.status : "open";
+    const rows = await many(`SELECT r.*, b.name AS business_name, b.city, b.state,
+        CASE r.field WHEN 'name' THEN b.name WHEN 'address' THEN concat_ws(', ', b.address, b.area, b.city, b.pincode) WHEN 'area' THEN b.area WHEN 'phone' THEN k.phone ELSE NULL END AS current_value
+      FROM business_change_requests r JOIN businesses b ON b.id = r.business_id LEFT JOIN business_contacts k ON k.business_id = b.id
+      WHERE r.status = $1 ORDER BY r.created_at ${status === "open" ? "ASC" : "DESC"} LIMIT 200`, [status]);
+    return rows.filter((x) => me.canSee(x)).map(mapChangeRequest);
+  });
+  r.post("/api/admin/change-requests/:id/resolve", async (ctx) => {
+    const me = superAdmin(ctx);
+    const id = needUuid(ctx.params.id, "request");
+    const status = ctx.body?.status === "done" ? "done" : ctx.body?.status === "rejected" ? "rejected" : null;
+    if (!status) throw bad("Choose done or rejected");
+    const note = str(ctx.body?.note, 300);
+    if (status === "rejected" && note.length < 3) throw bad("Write why it was rejected (sent to the partner)");
+    const row = (await q("UPDATE business_change_requests SET status = $2, note = $3, decided_by = $4, decided_at = now() WHERE id = $1 AND status = 'open' RETURNING *", [id, status, note, me.id])).rows[0];
+    if (!row) throw notFound("This request is already closed");
+    await audit("change_request_" + status, me.id, { requestId: id, businessId: row.business_id, field: row.field, note });
+    const what = { name: "shop name", phone: "contact number", address: "shop address", area: "area", other: "shop details" }[row.field];
+    await notify(row.business_id, "change_request_done", { done: status === "done", what, note });
+    return mapChangeRequest(row);
   });
 
   r.post("/api/admin/businesses/:id/category", async (ctx) => {

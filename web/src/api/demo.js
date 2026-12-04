@@ -334,10 +334,40 @@ export const api = {
       pincode: String(b.pincode || "").trim(),
       lat: b.lat, lng: b.lng, phone: indianPhone(b.phone) || b.phone, whatsapp: !!b.whatsapp };
     let x = db.businesses.find((y) => y.ownerId === u.id);
+    // shop details are locked after registration (a change request goes to the LastPick team)
+    if (x && x.status !== "rejected") { for (const k of ["name", "address", "area", "phone", "pincode", "city", "state", "cityKey", "lat", "lng"]) delete fields[k]; }
     if (x) Object.assign(x, fields);
     else { x = { id: "b-" + rid(), ownerId: u.id, status: "pending", statusNote: "", reportCount: 0, createdAt: Date.now(), ...fields }; db.businesses.push(x); }
     save(db);
     return x.id;
+  },
+
+  async myChangeRequests() {
+    const db = load(); const u = me(db); const b = db.businesses.find((x) => x.ownerId === u.id);
+    return (db.changeRequests || []).filter((r) => b && r.businessId === b.id);
+  },
+  async requestChange(field, details, reason) {
+    await wait();
+    const db = load(); const u = me(db); const b = db.businesses.find((x) => x.ownerId === u.id);
+    if (!b) throw new Error("Register your business first.");
+    if (String(details || "").trim().length < 3) throw new Error("Write the new details");
+    if (String(reason || "").trim().length < 3) throw new Error("Write the reason for the change");
+    db.changeRequests ||= [];
+    if (db.changeRequests.some((r) => r.businessId === b.id && r.field === field && r.status === "open")) throw new Error("You already have a request for this waiting. Our team will get back to you.");
+    const r = { id: rid(), businessId: b.id, businessName: b.name, city: b.city, field, details: details.trim(), reason: reason.trim(), status: "open", note: "", createdAt: Date.now(), decidedAt: null };
+    db.changeRequests.unshift(r); save(db); return r;
+  },
+  async adminChangeRequests(status = "open") {
+    const db = load();
+    return (db.changeRequests || []).filter((r) => r.status === status).map((r) => {
+      const b = db.businesses.find((x) => x.id === r.businessId) || {};
+      return { ...r, businessName: b.name, city: b.city, current: { name: b.name, phone: b.phone, address: [b.address, b.area, b.city, b.pincode].filter(Boolean).join(", "), area: b.area }[r.field] ?? null };
+    });
+  },
+  async adminResolveChange(id, status, note = "") {
+    const db = load(); const r = (db.changeRequests || []).find((x) => x.id === id && x.status === "open");
+    if (!r) throw new Error("This request is already closed");
+    Object.assign(r, { status, note, decidedAt: Date.now() }); save(db); return r;
   },
 
   async listLive(city) {

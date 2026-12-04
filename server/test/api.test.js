@@ -1069,6 +1069,42 @@ test("file storage: save, read back and delete (database store when R2 keys are 
   assert.equal((await client("customer").get("/api/admin/storage-check")).status >= 400, true);
 });
 
+test("shop details are locked after registration: a change request, done by the admin", async () => {
+  const o = client("partner"); await o.login("owner@test.lastpick.in");
+  const biz = (await o.get("/api/business")).data;
+  const base = { name: biz.name, phone: biz.phone || "9988776655", category: biz.category, categories: biz.categories, city: biz.city, state: biz.state, pincode: biz.pincode, area: biz.area, address: biz.address, lat: biz.lat, lng: biz.lng };
+  // the partner can't change the name, contact number, address or area by saving
+  const tried = await o.put("/api/business", { ...base, name: "Totally New Name", phone: "9000011111", address: "Somewhere else 1", area: "Other area" });
+  assert.equal(tried.status, 200, JSON.stringify(tried.data));
+  const kept = (await o.get("/api/business")).data;
+  assert.equal(kept.name, biz.name); assert.equal(kept.address, biz.address); assert.equal(kept.area, biz.area);
+  if (biz.phone) assert.equal(kept.phone, biz.phone);
+  // a change request instead
+  assert.equal((await o.post("/api/business/change-requests", { field: "colour", details: "x", reason: "y" })).status, 400);
+  assert.equal((await o.post("/api/business/change-requests", { field: "address", details: "Shop 4, New Street", reason: "" })).status, 400);
+  const cr = await o.post("/api/business/change-requests", { field: "address", details: "Shop 4, New Street, 560001", reason: "We moved to a new shop" });
+  assert.equal(cr.status, 200, JSON.stringify(cr.data));
+  assert.equal(cr.data.status, "open");
+  assert.equal((await o.post("/api/business/change-requests", { field: "address", details: "Shop 5, New Street", reason: "Again" })).status, 409, "one open request per detail");
+  assert.equal((await o.get("/api/business/change-requests")).data[0].id, cr.data.id);
+  // customers can't see or close requests
+  const c = client("customer"); await c.post("/api/auth/login", { email: "freecust@test.lastpick.in", password: "longpassword" }).then((r) => { c.token = r.data.token; });
+  assert.notEqual((await c.get("/api/admin/change-requests")).status, 200);
+  // the admin sees it with today's value, changes the details, then marks it done
+  const a = client("admin"); await a.login("admin@test.lastpick.in");
+  const list = (await a.get("/api/admin/change-requests")).data;
+  const mine = list.find((x) => x.id === cr.data.id);
+  assert.ok(mine, "listed for the team"); assert.equal(mine.businessName, biz.name); assert.equal(mine.field, "address");
+  const id = (await o.get("/api/me")).data.id;
+  assert.equal((await a.post(`/api/admin/businesses/${id}/details`, { address: "Shop 4, New Street", reason: "Change request" })).status, 200);
+  assert.equal((await a.post(`/api/admin/change-requests/${cr.data.id}/resolve`, { status: "rejected" })).status, 400, "a rejection needs a reason");
+  const done = await a.post(`/api/admin/change-requests/${cr.data.id}/resolve`, { status: "done", note: "Updated" });
+  assert.equal(done.status, 200, JSON.stringify(done.data));
+  assert.equal((await a.post(`/api/admin/change-requests/${cr.data.id}/resolve`, { status: "done" })).status, 404, "closed once");
+  assert.equal((await o.get("/api/business")).data.address, "Shop 4, New Street");
+  assert.equal((await o.get("/api/business/change-requests")).data[0].status, "done");
+});
+
 test("partners can't change their category; admins can (live offers end, reason logged)", async () => {
   const o = client("partner"); await o.login("owner@test.lastpick.in");
   const biz = (await o.get("/api/business")).data;

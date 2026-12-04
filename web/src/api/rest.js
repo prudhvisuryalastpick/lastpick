@@ -330,6 +330,11 @@ export const api = {
   async adminCategoryPhoto(category, slot, photo) { await post("/api/admin/category-photo", { category, slot, photo }); },
   async categoryPhotoFrom(file) { return compressPhoto(file, 160, 30000); },
   async adminChangeCategory(businessId, category, reason, name) { return post(`/api/admin/businesses/${enc(businessId)}/category`, name ? { category, reason, name } : { category, reason }); },
+  // locked shop details: the partner asks, the LastPick team changes them
+  async myChangeRequests() { return get("/api/business/change-requests"); },
+  async requestChange(field, details, reason) { return post("/api/business/change-requests", { field, details, reason }); },
+  async adminChangeRequests(status = "open") { return get(`/api/admin/change-requests?status=${enc(status)}`); },
+  async adminResolveChange(id, status, note = "") { return post(`/api/admin/change-requests/${enc(id)}/resolve`, { status, note }); },
   async adminEditBusiness(businessId, fields, reason) { return post(`/api/admin/businesses/${enc(businessId)}/details`, { ...fields, reason }); },
   async adminBusinessPlan(businessId, action, extra = {}) { await post(`/api/admin/businesses/${enc(businessId)}/plan`, { action, ...extra }); },
   async adminGrievances(status) { return get(`/api/admin/grievances?status=${enc(status || "open")}`); },

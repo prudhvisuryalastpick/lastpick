@@ -174,7 +174,7 @@ function GrievanceOfficer() {
   return (
     <div className="box small">
       <div><b>{LEGAL.grievanceOfficer || "Grievance Officer (name to be added)"}</b></div>
-      <div>E-mail: <a className="link" href={"mailto:" + LEGAL.grievanceEmail}>{LEGAL.grievanceEmail}</a>{LEGAL.grievancePhone ? ` · Phone: ${LEGAL.grievancePhone}` : ""}</div>
+      <div>E-mail: <a className="link" href={"mailto:" + LEGAL.grievanceEmail}>{LEGAL.grievanceEmail}</a></div>
       {LEGAL.address && <div>Address: {LEGAL.address}</div>}
       <div className="muted">We acknowledge complaints within 24 hours and resolve them within 15 days.</div>
     </div>

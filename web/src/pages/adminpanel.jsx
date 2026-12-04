@@ -23,10 +23,14 @@ function AdminPanel() {
   const [tab, setTab] = useState("overview");
   const [f, setF] = useState(NOFILTER);
   const [pendingCount, setPendingCount] = useState(null);
-  useLive(() => api.adminStats().then((d) => setPendingCount(d.totals?.pending ?? null)).catch(() => {}));
+  const [changeCount, setChangeCount] = useState(null);
+  useLive(() => {
+    api.adminStats().then((d) => setPendingCount(d.totals?.pending ?? null)).catch(() => {});
+    api.adminChangeRequests("open").then((l) => setChangeCount(l.length)).catch(() => {});
+  });
   if (!isStaff) return <Empty icon="⛔" title="Admins only">Your account doesn't have admin access.</Empty>;
   const tabs = [
-    ["overview", "Overview"], ["partners", "Partners", pendingCount || ""], ["areas", "Areas"],
+    ["overview", "Overview"], ["partners", "Partners", pendingCount || ""], ["changes", "Change requests", changeCount || ""], ["areas", "Areas"],
     ["reports", "Reports"], ["support", "Support"],
     ...(isAdmin ? [["complaints", "Complaints"], ["customers", "Customers"], ["banners", "Banners and boosts"], ["lists", "Offer lists"], ["plans", "Plans"], ["settings", "Settings"]] : []),
   ];
@@ -47,6 +51,7 @@ function AdminPanel() {
         {filtered && <FilterBar f={f} setF={setF} />}
         {tab === "overview" && <Overview f={f} toast={toast} pickPincode={pickPincode} />}
         {tab === "partners" && <Partners f={f} toast={toast} isAdmin={isAdmin} />}
+        {tab === "changes" && <ChangeRequests toast={toast} isAdmin={isAdmin} onCount={setChangeCount} />}
         {tab === "areas" && <Areas f={f} toast={toast} pickPincode={pickPincode} />}
         {tab === "reports" && <AdminReports toast={toast} />}
         {tab === "support" && <AdminSupport toast={toast} />}
@@ -178,6 +183,57 @@ function Partners({ f, toast, isAdmin }) {
         </table></div>)}
       <div className="muted small" style={{ marginTop: 8 }}>Showing {rows.length} of {list.length} partners</div>
       {sel && <ManagePartner b={sel} isAdmin={isAdmin} toast={toast} onClose={() => setSel(null)} onDone={() => { setSel(null); load(); }} />}
+    </>
+  );
+}
+
+// Partners' requests to change their locked shop details. The team checks (video KYC where needed), edits the
+// details in Manage → Edit details, then marks the request done; or rejects it with a reason. The partner gets an e-mail.
+const CHANGE_LABELS = { name: "Business name", phone: "Contact number", address: "Shop address", area: "Area", other: "Something else" };
+function ChangeRequests({ toast, isAdmin, onCount }) {
+  const [status, setStatus] = useState("open");
+  const [list, setList] = useState(null);
+  const [sel, setSel] = useState(null);
+  const [notes, setNotes] = useState({});
+  const [busy, setBusy] = useState(false);
+  const load = () => api.adminChangeRequests(status).then((l) => { setList(l); if (status === "open") onCount?.(l.length); }).catch((e) => { toast(errText(e)); setList([]); });
+  useLive(load, [status]);
+  const open = async (r) => {
+    try { const all = await api.adminBusinesses({}); const b = all.find((x) => x.id === r.businessId); if (b) setSel(b); else toast("Partner not found"); } catch (e) { toast(errText(e)); }
+  };
+  const resolve = async (r, st) => {
+    setBusy(true);
+    try { await api.adminResolveChange(r.id, st, (notes[r.id] || "").trim()); toast(st === "done" ? "Marked done. The partner gets an e-mail." : "Rejected. The partner gets an e-mail."); load(); } catch (e) { toast(errText(e)); }
+    setBusy(false);
+  };
+  return (
+    <>
+      <div className="muted small" style={{ marginBottom: 8 }}>Shop details are locked for partners. Check the request (video KYC where needed), change the details with <b>Edit details</b>, then mark it done.</div>
+      <div className="adm-chips">{[["open", "Waiting"], ["done", "Done"], ["rejected", "Rejected"]].map(([c, l]) => (
+        <button key={c} type="button" className={"chip small " + (status === c ? "on" : "")} aria-pressed={status === c} onClick={() => { setList(null); setStatus(c); }}>{l}</button>))}</div>
+      {!list ? <Spinner /> : list.length === 0 ? <Empty icon="✅" title={status === "open" ? "No change requests waiting" : "Nothing here"} /> : (
+        <div className="adm-table"><table>
+          <thead><tr><th>Shop</th><th>Change</th><th>Now</th><th>New details</th><th>Reason</th><th>{status === "open" ? "Actions" : "Result"}</th></tr></thead>
+          <tbody>{list.map((r) => (
+            <tr key={r.id}>
+              <td><b>{r.businessName}</b><div className="muted small">{r.city || ""} · {ago(r.createdAt)}</div></td>
+              <td>{CHANGE_LABELS[r.field] || r.field}</td>
+              <td className="small">{r.field === "phone" && r.current ? prettyPhone(r.current) : r.current || "–"}</td>
+              <td className="small" style={{ whiteSpace: "pre-wrap" }}>{r.details}</td>
+              <td className="small">{r.reason}</td>
+              <td>{status === "open" ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 200 }}>
+                  <button type="button" className="btn ghost sm" onClick={() => open(r)}>{isAdmin ? "Edit details" : "Open partner"}</button>
+                  {isAdmin && <>
+                    <input value={notes[r.id] || ""} onChange={(e) => setNotes((x) => ({ ...x, [r.id]: e.target.value }))} placeholder="Note to partner (needed to reject)" aria-label="Note to partner" />
+                    <div className="gap">
+                      <button type="button" className="btn main sm" disabled={busy} onClick={() => resolve(r, "done")}>Mark done</button>
+                      <button type="button" className="btn ghost sm" disabled={busy || (notes[r.id] || "").trim().length < 3} onClick={() => resolve(r, "rejected")}>Reject</button>
+                    </div></>}
+                </div>) : <span className="small">{r.status === "done" ? "Done" : "Rejected"}{r.note ? ` · ${r.note}` : ""}<div className="muted">{r.decidedAt ? ago(r.decidedAt) : ""}</div></span>}</td>
+            </tr>))}</tbody>
+        </table></div>)}
+      {sel && <ManagePartner b={sel} isAdmin={isAdmin} toast={toast} onClose={() => setSel(null)} onDone={() => setSel(null)} />}
     </>
   );
 }

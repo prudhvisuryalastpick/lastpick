@@ -22,6 +22,12 @@ const TEMPLATES = {
     subject: "We received your business registration",
     text: `Hi ${n},\n\nThanks for registering ${d.business} on LastPick Business. Our team will check your details, usually within one working day. We'll message you as soon as your business is approved.${sign}`,
   }),
+  change_request_done: (n, d) => ({
+    subject: d.done ? "Your shop details were updated" : "About your shop details change request",
+    text: d.done
+      ? `Hi ${n},\n\nWe've updated your shop details on LastPick as you asked (${d.what}).${d.note ? `\n\nNote from our team: ${d.note}` : ""}${sign}`
+      : `Hi ${n},\n\nWe couldn't make the change you asked for (${d.what}).${d.note ? `\n\nReason: ${d.note}` : ""}\n\nReply to this e-mail if you have questions.${sign}`,
+  }),
   business_verified: (n, d) => ({
     subject: `${d.business} is approved on LastPick`,
     text: `Hi ${n},\n\nGood news: ${d.business} is now verified on LastPick.${d.trialEnds ? ` Your free period runs until ${day(d.trialEnds)}.` : ""}\n\nYou can post up to 3 offers a day between 4 AM and 10:30 PM (hotels any time). Post your first offer: ${PARTNER_URL}${sign}`,
