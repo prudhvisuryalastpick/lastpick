@@ -5,7 +5,7 @@ import { POSTING_RULES, POSTING_RULES_VERSION, partnerTermsSections, partnerTerm
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/index.js";
 import { OwnerRentals } from "./rentals.jsx";
-import { BackButton, JoinedTicker, StatPair, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp } from "../components.jsx";
+import { BackButton, ShareCustomerApp, JoinedTicker, StatPair, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp } from "../components.jsx";
 import { postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
 import { RatingBadge } from "./reviews.jsx";
 import { Icon } from "../lib/icons.jsx";
@@ -172,6 +172,7 @@ function OfferDashboard() {
       <a className="cta" href="#/owner/post"><span className="plus" aria-hidden="true">＋</span>
         <span className="grow"><b style={{ display: "block", fontSize: 16 }}>Post an offer</b><span className="small" style={{ color: "#C9D8E8" }}>Goes live to customers within 30 km</span></span><span aria-hidden="true">›</span></a>
       <ContactCard />
+      <div style={{ margin: "0 2px 14px" }}><ShareCustomerApp /></div>
       {business.status !== "verified" && !noPay && <a className="banner" style={{ background: "var(--warn-soft)", color: "var(--warn)" }} href="#/plans"><span>After verification, {PLANS.owner.name} from {rupee(cheapest.price)} for {cheapest.days} days.</span></a>}
       {live.length > 0 && <>
         <div className="sect"><h3>Live now</h3><a className="link small" href="#/owner/offers">All offers</a></div>

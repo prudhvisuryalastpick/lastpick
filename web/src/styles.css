@@ -1383,3 +1383,8 @@ button.maint-back:disabled { opacity: .85; }
 .lr-live::before { content: "● "; font-size: 9px; vertical-align: 1px; }
 .lochelp { text-align: left; font-size: 13.5px; line-height: 1.45; padding: 12px 14px; border-radius: 14px; background: var(--soft); color: var(--ink); margin: 10px 0 4px; }
 .lochelp ol { margin: 6px 0 0; padding-left: 20px; display: grid; gap: 4px; }
+/* Partner: invite customers card (partner colours, same layout as the customer "coming soon" card) */
+.soonbanner.invitecard { background: linear-gradient(135deg, #5A2208, #3B1606); box-shadow: 0 10px 24px rgba(59,22,6,.25); }
+.soonbanner.invitecard .soon-ic { color: #FFD9A8; }
+.soonbanner.invitecard p { color: #F3D9C4; }
+.soonbanner.invitecard .soon-btns .btn.main { background: #FFC873; color: #3B1606; }

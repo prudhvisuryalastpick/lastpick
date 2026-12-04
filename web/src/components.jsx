@@ -303,6 +303,36 @@ export function LocationHelp({ denied }) {
     : <>Turn on Location (GPS) on your phone, then tap the button below.</>}</div>;
 }
 
+// Partner shares the customer app with their own customers: WhatsApp, the phone's share sheet, or copy.
+export const CUSTOMER_SITE = import.meta.env?.VITE_CUSTOMER_URL || "https://customer.lastpick.in";
+// Partner home: invite your customers, in the same style as the customer app's "LastPick will be live soon" card.
+// "Invite customers" opens WhatsApp with the customer website link; "Copy link" copies it for SMS, Instagram etc.
+export function ShareCustomerApp() {
+  const { toast } = useApp();
+  const msg = `See today's offers near you on LastPick: ${CUSTOMER_SITE}`;
+  const invite = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(CUSTOMER_SITE); }
+    catch { const t = document.createElement("textarea"); t.value = CUSTOMER_SITE; document.body.appendChild(t); t.select(); try { document.execCommand("copy"); } catch { /* ignore */ } t.remove(); }
+    toast("Link copied");
+  };
+  return (
+    <section className="soonbanner invitecard" aria-label="Invite your customers">
+      <div className="soon-top">
+        <span className="soon-ic" aria-hidden="true"><Icon d="share" size={24} stroke={2} /></span>
+        <div>
+          <b>Bring your customers to LastPick</b>
+          <p>Send the LastPick link to your regular customers. They see your offers and call you directly.</p>
+        </div>
+      </div>
+      <div className="soon-btns">
+        <a className="btn main sm" href={invite} target="_blank" rel="noopener noreferrer"><Icon d="share" size={16} stroke={2} /> Invite customers</a>
+        <button type="button" className="btn ghost sm" onClick={copy}>⧉ Copy link</button>
+      </div>
+    </section>
+  );
+}
+
 export function Toggle({ on, onChange, title, sub }) {
   return (
     <div className="toggle">
