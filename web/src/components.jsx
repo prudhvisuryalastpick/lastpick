@@ -305,17 +305,26 @@ export function LocationHelp({ denied }) {
 
 // Partner shares the customer app with their own customers: WhatsApp, the phone's share sheet, or copy.
 export const CUSTOMER_SITE = import.meta.env?.VITE_CUSTOMER_URL || "https://customer.lastpick.in";
+// Share a message through any app on the phone: the browser's share menu, the Android app's share menu
+// (Capacitor Share plugin), or, if neither exists, copy it.
+export async function shareAnywhere(text, toast, url) {
+  try {
+    const Share = window.Capacitor?.Plugins?.Share;
+    if (IS_NATIVE && Share?.share) { await Share.share({ title: "LastPick", text, url, dialogTitle: "Share with" }); return; }
+  } catch (e) { if (/cancel/i.test(String(e?.message || ""))) return; }
+  if (navigator.share) { try { await navigator.share({ title: "LastPick", text }); return; } catch (e) { if (e?.name === "AbortError") return; } }
+  await copyText(text); toast?.("Copied. Paste it in any app.");
+}
+export async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return; } catch { /* fall back below */ }
+  const t = document.createElement("textarea"); t.value = text; t.setAttribute("readonly", ""); t.style.position = "fixed"; t.style.opacity = "0";
+  document.body.appendChild(t); t.select(); try { document.execCommand("copy"); } catch { /* ignore */ } t.remove();
+}
+
 // Partner home: invite your customers, in the same style as the customer app's "LastPick will be live soon" card.
-// "Invite customers" opens WhatsApp with the customer website link; "Copy link" copies it for SMS, Instagram etc.
 export function ShareCustomerApp() {
   const { toast } = useApp();
   const msg = `See today's offers near you on LastPick: ${CUSTOMER_SITE}`;
-  const invite = `https://wa.me/?text=${encodeURIComponent(msg)}`;
-  const copy = async () => {
-    try { await navigator.clipboard.writeText(CUSTOMER_SITE); }
-    catch { const t = document.createElement("textarea"); t.value = CUSTOMER_SITE; document.body.appendChild(t); t.select(); try { document.execCommand("copy"); } catch { /* ignore */ } t.remove(); }
-    toast("Link copied");
-  };
   return (
     <section className="soonbanner invitecard" aria-label="Invite your customers">
       <div className="soon-top">
@@ -326,8 +335,8 @@ export function ShareCustomerApp() {
         </div>
       </div>
       <div className="soon-btns">
-        <a className="btn main sm" href={invite} target="_blank" rel="noopener noreferrer"><Icon d="share" size={16} stroke={2} /> Invite customers</a>
-        <button type="button" className="btn ghost sm" onClick={copy}>⧉ Copy link</button>
+        <button type="button" className="btn main sm" onClick={() => shareAnywhere(msg, toast, CUSTOMER_SITE)}><Icon d="share" size={16} stroke={2} /> Invite customers</button>
+        <button type="button" className="btn ghost sm" onClick={async () => { await copyText(CUSTOMER_SITE); toast("Link copied"); }}>⧉ Copy link</button>
       </div>
     </section>
   );

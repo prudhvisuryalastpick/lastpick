@@ -28,7 +28,7 @@ function AdminPanel() {
   const tabs = [
     ["overview", "Overview"], ["partners", "Partners", pendingCount || ""], ["areas", "Areas"],
     ["reports", "Reports"], ["support", "Support"],
-    ...(isAdmin ? [["complaints", "Complaints"], ["customers", "Customers"], ["banners", "Banners and boosts"], ["lists", "Offer lists"], ["settings", "Settings"]] : []),
+    ...(isAdmin ? [["complaints", "Complaints"], ["customers", "Customers"], ["banners", "Banners and boosts"], ["lists", "Offer lists"], ["plans", "Plans"], ["settings", "Settings"]] : []),
   ];
   const filtered = ["overview", "partners", "areas"].includes(tab);
   const pickPincode = (pin) => { setF((x) => ({ ...x, pincode: pin })); setTab("partners"); };
@@ -54,6 +54,7 @@ function AdminPanel() {
         {tab === "customers" && isAdmin && <AdminUsers toast={toast} />}
         {tab === "banners" && isAdmin && <AdminRevenue toast={toast} />}
         {tab === "lists" && isAdmin && <OfferLists toast={toast} />}
+        {tab === "plans" && isAdmin && <AdminPlans toast={toast} />}
         {tab === "settings" && isAdmin && <Settings toast={toast} />}
       </main>
     </div>
@@ -477,6 +478,59 @@ function OfferLists({ toast }) {
           brands: Object.fromEntries(SALE_CATEGORIES.map((c) => [c, toLines(DEFAULT_OFFER_LISTS.brands[c])])),
           festivals: festToText(DEFAULT_OFFER_LISTS.festivals),
         })}>Reset to the built-in lists</button>
+      </div>
+    </div>
+  );
+}
+
+// Admin → Plans: the packs partners can buy on the website, per group. Saved plans show at once on the website
+// (tiles, plan boxes, Plans page) and the server charges exactly these prices. Partners who already paid keep their plan.
+const PLAN_GROUPS = [
+  ["shops", "Food, Bakery, Ice cream, Salon, Makeup, Farm fresh, Fashion, Appliances"],
+  ["rooms", "Hotels and Bus tickets (24×7)"],
+  ["ads", "Local ads (24×7)"],
+  ["rentals", "Rentals (per listing)"],
+];
+function AdminPlans({ toast }) {
+  const { refresh } = useApp();
+  const [s, setS] = useState(null);
+  const [plans, setPlans] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.adminSettings().then((r) => { setS(r); setPlans(JSON.parse(JSON.stringify(r.plans || {}))); }).catch((e) => toast(errText(e))); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!plans) return <Spinner />;
+  const change = (g, i, k, v) => setPlans((p) => ({ ...p, [g]: p[g].map((x, j) => (j === i ? { ...x, [k]: v } : x)) }));
+  const add = (g) => setPlans((p) => ({ ...p, [g]: [...p[g], { days: "", price: "" }] }));
+  const remove = (g, i) => setPlans((p) => ({ ...p, [g]: p[g].filter((_, j) => j !== i) }));
+  const save = async (reset) => {
+    setBusy(true);
+    try {
+      const r = await api.setAdminSettings({ plans: reset ? null : Object.fromEntries(Object.entries(plans).map(([g, l]) => [g, l.map((x) => ({ days: Number(x.days), price: Number(x.price) }))])) });
+      setS(r); setPlans(JSON.parse(JSON.stringify(r.plans || {}))); toast(reset ? "Plans reset to the defaults" : "Plans saved. The website shows them now."); refresh?.();
+      try { window.dispatchEvent(new Event("lastpick-recheck")); } catch { /* ignore */ }
+    } catch (e) { toast(errText(e)); }
+    setBusy(false);
+  };
+  return (
+    <div className="adplans">
+      <p className="muted">The packs partners can buy on the website. Saved plans show at once on the website and are what Razorpay charges. Partners who already paid keep their current plan. The Play Store apps show no prices.</p>
+      {PLAN_GROUPS.map(([g, label]) => (
+        <section key={g} className="card adpg">
+          <b>{label}</b>
+          <div className="adprow head"><span>Days</span><span>Price (₹)</span><span>Per day</span><span /></div>
+          {(plans[g] || []).map((x, i) => (
+            <div key={i} className="adprow">
+              <input type="number" min="1" max="365" value={x.days} onChange={(e) => change(g, i, "days", e.target.value)} aria-label="Days" />
+              <input type="number" min="1" value={x.price} onChange={(e) => change(g, i, "price", e.target.value)} aria-label="Price in rupees" />
+              <span className="muted small">{Number(x.days) > 0 && Number(x.price) > 0 ? `₹${Math.round((x.price / x.days) * 10) / 10}` : "–"}</span>
+              <button type="button" className="btn ghost sm" onClick={() => remove(g, i)} disabled={(plans[g] || []).length <= 1} aria-label="Remove pack">✕</button>
+            </div>
+          ))}
+          {(plans[g] || []).length < 6 && <button type="button" className="link small" onClick={() => add(g)}>+ Add a pack</button>}
+        </section>
+      ))}
+      <div className="gap" style={{ marginTop: 12 }}>
+        <button className="btn main" disabled={busy} onClick={() => save(false)}>{busy ? "Saving…" : "Save plans"}</button>
+        <button className="btn ghost" disabled={busy} onClick={() => save(true)}>Reset to defaults</button>
       </div>
     </div>
   );

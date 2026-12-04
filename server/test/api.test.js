@@ -1212,6 +1212,17 @@ test("Google Play in the partner app: same packs, checked with Google, counted o
   assert.equal((await o.get("/api/config")).data.partnerAppSignup, true);
   assert.equal((await a.post("/api/admin/settings", { partnerAppSignup: false })).data.partnerAppSignup, false);
   assert.equal((await o.get("/api/config")).data.partnerAppSignup, false);
+  // Admin → Plans: saved packs show in the app config; bad input is refused; null resets to the defaults
+  assert.deepEqual((await o.get("/api/config")).data.packs.rooms, [{ days: 15, price: 299 }, { days: 30, price: 599 }]);
+  assert.equal((await a.post("/api/admin/settings", { plans: { rooms: [{ days: 7, price: 0 }] } })).status, 400, "price must be at least 1");
+  assert.equal((await a.post("/api/admin/settings", { plans: { rooms: [{ days: 7, price: 99 }, { days: 7, price: 150 }] } })).status, 400, "days must differ");
+  const saved = await a.post("/api/admin/settings", { plans: { rooms: [{ days: 30, price: 549 }, { days: 7, price: 149 }] } });
+  assert.equal(saved.status, 200);
+  assert.deepEqual(saved.data.plans.rooms, [{ days: 7, price: 149 }, { days: 30, price: 549 }]);
+  assert.deepEqual((await o.get("/api/config")).data.packs.rooms, [{ days: 7, price: 149 }, { days: 30, price: 549 }]);
+  assert.deepEqual((await o.get("/api/config")).data.packs.shops, [{ days: 5, price: 119 }, { days: 15, price: 299 }, { days: 30, price: 499 }], "other groups keep their defaults");
+  assert.equal((await a.post("/api/admin/settings", { plans: null })).status, 200);
+  assert.deepEqual((await o.get("/api/config")).data.packs.rooms, [{ days: 15, price: 299 }, { days: 30, price: 599 }]);
   await a.post("/api/admin/settings", { partnerAppSignup: true });
   // Business Pro packs follow the same rules as the website
   const bad = await o.post("/api/payments/google/start", { plan: "owner", days: 7 });

@@ -196,7 +196,10 @@ function rerate(db, businessId) {
   const rs = db.reviews.filter((r) => r.businessId === businessId && r.status === "published");
   b.rating = { avg: rs.length ? Math.round((rs.reduce((n, r) => n + r.rating, 0) / rs.length) * 10) / 10 : 0, count: rs.length };
 }
-const settingsOut = (db) => ({ singleDevice: db.settings?.singleDevice !== false, freeMode: !!db.settings?.freeMode, customerPass: !!db.settings?.customerPass,
+const DEMO_PACKS = { shops: [{ days: 5, price: 119 }, { days: 15, price: 299 }, { days: 30, price: 499 }], rooms: [{ days: 15, price: 299 }, { days: 30, price: 599 }],
+  ads: [{ days: 5, price: 149 }, { days: 15, price: 349 }, { days: 30, price: 599 }], rentals: [{ days: 15, price: 249 }, { days: 30, price: 499 }] };
+const demoPlans = (db) => ({ ...DEMO_PACKS, ...(db?.settings?.plans || {}) });
+const settingsOut = (db) => ({ plans: demoPlans(db), planDefaults: DEMO_PACKS, singleDevice: db.settings?.singleDevice !== false, freeMode: !!db.settings?.freeMode, customerPass: !!db.settings?.customerPass,
   maintenance: db.settings?.maintenance || { on: false, from: null, until: null, apps: ["customer", "partner"], message: "" } });
 // admin filter: { state, city, pincode, category, q, plan } over the businesses this staff member can see
 function demoBizFilter(db, s, f = {}) {
@@ -359,13 +362,14 @@ export const api = {
       .filter((o) => o.business?.pincode === String(pin) && bizVisible(db, db.businesses.find((b) => b.id === o.businessId)))
       .sort((a, b) => a.endsAt - b.endsAt);
   },
-  async getConfig() { return { freeMode: false, night: night(), hours: { open: 4, close: 23 }, alwaysOpen: ALWAYS_OPEN }; },
+  async getConfig() { return { freeMode: false, night: night(), hours: { open: 4, close: 23 }, alwaysOpen: ALWAYS_OPEN, packs: demoPlans(load()) }; },
   async adminSettings() { const db = load(); staff(db); return settingsOut(db); },
   async adminOfferNames() { return []; },
   async signUpAvailable(email, phone) { const db = load(); return { emailTaken: db.users.some((u) => u.email.toLowerCase() === String(email).toLowerCase()), phoneTaken: !!phone && db.users.some((u) => u.phone && u.phone.slice(-10) === String(phone).replace(/\D/g, "").slice(-10)) }; },
   async setAdminSettings(v) {
     const db = load(); staff(db, true); const s = { ...(db.settings || {}) };
     for (const k of ["singleDevice", "freeMode", "customerPass"]) if (typeof v[k] === "boolean") s[k] = v[k];
+    if (v.plans === null) delete s.plans; else if (v.plans && typeof v.plans === "object") s.plans = Object.fromEntries(Object.entries(v.plans).map(([g, l]) => [g, [...l].sort((a, b) => a.days - b.days)]));
     if (v.maintenance && typeof v.maintenance === "object") {
       const m = { ...(s.maintenance || { on: false, from: null, until: null, apps: ["customer", "partner"], message: "" }), ...v.maintenance };
       if (v.maintenance.endNow) { m.on = false; m.from = null; m.until = null; }

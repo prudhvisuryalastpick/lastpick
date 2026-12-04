@@ -1388,3 +1388,10 @@ button.maint-back:disabled { opacity: .85; }
 .soonbanner.invitecard .soon-ic { color: #FFD9A8; }
 .soonbanner.invitecard p { color: #F3D9C4; }
 .soonbanner.invitecard .soon-btns .btn.main { background: #FFC873; color: #3B1606; }
+/* Admin → Plans */
+.adplans .adpg { display: block; padding: 14px; margin-bottom: 12px; max-width: 560px; }
+.adplans > p { max-width: 640px; }
+.adplans .gap { max-width: 560px; }
+.adplans .adprow { display: grid; grid-template-columns: 90px 120px 1fr 44px; gap: 8px; align-items: center; margin-top: 8px; }
+.adplans .adprow.head { font-size: 12px; font-weight: 700; color: var(--muted); margin-top: 10px; }
+.adplans .adprow input { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); font-size: 15px; width: 100%; }

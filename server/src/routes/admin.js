@@ -14,7 +14,7 @@ import { CATEGORY_PHOTO_IDS, R2_ON, deleteFile, fileUrl, newKey, saveFile, stora
 import { getSetting } from "../settings.js";
 import { platformImpact } from "./insights.js";
 import { CATEGORY_IDS } from "./partner.js";
-import { packsFor, PAY_PACKS, planPrice } from "./revenue.js";
+import { defaultPackGroups, loadPacks, packGroups, packsFor, PAY_PACKS, planPrice } from "./revenue.js";
 import { recomputeRating } from "./reviews.js";
 import { DAY, PLANS, STATUSES, TRIAL_DAYS, bad, cityKey, denied, maskEmail, maskPhone, ms, needUuid, normEmail, notFound, precondition, startOfDayIST, str, isDataImage, indianPhone } from "../util.js";
 import { locateShop } from "../geocode.js";
@@ -412,7 +412,8 @@ export function adminRoutes(r) {
 
   // Super admins: app switches (one device at a time for customers).
   const settingsNow = async () => ({ singleDevice: await singleDeviceOn(), freeMode: await freeMode(), customerPass: await customerPassOn(), maintenance: await maintenanceSetting(),
-    partnerAppSignup: await partnerAppSignupOn(), playBilling: await playBillingOn(), playBillingReady: googlePlayOn() });
+    partnerAppSignup: await partnerAppSignupOn(), playBilling: await playBillingOn(), playBillingReady: googlePlayOn(),
+    plans: (await loadPacks(), packGroups()), planDefaults: defaultPackGroups() });
   r.get("/api/admin/settings", async (ctx) => { staff(ctx); return settingsNow(); });
   // What partners name their offers and items, most used first (last 30 days): shows what to add to the dropdowns
   r.get("/api/admin/offer-names", async (ctx) => {
@@ -430,7 +431,27 @@ export function adminRoutes(r) {
 
   r.post("/api/admin/settings", async (ctx) => {
     const me = superAdmin(ctx);
-    const { singleDevice, freeMode: free, customerPass, maintenance, offerLists, partnerAppSignup, playBilling } = ctx.body || {};
+    const { singleDevice, freeMode: free, customerPass, maintenance, offerLists, partnerAppSignup, playBilling, plans } = ctx.body || {};
+    // Admin → Plans: packs per group (shops, rooms = hotels and bus, ads, rentals). null resets to the defaults.
+    if (plans !== undefined) {
+      if (plans === null) await setSetting("plan_packs", null, me.id);
+      else {
+        if (typeof plans !== "object" || Array.isArray(plans)) throw bad("Plans must be a list per group.");
+        const clean = {};
+        for (const g of ["shops", "rooms", "ads", "rentals"]) {
+          const list = plans[g];
+          if (list == null) continue;
+          if (!Array.isArray(list) || list.length < 1 || list.length > 6) throw bad(`${g}: add 1 to 6 packs.`);
+          const out = list.map((p) => ({ days: Math.round(Number(p?.days)), price: Math.round(Number(p?.price)) }));
+          if (out.some((p) => !(p.days >= 1 && p.days <= 365) || !(p.price >= 1 && p.price <= 100000))) throw bad(`${g}: days must be 1–365 and price ₹1–₹1,00,000.`);
+          if (new Set(out.map((p) => p.days)).size !== out.length) throw bad(`${g}: each pack needs different days.`);
+          clean[g] = out.sort((a, b) => a.days - b.days);
+        }
+        await setSetting("plan_packs", clean, me.id);
+      }
+      audit("plans_changed", me.id, { plans });
+      if (typeof singleDevice !== "boolean" && typeof free !== "boolean" && typeof customerPass !== "boolean" && typeof partnerAppSignup !== "boolean" && typeof playBilling !== "boolean" && !maintenance && offerLists === undefined) return settingsNow();
+    }
     if (offerLists && typeof offerLists === "object") {
       // dropdown lists for posting (offer names, items, brands, festivals): stored whole, read by the apps from /api/config
       if (JSON.stringify(offerLists).length > 200000) throw bad("The lists are too long");
@@ -467,6 +488,7 @@ export function adminRoutes(r) {
     } else if (action === "pack") {
       // a pack paid outside the app (UPI, cash), added to the current end date: the partner's own packs
       // (Business Pro 5/15/30 days, bus agencies 15/30, local ads 1/5/15/30)
+      await loadPacks();
       const packs = packsFor("owner", b.category);
       const pack = packs.find((p) => p.days === Number(ctx.body.days));
       if (!pack) throw bad(`Pick ${packs.map((p) => p.days).join(", ")} days`);

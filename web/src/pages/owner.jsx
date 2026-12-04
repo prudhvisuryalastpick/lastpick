@@ -1,3 +1,4 @@
+import { Plans } from "./account.jsx";
 import { BIZ_TYPE_KEY } from "./auth.jsx";
 import { ContactCard } from "./contactus.jsx";
 import { TermsBox } from "./privacy.jsx";
@@ -26,28 +27,12 @@ function Gate({ children, allowWithoutPlan }) {
   if (!business) return <BusinessForm first />;
   // rentals owners pay per listing (₹249 / ₹499), not for Business Pro
   // Play Store app with no payments: no plans or prices; the team completes the registration
-  if (!isOwner && !allowWithoutPlan && business.category !== "rentals") return noPay ? <><PlanBar topUp={false} /><TeamWillContact kind="plan" /></> : <OwnerPaywall />;
+  if (!isOwner && !allowWithoutPlan && business.category !== "rentals") return noPay ? <><PlanBar topUp={false} /><TeamWillContact kind="plan" /></> : <Plans plan="owner" />; // website: the plans page with packs and Pay (the Play app shows "team will contact you")
   return children;
 }
 
 // the business type picked on the sign-up form (first time only)
 const signupBizType = () => { try { const c = localStorage.getItem(BIZ_TYPE_KEY); return CATEGORIES.some((x) => x.id === c) ? c : ""; } catch { return ""; } };
-
-function OwnerPaywall() {
-  const { business } = useApp();
-  const [photo] = useMyPhoto();
-  return (
-    <>
-      <div className="page-h owner-row">{photo ? <img className="avatar" src={photo} alt="" style={{ objectFit: "cover", borderRadius: "50%" }} /> : <div className="avatar">{business.name[0]}</div>}<div><h1 className="title" style={{ fontSize: 20 }}>{business.name}</h1><div className="muted">Business account · {business.area}</div></div></div>
-      <div className="status no"><span style={{ fontSize: 24 }}>⏰</span><div><b>{PLANS.owner.name} is not active</b><div className="muted small">Pick a plan to post offers for customers within 30 km.</div></div></div>
-      <PlanCard plan="owner" />
-      <div className="pad">
-        <a className="btn main" href="#/plans">{PLANS.owner.tagline} · just {PLANS.owner.perPost}</a>
-        <div className="note">Turn empty rooms, seats, halls, slots and leftover stock into sales instead of losses.</div>
-      </div>
-    </>
-  );
-}
 
 // the shop photo (partner KYC), loaded once
 function useMyPhoto() {

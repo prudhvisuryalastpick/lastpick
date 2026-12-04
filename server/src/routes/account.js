@@ -1,4 +1,5 @@
 // Login (test accounts for now), profile, plans, consent, privacy rights and complaints. Served by every server.
+import { loadPacks, packGroups } from "./revenue.js";
 import { Buffer } from "node:buffer";
 import { partnerAppSignupOn, playBillingOn, singleDeviceOn } from "../settings.js";
 import { notify } from "../notify.js";
@@ -511,7 +512,7 @@ export function accountRoutes(r) {
   });
   r.get("/api/config", async () => ({
     freeMode: await freeMode(), customersFree: await customersFree(), maintenance: await maintenanceNow(),
-    categoryPhotos: categoryPhotoUrls(await getSetting("category_photos", {})), offerLists: await getSetting("offer_lists", null), night: isNight(), hours: BUSINESS_HOURS, alwaysOpen: ALWAYS_OPEN, emailCodes: !!(MAIL_FROM && mailProvider()), phoneCodes: !!phoneChannel(), phoneChannel: phoneChannel(), phoneMode: phoneMode(), whatsappLogin: waLogin(), payments: paymentsOn(), googlePlay: googlePlayOn() && await playBillingOn(), partnerAppSignup: await partnerAppSignupOn(),
+    categoryPhotos: categoryPhotoUrls(await getSetting("category_photos", {})), offerLists: await getSetting("offer_lists", null), night: isNight(), hours: BUSINESS_HOURS, alwaysOpen: ALWAYS_OPEN, emailCodes: !!(MAIL_FROM && mailProvider()), phoneCodes: !!phoneChannel(), phoneChannel: phoneChannel(), phoneMode: phoneMode(), whatsappLogin: waLogin(), payments: paymentsOn(), googlePlay: googlePlayOn() && await playBillingOn(), partnerAppSignup: await partnerAppSignupOn(), packs: (await loadPacks(), packGroups()),
   }), { cache: "public, max-age=5" }); // short: a maintenance switch must reach the apps quickly
 
   // ---------- consent ----------

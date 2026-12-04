@@ -8,6 +8,7 @@ import { clearCache } from "../cache.js";
 import { many, one, q } from "../db.js";
 import { freeMode } from "../plans.js";
 import { limit } from "../ratelimit.js";
+import { getSetting } from "../settings.js";
 import { audit } from "../shared.js";
 import { bad, cityKey, denied, ms, needUuid, notFound, precondition, str } from "../util.js";
 
@@ -21,7 +22,16 @@ export const PLAN_PRICES = { customer: { 1: 99 }, owner: { 1: 499 } };
 export const BUS_PACKS = [{ days: 15, price: 299 }, { days: 30, price: 599 }]; // bus tickets and rooms (hotels)
 export const ADS_PACKS = [{ days: 5, price: 149 }, { days: 15, price: 349 }, { days: 30, price: 599 }]; // local ads, 1 ad a day
 // rooms (hotels) pay the same as bus tickets: both run 24x7 with 5 posts a day
-export const packsFor = (plan, category) => (plan === "owner" && (category === "bus" || category === "stay") ? BUS_PACKS : plan === "owner" && category === "ads" ? ADS_PACKS : PAY_PACKS[plan]);
+// Admin → Plans can replace any group's packs (app_settings "plan_packs": { shops, rooms, ads, rentals }).
+// Call loadPacks() before packsFor()/rentalPacks() in a request so the latest saved plans are used.
+export const RENTAL_DEFAULT = [{ days: 15, price: 249 }, { days: 30, price: 499 }];
+let customPacks = {};
+export const loadPacks = async () => { try { customPacks = (await getSetting("plan_packs", null)) || {}; } catch { customPacks = {}; } return customPacks; };
+export const packGroupOf = (category) => (category === "bus" || category === "stay" ? "rooms" : category === "ads" ? "ads" : category === "rentals" ? "rentals" : "shops");
+export const defaultPackGroups = () => ({ shops: PAY_PACKS.owner, rooms: BUS_PACKS, ads: ADS_PACKS, rentals: RENTAL_DEFAULT });
+export const packGroups = () => { const d = defaultPackGroups(); return Object.fromEntries(Object.keys(d).map((k) => [k, customPacks[k]?.length ? customPacks[k] : d[k]])); };
+export const rentalPacks = () => packGroups().rentals;
+export const packsFor = (plan, category) => (plan === "owner" ? packGroups()[packGroupOf(category)] : PAY_PACKS[plan]);
 export const PAY_PACKS = {
   customer: [{ days: 5, price: 29 }, { days: 15, price: 59 }, { days: 30, price: 99 }],
   owner: [{ days: 5, price: 119 }, { days: 15, price: 299 }, { days: 30, price: 499 }],

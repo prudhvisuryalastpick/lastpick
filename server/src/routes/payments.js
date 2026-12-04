@@ -18,7 +18,7 @@ import { addPlanDays, audit, mapSub } from "../shared.js";
 import { bad, denied, needUuid, notFound, precondition, str } from "../util.js";
 import { RENTAL_PACKS, activateListing } from "./rentals.js";
 import { clearCache } from "../cache.js";
-import { PAY_PACKS, packsFor } from "./revenue.js";
+import { PAY_PACKS, loadPacks, packsFor, rentalPacks } from "./revenue.js";
 import { playBillingOn } from "../settings.js";
 import { GOOGLE_PRODUCTS, accountTag, consumePurchase, getPurchase, googlePlayOn, productFor } from "../googleplay.js";
 
@@ -94,7 +94,8 @@ async function rentalOrder(ctx, u) {
   const l = await one("SELECT id, owner_id, kind, type, status, media_deleted_at FROM rental_listings WHERE id = $1", [listingId]);
   if (!l || l.owner_id !== u.id) throw notFound("Listing not found");
   if (l.media_deleted_at || l.status === "removed") throw precondition("Post this listing again.");
-  const pack = RENTAL_PACKS.find((x) => x.days === Number(ctx.body.days));
+  await loadPacks();
+  const pack = rentalPacks().find((x) => x.days === Number(ctx.body.days));
   if (!pack) throw bad("Pick 15 or 30 days");
   await limit(u.id, "payOrder", 20, 3600);
   const ord = await razorpay("POST", "/orders", {
@@ -119,7 +120,8 @@ async function checkPack(ctx, u) {
     const l = await one("SELECT id, owner_id, status, media_deleted_at FROM rental_listings WHERE id = $1", [listingId]);
     if (!l || l.owner_id !== u.id) throw notFound("Listing not found");
     if (l.media_deleted_at || l.status === "removed") throw precondition("Post this listing again.");
-    const pack = RENTAL_PACKS.find((x) => x.days === days);
+    await loadPacks();
+    const pack = rentalPacks().find((x) => x.days === days);
     if (!pack) throw bad("Pick 15 or 30 days");
     return { plan, days, price: pack.price, listingId };
   }
@@ -130,6 +132,7 @@ async function checkPack(ctx, u) {
     if (b.status !== "verified") throw precondition("You can buy Business Pro once we verify your business.");
     category = b.category;
   }
+  await loadPacks();
   const packs = packsFor(plan, category);
   const pack = packs.find((x) => x.days === days);
   if (!pack) throw bad(`Pick one of: ${packs.map((x) => `${x.days} days`).join(", ")}`);
@@ -207,6 +210,7 @@ export function paymentRoutes(r) {
     }
     await limit(u.id, "payOrder", 20, 3600);
     const days = Number(ctx.body.days ?? 30);
+    await loadPacks();
     const packs = packsFor(plan, category);
     const pack = packs.find((x) => x.days === days);
     if (!pack) throw bad(`Pick one of: ${packs.map((x) => `${x.days} days`).join(", ")}`);

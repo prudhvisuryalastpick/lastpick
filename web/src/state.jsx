@@ -1,6 +1,6 @@
 import { createContext, useRef, useCallback, useContext, useEffect, useState } from "react";
 import { api, finishGooglePurchases } from "./api/index.js";
-import { DEFAULT_LOCATION, IS_OWNER_APP, MAJOR_CITIES, cityKey } from "./lib/config.js";
+import { DEFAULT_LOCATION, IS_OWNER_APP, MAJOR_CITIES, cityKey, applyPackGroups } from "./lib/config.js";
 import { distanceKm } from "./lib/format.js";
 import { DEFAULT_RADIUS_KM } from "./lib/geo.js";
 import { addressFromLocation } from "./lib/address.js";
@@ -132,6 +132,7 @@ export function AppProvider({ children }) {
         down = !!c?.unreachable;
         // keep the last good settings while the connection is down
         // local ads never use photos: they show a newspaper picture instead
+        if (c?.packs) applyPackGroups(c.packs); // plans saved in Admin → Plans
         const noAdsPics = (x) => (x?.categoryPhotos ? { ...x, categoryPhotos: { ...x.categoryPhotos, ads: [`${import.meta.env.BASE_URL || "/"}newspaper.svg`] } } : x);
         setConfig((prev) => (c?.unreachable ? { ...prev, unreachable: true, ok: !!prev.ok } : { ...noAdsPics(c), ok: true }));
         clearTimeout(retry);
@@ -170,6 +171,26 @@ export function AppProvider({ children }) {
   }, []);
 
   useEffect(() => { refresh(); return api.onAuthChange(refresh); }, [refresh]);
+  // Keep the partner's status and plan fresh: when the app comes back on screen and every 2 minutes while open,
+  // so an approval or a new plan from admin shows without logging out and in again.
+  const signedInNow = !!state.session;
+  useEffect(() => {
+    if (!signedInNow) return;
+    const now = () => { if (document.visibilityState === "visible") refresh(); };
+    const i = setInterval(now, 120000);
+    document.addEventListener("visibilitychange", now);
+    window.addEventListener("focus", now);
+    let app = null;
+    try { app = window.Capacitor?.Plugins?.App?.addListener?.("resume", now); } catch { /* not the Android app */ }
+    return () => { clearInterval(i); document.removeEventListener("visibilitychange", now); window.removeEventListener("focus", now); Promise.resolve(app).then((h) => h?.remove?.()).catch(() => {}); };
+  }, [signedInNow, refresh]);
+  // tell the partner once when admin verifies them
+  const bizStatus = state.business?.status;
+  const prevStatus = useRef(bizStatus);
+  useEffect(() => {
+    if (prevStatus.current === "pending" && bizStatus === "verified") setToastMsg("You're verified! You can post offers now.");
+    prevStatus.current = bizStatus;
+  }, [bizStatus]);
   // Android partner app: finish Google Play purchases that completed while the app was closed or offline
   const signedIn = !!state.session;
   useEffect(() => {

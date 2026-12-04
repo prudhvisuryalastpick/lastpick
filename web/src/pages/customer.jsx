@@ -4,7 +4,7 @@ import { SponsoredBanner } from "./revenue.jsx";
 import { StickerHero, IconSticker, PhotoSticker } from "./hero.jsx";
 import { ContactCard } from "./contactus.jsx";
 import { Logo } from "../lib/brand.jsx";
-import { LocationHelp, useNoPayApp, InstallTopButton, useCanInstall, useInstall, JoinedTicker, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, Disclaimer, Empty, MapView, NeedLogin, WaReplyBox, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip, PlayCard } from "../components.jsx";
+import { LocationHelp, copyText, shareAnywhere, useNoPayApp, InstallTopButton, useCanInstall, useInstall, JoinedTicker, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, Disclaimer, Empty, MapView, NeedLogin, WaReplyBox, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip, PlayCard } from "../components.jsx";
 import { APP_NAME, CATEGORIES, IS_CUSTOMER_APP, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, PARTNER_URL, PLANS, PLAY_URLS, REPORT_REASONS, categoryOf, cityKey } from "../lib/config.js";
 import { HOME_TILES, Icon, catStyle } from "../lib/icons.jsx";
 import { RatingBadge, ReviewSheet, ReviewsBlock } from "./reviews.jsx";
@@ -84,10 +84,9 @@ export function WhereChip({ where }) {
 // Shown at the top of Home only when no partner has joined this pincode yet and there are no live deals within
 // 30 km. Once even one partner joins, it's gone. The normal home page continues below it.
 function ComingSoonBanner({ place }) {
-  const [install, installUi] = useInstall();
-  const canInstall = useCanInstall();
+  const { toast } = useApp();
   const town = place?.region || place?.city || "your area";
-  const invite = `https://wa.me/?text=${encodeURIComponent(`Post your shop's offers on ${APP_NAME} and reach customers near you: ${PARTNER_URL}`)}`;
+  const msg = `Post your shop's offers on ${APP_NAME} and reach customers near you: ${PARTNER_URL}`;
   return (
     <section className="soonbanner" aria-label={`${APP_NAME} is coming to ${town}`}>
       <div className="soon-top">
@@ -98,10 +97,9 @@ function ComingSoonBanner({ place }) {
         </div>
       </div>
       <div className="soon-btns">
-        {canInstall && <button type="button" className="btn main sm" onClick={install}><Icon d="install" size={16} stroke={2} /> Get the app</button>}
-        <a className="btn ghost sm" href={invite} target="_blank" rel="noopener noreferrer"><Icon d="share" size={16} stroke={2} /> Invite a shop</a>
+        <button type="button" className="btn main sm" onClick={() => shareAnywhere(msg, toast, PARTNER_URL)}><Icon d="share" size={16} stroke={2} /> Invite a shop</button>
+        <button type="button" className="btn ghost sm" onClick={async () => { await copyText(PARTNER_URL); toast("Link copied"); }}>⧉ Copy link</button>
       </div>
-      {installUi}
     </section>
   );
 }
@@ -121,7 +119,7 @@ export function Home() {
   const open = (id) => navigate(id === "rentals" ? "/rentals" : "/c/" + id);
   const noLocation = needGps && locationStatus !== "asking";
   const hours = config?.hours || { open: 4, close: 23 };
-  // always the live location (GPS): pincode + town, e.g. "Nandyal - 518501"
+  // always the live location (GPS): the area name, e.g. "Chikkadpally"
   const where = location.exact
     ? (placeLabel(place) || "Finding your area…")
     : locationStatus === "asking" ? "Finding you…" : "Location is off";
@@ -139,9 +137,9 @@ export function Home() {
   );
   return (
     <>
-      <StickerHero top={null} liveCount={offers ? live.length : null} onOpen={open}
+      <StickerHero top={top} liveCount={offers ? live.length : null} onOpen={open}
         counts={stats ? [
-          stats.partners.area != null ? { icon: "store", n: stats.partners.area, label: `partners in ${place?.pincode}` } : { icon: "store", n: stats.partners.total, label: "partners" },
+          stats.partners.area != null ? { icon: "store", n: stats.partners.area, label: `partners in ${place?.region || place?.city || "your area"}` } : { icon: "store", n: stats.partners.total, label: "partners" },
           { icon: "user", n: stats.customers.total, label: "customers" },
         ] : null} />
       {offers && live.length === 0 && !noLocation && stats?.partners?.area === 0 && <ComingSoonBanner place={place} />}

@@ -86,7 +86,7 @@ export const PLANS = {
     options: [{ months: 1, price: 499 }],
     // partners can buy any pack, any number of times (keep in sync with PAY_PACKS in server/src/routes/revenue.js)
     packs: [{ days: 5, price: 119 }, { days: 15, price: 299 }, { days: 30, price: 499 }],
-    perks: ["Post up to 3 offers a day in your category", "See the names of customers who are interested", "Shown to customers within 30 km", "Views, leads and reviews for every offer"],
+    perks: ["Post up to 3 offers a day in your category", "See how many customers saw your offer and are interested", "Shown to customers within 30 km", "Views, leads and reviews for every offer"],
   },
 };
 // Boosted offers: a partner pays to feature one offer at the top of customers' home screens. Rupees by hours.
@@ -271,3 +271,11 @@ export const RENTALS = {
 };
 // how a workspace is priced: per seat for desks and study halls, per day for event halls, else per month
 export const rentUnit = (type) => (/desk|library/i.test(type || "") ? "/seat/mo" : /event/i.test(type || "") ? "/day" : "/mo");
+
+// Plans saved in Admin → Plans arrive in /api/config as { shops, rooms, ads, rentals }. They replace the pack lists
+// above in place, so every screen (tiles, plan boxes, Plans page, admin) shows the same prices the server charges.
+export function applyPackGroups(g) {
+  if (!g || typeof g !== "object") return;
+  const set = (arr, v) => { if (Array.isArray(v) && v.length) arr.splice(0, arr.length, ...v.map((p) => ({ days: Number(p.days), price: Number(p.price) }))); };
+  set(PLANS.owner.packs, g.shops); set(BUS_PACKS, g.rooms); set(ADS_PACKS, g.ads); set(RENTALS.packs, g.rentals);
+}

@@ -2,6 +2,7 @@
 // for 15 days (₹249) or 30 days (₹499), paid per listing on the website (free while free launch mode is on).
 // Up to 5 photos (each under 1 MB) and one video (up to 1 minute, 20 MB) go straight from the phone to R2.
 // "Rented out" / "Leased out" or the end date hides it at once; photos and video are deleted 7 days later.
+import { loadPacks, rentalPacks } from "./revenue.js";
 import { needUser } from "../auth.js";
 import { clearCache } from "../cache.js";
 import { many, one, q, tx } from "../db.js";
@@ -11,7 +12,7 @@ import { audit } from "../shared.js";
 import { R2_ON, deleteFile, fileUrl, newKey, objectSize, saveFile, uploadUrl } from "../storage.js";
 import { bad, denied, isDataImage, ms, needUuid, notFound, precondition, str } from "../util.js";
 
-export const RENTAL_PACKS = [{ days: 15, price: 249 }, { days: 30, price: 499 }];
+export { RENTAL_DEFAULT as RENTAL_PACKS } from "./revenue.js"; // default; admin can change it (rentalPacks())
 export const RENTAL_TYPES = {
   home: ["1RK", "1BHK", "2BHK", "3BHK", "4BHK+", "Independent house", "Villa", "PG / Hostel"],
   work: ["Office space", "Coworking desk", "Private cabin", "Library / study hall", "Shop / showroom", "Godown", "Event hall"],
@@ -191,7 +192,8 @@ export function rentalOwnerRoutes(r) {
   r.post("/api/owner/rentals/:id/publish", async (ctx) => {
     const { u, l } = await ownListing(ctx);
     const days = Number(ctx.body?.days);
-    const pack = RENTAL_PACKS.find((p) => p.days === days);
+    await loadPacks();
+    const pack = rentalPacks().find((p) => p.days === days);
     if (!pack) throw bad("Pick 15 or 30 days");
     if (l.media_deleted_at) throw precondition("This listing's photos were deleted. Post a new listing.");
     const photos = (await one("SELECT count(*)::int AS n FROM rental_media WHERE listing_id = $1 AND kind = 'photo' AND ready", [l.id])).n;

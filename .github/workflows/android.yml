@@ -61,7 +61,7 @@ jobs:
         run: |
           npm install --no-audit --no-fund
           # Capacitor 8 targets Android 16 (API 36), which Google Play needs for new apps and updates
-          npm install --no-audit --no-fund @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8 @capacitor/app@8 @capacitor/geolocation@8 @capacitor/splash-screen@8
+          npm install --no-audit --no-fund @capacitor/core@8 @capacitor/cli@8 @capacitor/android@8 @capacitor/app@8 @capacitor/geolocation@8 @capacitor/splash-screen@8 @capacitor/share@8
 
       - name: Build web app (${{ matrix.variant }})
         env:

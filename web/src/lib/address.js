@@ -156,7 +156,7 @@ export async function addressFromLocation(lat, lng) {
 }
 
 // "Nandyal - 518501": what the location chip shows
-export const placeLabel = (p) => [p?.region || p?.city, p?.pincode].filter(Boolean).join(" - ");
+export const placeLabel = (p) => p?.region || p?.city || ""; // area name only: offers come from 30 km around the phone, so a pincode adds nothing and can be wrong
 
 // Shop location from the typed address (no GPS). The pincode area is found first; the full address is used when it's
 // found inside that area (within 25 km), else the pincode area itself, else area + city.
