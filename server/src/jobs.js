@@ -77,13 +77,13 @@ export function registerJobs() {
     return { photosDeleted: r.rowCount };
   });
 
-  // Nightly, 02:30 India time: archive anything left over, move partner history older than 30 days to R2, then
+  // Nightly, 02:30 India time: archive anything left over, move partner history older than 7 days to R2, then
   // delete old activity (DPDP retention). The 365-day delete below only catches records that couldn't be moved.
   schedule("nightly-cleanup", { dailyIST: "02:30" }, async () => {
     const archived = await archiveEnded();
     const del = async (sql, days) => (await q(sql, [days])).rowCount;
     const ago = "now() - make_interval(days => $1)";
-    // partner records older than 30 days: compressed into monthly files in R2, then removed here (history.js)
+    // partner records older than 7 days: compressed into monthly files in R2, then removed here (history.js)
     const history = await moveOldHistory().catch((e) => ({ failed: 1, lastError: e.message }));
     return {
       archived, history,

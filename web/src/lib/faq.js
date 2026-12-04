@@ -8,7 +8,7 @@ const perDayBest = (p) => { const b = PLANS[p].packs[PLANS[p].packs.length - 1];
 export const CUSTOMER_FAQ = [
   ["How LastPick works", [
     ["What is LastPick?", "LastPick shows same-day deals from verified local businesses near you: food, hotels, salons, makeup, farm-fresh produce, fashion, home appliances, local ads and more."],
-    ["Are deals really for today only?", "Yes. Every offer is valid for today only and is removed at 12 midnight. Hotels can run up to 24 hours."],
+    ["Are deals really for today only?", "Yes. Every offer is valid for today only and is removed at 12 midnight. Hotels, bus tickets and local ads can run till 12 midnight."],
     ["What time are offers shown?", "From 4 AM to 11 PM (India time). Hotels are available 24×7."],
     ["How far away are the deals?", "Within 30 km of your live location. The top of the home screen shows your area and pincode."],
     ["Why does LastPick need my location?", "To show offers near you. If location is off, the app asks you to turn it on. Your location isn't shared with businesses."],
@@ -51,8 +51,8 @@ export const PARTNER_FAQ = [
   ]],
   ["Posting offers", [
     ["How many offers can I post?", "Up to 3 offers a day, in your own business category."],
-    ["When can I post?", "From 4 AM to 10:30 PM. Hotels and local ads can post any time (24×7)."],
-    ["How long does an offer stay live?", "Offers end by 11 PM the same day and are removed at midnight. Hotels run up to 24 hours."],
+    ["When can I post?", "From 4 AM to 10:30 PM. Hotels, bus tickets and local ads can post any time of the day (12 AM to 12 midnight). Offers go live as soon as you post them; there's no scheduling."],
+    ["How long does an offer stay live?", "You pick the end time, every 30 minutes (for example 7:30 PM). Offers end by 11 PM the same day; hotels, bus tickets and local ads by 12 midnight. Hotels and bus agencies can post 5 times a day (bus: up to 6 routes each); posts reset at 12 midnight."],
     ["Can I post in another category?", "No, you post only in the category you picked when you joined. To change it, e-mail support@lastpick.in or call our support number (Contact us)."],
     ["Do I add photos?", "No. Each offer shows its category icon, which keeps the app fast."],
     ["How is the discount worked out?", "Enter the normal price and the offer price; the % off is calculated for you."],

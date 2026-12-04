@@ -19,6 +19,7 @@ const SALE_TYPES = { flat: {}, upto: {}, b1g1: { fixed: 50 }, b2g1: { fixed: 33 
 // Keep in sync with CATEGORIES in web/src/lib/config.js. A business posts offers ONLY in the categories it
 // registered (a bakery posts only bakery offers). Job openings ("jobs") are no longer allowed.
 // Keep in sync with CATEGORIES in web/src/lib/config.js (and migration 010).
+const HALF_HOUR = 30 * 60000; // every time a partner picks is on :00 or :30 (India is UTC+5:30, so the same marks)
 export const CATEGORY_IDS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus", "rentals", "ads"];
 const DAY = 86400000; // everything posted ends the same day (before midnight, India time)
 // Gym and Other were removed (Nov 2026): anything unknown counts as Local ads.
@@ -180,7 +181,8 @@ export function partnerRoutes(r) {
         const f = cleanItemName(x?.from ?? x?.f, 40), t = cleanItemName(x?.to ?? x?.t, 40), dep = Number(x?.departs ?? x?.d), seats = Math.round(Number(x?.seats ?? x?.s));
         const a = Number(x?.a ?? x?.actual), pr = Number(x?.p ?? x?.price);
         if (f.length < 2 || t.length < 2) throw bad("Give every route a From and To");
-        if (!(dep > Date.now() + 5 * 60000) || dep > Date.now() + MAX_OFFER_MS + 60000) throw bad(`${f} to ${t}: the bus must leave within the next 24 hours`);
+        if (dep % HALF_HOUR) throw bad(`${f} to ${t}: pick a departure time on the hour or half hour`);
+        if (!(dep > Date.now() + 5 * 60000) || dep > closingTimeIST("bus")) throw bad(`${f} to ${t}: the bus must leave today, before 12 midnight`);
         if (!(seats >= 1 && seats <= 99)) throw bad(`${f} to ${t}: enter seats left (1 to 99)`);
         const when = new Date(dep).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }).toUpperCase();
         items.push({ n: cleanItemName(`${f} to ${t} ${when}`, 60), a, p: pr, f, t, d: dep, s: seats });
@@ -197,7 +199,10 @@ export function partnerRoutes(r) {
       if (!(it.a > 0) || !(it.p >= 0) || !(it.p < it.a) || it.a > 1e9) throw bad(`${it.n}: the offer price must be lower than the actual price`);
     }
     const best = items.reduce((m, it) => (!m || 1 - it.p / it.a > 1 - m.p / m.a ? it : m), null);
-    const origPrice = best ? best.a : Number(d.origPrice), price = best ? best.p : Number(d.price), endsAt = Number(d.endsAt);
+    const origPrice = best ? best.a : Number(d.origPrice), price = best ? best.p : Number(d.price);
+    // every end time is on the hour or half hour, and nothing runs past today (12 midnight; most shops 11 PM).
+    // An older app may send a length of time ("6 hours"): it is rounded up to the half hour and kept within today.
+    let endsAt = Number(d.endsAt);
     if (title.length < 3) throw bad("Title is too short");
     const allowed = b.categories?.length ? b.categories : [b.category || "ads"];
     // job openings (hiring) are not offered any more
@@ -222,15 +227,12 @@ export function partnerRoutes(r) {
     }
     // optional: a festival tag (the partner's choice) and a later start time (goes live from the 5-minute timer)
     const festival = str(d.festival, 40) || null;
-    const startsAt = Number(d.startsAt) || 0;
-    if (startsAt) {
-      if (category === "bus") throw bad("Bus offers go live straight away");
-      if (!(startsAt > Date.now() + 5 * 60000)) throw bad("Pick a start time at least 10 minutes from now");
-      if (!(endsAt > startsAt + 30 * 60000)) throw bad("The offer must run for at least 30 minutes after it starts");
-    }
-    if (allDay) {
-      if (!(endsAt > Date.now()) || endsAt > Date.now() + MAX_OFFER_MS + 60000) throw bad("Hotel offers can run for up to 24 hours");
-    } else if (!(endsAt > Date.now()) || endsAt > closingTimeIST(category)) throw bad("Offers are for the same day only: they must end by 11 PM (India time)");
+    // no scheduling: every offer goes live as soon as it is posted
+    if (Number(d.startsAt) > 0) throw bad("Offers go live as soon as you post them. Remove the start time and post again.");
+    const startsAt = 0;
+    if (endsAt > 0) { endsAt = Math.ceil(endsAt / HALF_HOUR) * HALF_HOUR; if (runs24x7(category)) endsAt = Math.min(endsAt, closingTimeIST(category)); }
+    if (!(endsAt > Date.now()) || endsAt > closingTimeIST(category))
+      throw bad(`Offers are for the same day only: they must end by ${allDay ? "12 midnight" : "11 PM"} (India time)`);
     // No photo uploads: offers show their category icon. Keeps every reply small and the bill low.
     const photoThumb = null, photo = null;
 
@@ -243,7 +245,7 @@ export function partnerRoutes(r) {
         `SELECT (SELECT count(*) FROM offers WHERE owner_id = $1 AND created_at >= $2)
               + (SELECT count(*) FROM offer_archive WHERE owner_id = $1 AND created_at >= $2) AS n`, [u.id, new Date(startOfDayIST())])).rows[0].n;
       const perDay = postsPerDay(category);
-      if (today >= perDay) throw precondition(`You can post ${perDay === 1 ? "1 ad" : `${perDay} offers`} a day. You can post again tomorrow${category === "bus" || runs24x7(category) ? " (from midnight)" : " from 4 AM"}.`);
+      if (today >= perDay) throw precondition(`You can post ${perDay === 1 ? "1 ad" : `${perDay} offers`} a day. Your posts reset at 12 midnight${runs24x7(category) ? "" : "; posting opens at 4 AM"}.`);
       const { rows } = await c.query(
         `INSERT INTO offers (owner_id, title, description, category, emoji, photo_thumb, has_photo, orig_price, price, quantity, ends_at, flags, items, festival, starts_at, status)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id`,
@@ -312,7 +314,7 @@ export function partnerRoutes(r) {
     return { removed: true };
   });
 
-  // Older history (before the last 30 days) lives in compressed monthly files in R2 (history.js).
+  // Older history (before the last 7 days) lives in compressed monthly files in R2 (history.js).
   r.get("/api/owner/archive/older", async (ctx) => {
     const u = needUser(ctx);
     const rows = await many("SELECT month, offers FROM partner_months WHERE owner_id = $1 AND file_key IS NOT NULL ORDER BY month DESC", [u.id]);

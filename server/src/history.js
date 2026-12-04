@@ -1,4 +1,4 @@
-// Partner history: the database keeps only the last 30 days of one-line offer records (offer_archive).
+// Partner history: the database keeps only the last 7 days of one-line offer records (offer_archive).
 // Every night, records older than that are added to a compressed file per partner per month in R2
 // (history/<partner id>/<YYYY-MM>.csv.gz, Infrequent Access set by the bucket's lifecycle rule) and deleted from
 // the database. partner_months keeps the monthly totals (offers, views, calls) and where the file is.
@@ -11,7 +11,7 @@ import { log } from "./log.js";
 import { getSetting, setSetting } from "./settings.js";
 import { deleteFile, readFile, saveFile, storedSize } from "./storage.js";
 
-export const HISTORY_DB_DAYS = 30;
+export const HISTORY_DB_DAYS = 7;
 export const HISTORY_FILE_MONTHS = 12;
 const HEADER = "Date,Shop,Category,Offer,Items (actual>offer),Views,Calls,Status";
 const MONTH_SQL = "to_char(ends_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM')";
@@ -31,7 +31,7 @@ async function readLines(fileKey) {
   return gunzipSync(bytes).toString("utf8").split("\n").slice(1).filter(Boolean);
 }
 
-// Move one partner's records of one month (older than 30 days) into its file.
+// Move one partner's records of one month (older than 7 days) into its file.
 async function moveGroup(ownerId, month, cutoff) {
   const rows = await many(
     `SELECT id, business_name, category, title, items, views, leads, status, ends_at FROM offer_archive
@@ -53,7 +53,7 @@ async function moveGroup(ownerId, month, cutoff) {
   return rows.length;
 }
 
-// Nightly: move records older than 30 days, then delete files older than 12 months. Result kept for the admin panel.
+// Nightly: move records older than 7 days, then delete files older than 12 months. Result kept for the admin panel.
 export async function moveOldHistory(now = new Date()) {
   const cutoff = new Date(now.getTime() - HISTORY_DB_DAYS * 86400000);
   const groups = await many(`SELECT DISTINCT owner_id, ${MONTH_SQL} AS month FROM offer_archive WHERE ends_at < $1 LIMIT 2000`, [cutoff]);
@@ -73,7 +73,7 @@ export async function moveOldHistory(now = new Date()) {
   return result;
 }
 
-// A partner's older history (months before the last 30 days) as one CSV file Excel opens.
+// A partner's older history (months before the last 7 days) as one CSV file Excel opens.
 export async function olderHistoryCsv(ownerId, months) {
   const n = Math.min(12, Math.max(1, Number(months) || 1));
   const list = await many("SELECT month, file_key FROM partner_months WHERE owner_id = $1 AND month >= $2 AND file_key IS NOT NULL ORDER BY month DESC",

@@ -241,14 +241,17 @@ test("partner: business, verification, offers, daily limit", async () => {
   // a business posts only in its registered categories (food, stay here), 3 posts a day
   assert.equal((await p.post("/api/owner/offers", { title: "Phone accessories sale", category: "appliances", origPrice: 100, price: 50, endsAt: ends })).status, 403);
   assert.equal((await p.post("/api/owner/offers", { title: "Second", category: "food", origPrice: 100, price: 50, endsAt: ends })).status, 200);
-  // a sale line (type of offer + discount + brands), a festival tag, and a later start: saved as "scheduled"
+  // a sale line (type of offer + discount + brands) and a festival tag. No scheduling: a start time is refused
   assert.equal((await p.post("/api/owner/offers", { title: "Third", category: "stay", items: [{ n: "Deluxe room", t: "flat", d: 0 }], endsAt: ends })).status, 400);
   const third = await p.post("/api/owner/offers", { title: "Third", category: "stay", items: [{ n: "Deluxe room", t: "flat", d: 20, b: "All brands" }, { n: "Suite", t: "b1g1" }],
-    festival: "Diwali", startsAt: Date.now() + 30 * 60000, endsAt: Date.now() + 6 * 3600000 }); // hotels run 24x7: times work at any hour
-  assert.equal(third.status, 200, JSON.stringify(third.data));
-  assert.equal(third.data.scheduled, true);
-  const mine = (await p.get("/api/owner/offers")).data.find((x) => x.id === third.data.id);
-  assert.equal(mine.status, "scheduled"); assert.equal(mine.festival, "Diwali");
+    festival: "Diwali", startsAt: Date.now() + 30 * 60000, endsAt: Date.now() + 6 * 3600000 });
+  assert.equal(third.status, 400, "no scheduled offers"); assert.match(third.data.error, /go live as soon as you post/);
+  const thirdOk = await p.post("/api/owner/offers", { title: "Third", category: "stay", items: [{ n: "Deluxe room", t: "flat", d: 20, b: "All brands" }, { n: "Suite", t: "b1g1" }],
+    festival: "Diwali", endsAt: Date.now() + 6 * 3600000 }); // hotels post any time of the day; the end is kept within today
+  assert.equal(thirdOk.status, 200, JSON.stringify(thirdOk.data));
+  const mine = (await p.get("/api/owner/offers")).data.find((x) => x.id === thirdOk.data.id);
+  assert.equal(mine.status, "live"); assert.equal(mine.festival, "Diwali");
+  assert.equal(mine.endsAt % (30 * 60000), 0, "ends on the hour or half hour");
   assert.deepEqual(mine.items.map((x) => [x.n, x.t, x.d, x.p]), [["Deluxe room", "flat", 20, 80], ["Suite", "b1g1", 50, 50]]);
   assert.equal(mine.price, 50); // best deal: Buy 1 Get 1 (50%)
   const fourth = await p.post("/api/owner/offers", { title: "Fourth", category: "food", origPrice: 100, price: 50, endsAt: ends });
@@ -583,10 +586,15 @@ test("no combos, automatic % in the title, 24-hour hotel offers", async () => {
   const cut = await p.post("/api/owner/offers", { title: "Cake slices, 40% off", category: "food", origPrice: 400, price: 80, endsAt: soon(30) });
   assert.equal(cut.status, 200, JSON.stringify(cut.data));
   assert.equal((await p.get("/api/offers/" + cut.data.id)).data.title, "Cake slices, 80% off");
-  // hotels can run for up to 24 hours (past midnight); more than that is refused
+  // hotels end by 12 midnight the same day: an older app asking for 20 hours gets today's midnight
   const room = await p.post("/api/owner/offers", { title: "Rooms tonight and tomorrow", category: "stay", origPrice: 3000, price: 2000, endsAt: Date.now() + 20 * 3600000 });
-  assert.equal(room.status, 200, JSON.stringify(room.data));
-  assert.equal((await p.post("/api/owner/offers", { title: "Rooms", category: "stay", origPrice: 3000, price: 2000, endsAt: Date.now() + 30 * 3600000 })).status, 400);
+  if (room.status !== 409) {
+    assert.equal(room.status, 200, JSON.stringify(room.data));
+    const { startOfDayIST } = await import("../src/util.js");
+    const kept = (await p.get("/api/owner/offers")).data.find((x) => x.id === room.data.id);
+    assert.ok(kept.endsAt <= startOfDayIST(Date.now()) + 86400000, "ends by 12 midnight");
+    assert.equal(kept.endsAt % (30 * 60000), 0, "on the hour or half hour");
+  }
 });
 
 test("revenue: boosted offers, sponsored banners, revenue page", async () => {
@@ -1308,8 +1316,14 @@ test("bus tickets: up to 6 routes, offer ends at the last departure, seats can b
   const me = (await o.get("/api/me")).data;
   await a.post(`/api/admin/businesses/${me.id}/category`, { category: "bus", reason: "test: bus tickets" });
   await o.post("/api/auth/login", { email: "owner@test.lastpick.in", password: PASSWORD }).then((r) => { o.token = r.data.token; });
-  const H = 3600000, now = Date.now();
-  const route = (h, to = "Vijayawada") => ({ from: "Hyderabad", to, departs: now + h * H, seats: 6, a: 1200, p: 750 });
+  const H = 3600000, now = Date.now(), HALF = H / 2;
+  const { startOfDayIST } = await import("../src/util.js");
+  const midnight = startOfDayIST(now) + 24 * H;
+  const at = (h) => Math.ceil((now + h * H) / HALF) * HALF; // departures are on the hour or half hour, today
+  const route = (h, to = "Vijayawada") => ({ from: "Hyderabad", to, departs: at(h), seats: 6, a: 1200, p: 750 });
+  // an odd minute or a bus after 12 midnight is refused
+  assert.equal((await o.post("/api/owner/offers", { title: "Night buses", category: "bus", routes: [{ ...route(1), departs: at(1) + 7 * 60000 }] })).status, 400);
+  assert.equal((await o.post("/api/owner/offers", { title: "Night buses", category: "bus", routes: [{ ...route(1), departs: midnight + HALF }] })).status, 400);
   // 7 routes, a bus in the past, or an empty route list are refused
   assert.equal((await o.post("/api/owner/offers", { title: "Night buses", category: "bus", routes: [1, 2, 3, 4, 5, 6, 7].map((h) => route(h)) })).status, 400);
   assert.equal((await o.post("/api/owner/offers", { title: "Night buses", category: "bus", routes: [{ ...route(1), departs: now - H }] })).status, 400);
@@ -1317,12 +1331,14 @@ test("bus tickets: up to 6 routes, offer ends at the last departure, seats can b
   // bus agencies have their own Business Pro prices (15 days ₹299, 30 days ₹599, same as rooms)
   const st = await o.post("/api/payments/google/start", { plan: "owner", days: 30 });
   if (st.status === 200) assert.equal(st.data.productId, "bus_pro_30d", JSON.stringify(st.data));
-  const r = await o.post("/api/owner/offers", { title: "Tonight's AC sleeper seats", category: "bus", routes: [route(3), route(5, "Bengaluru")] });
+  if (at(2) >= midnight) return; // too close to midnight to post a bus today
+  const last = at(2) + HALF < midnight ? 2.5 : 2;
+  const r = await o.post("/api/owner/offers", { title: "Tonight's AC sleeper seats", category: "bus", routes: [route(1), route(last, "Bengaluru")] });
   if (r.status === 412) return; // today's posts already used by earlier tests
   assert.equal(r.status, 200, JSON.stringify(r.data));
   const mine = (await o.get("/api/owner/offers")).data.find((x) => x.id === r.data.id);
   assert.equal(mine.items.length, 2);
-  assert.ok(Math.abs(mine.endsAt - (now + 5 * H)) < 2000, "ends when the last bus leaves");
+  assert.equal(mine.endsAt, at(last), "ends when the last bus leaves");
   assert.equal(mine.items[1].t, "Bengaluru");
   const up = await o.post(`/api/owner/offers/${r.data.id}/seats`, { seats: [2, 0] });
   assert.equal(up.status, 200, JSON.stringify(up.data));

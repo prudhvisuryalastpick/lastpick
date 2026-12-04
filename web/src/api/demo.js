@@ -485,8 +485,9 @@ export const api = {
       if (!(o.price < o.origPrice)) throw new Error("Offer price must be lower than the normal price");
       o = { ...o, title: fixTitlePercent(o.title, Math.round((1 - o.price / o.origPrice) * 100)) };
     }
-    const latest = allDay ? Date.now() + D + 60000 : tonight() - D + 23 * H;
-    if (o.endsAt > latest) throw new Error(allDay ? "Hotel and travel offers can run for up to 24 hours" : "Offers are for the same day only: they must end by 11 PM (India time)");
+    if (Number(o.startsAt) > 0) throw new Error("Offers go live as soon as you post them.");
+    const latest = allDay ? tonight() : tonight() - D + 23 * H;
+    if (o.endsAt > latest) throw new Error(allDay ? "Offers are for the same day only: they must end by 12 midnight (India time)" : "Offers are for the same day only: they must end by 11 PM (India time)");
     if (!b.city || !b.state || !b.pincode) throw new Error("Add your city, state and pincode in Business profile first");
     const dayStart = Math.floor((Date.now() + 5.5 * H) / D) * D - 5.5 * H;
     if (db.offers.filter((x) => x.businessId === b.id && x.createdAt >= dayStart).length >= 3) throw new Error("You can post 3 offers a day. You can post again after midnight.");
