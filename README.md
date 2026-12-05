@@ -174,7 +174,7 @@ Local test accounts use the password `LocalTest1234`. Server tests: `cd server &
    - Account deletion links: LastPick → https://customer.lastpick.in/#/delete-account, LastPick Partner → https://partner.lastpick.in/#/delete-account (the customer one was lastpick.in/#/…, which opened the landing page; lastpick.in now forwards any #/ page to the customer app).
    - Data safety, customer app: name, e-mail, phone, approximate location, in-app messages, photos, app interactions, other user content (reviews), crash logs; nothing shared with third parties; encrypted in transit; deletion by request.
    - Data safety, partner app: the same plus address (shop), precise location (shop), purchase history, videos (rentals).
-   - Still to do: the customer app's **Location permissions declaration** (App content → Need attention; deadline 28 Jan 2027, else updates are blocked).
+   - Location permissions declaration (customer app, ACCESS_FINE_LOCATION, foreground only): submitted 5 Dec 2026 as "Search nearby" (nearest shops and exact distances; location used only while the app is open, never in the background or stored with the person's identity; pincode as the alternative). If Google refuses it, remove ACCESS_FINE_LOCATION from android.yml and keep only ACCESS_COARSE_LOCATION.
 3. **Login and registration**: one-time codes by SMS and e-mail (the screens exist; the server side is switched off, `VITE_OTP_LOGIN`). Until then, only test accounts can log in (`SIGNUP=closed`).
 4. **Payments in the Android app** (Google Play Billing). The web apps pay with Razorpay.
 5. **Domain**: lastpick.in on Cloudflare; the deploy creates customer./partner./admin. automatically.
