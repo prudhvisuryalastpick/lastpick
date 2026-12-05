@@ -613,7 +613,7 @@ export function PostOffer() {
     id: "preview", businessId: business.id, business: { name: business.name, area: business.area, lat: business.lat, lng: business.lng },
     title: f.title || "Your offer name", description: "", category: f.category, emoji: f.emoji, photoUrl: null, festival: f.festival || null,
     items: isBus || isSale ? good : good.map(({ n, a, p, q }) => (q ? { n, a, p, q } : { n, a, p })),
-    origPrice: orig || 0, price, quantity: "", endsAt: isBus ? (lastBus || now + 3600000) : endsAtOf(f.hours) - Date.now() + now, status: "live",
+    origPrice: orig || 0, price, quantity: "", endsAt: isBus ? (lastBus || now + 3600000) : isAds && adEnd ? adEnd : endsAtOf(f.hours) - Date.now() + now, status: "live",
   };
 
   // "Make offer live" first shows the offer to check (Edit or continue), then the posting rules; posting happens after "I understand, post my offer"
@@ -774,7 +774,7 @@ export function PostOffer() {
             <div className="muted small" style={{ marginBottom: 10 }}>Check the name, prices and time. This is exactly what customers will see.</div>
             <OfferCard offer={preview} preview />
             {realPct >= 70 && <div className="banner warn" style={{ margin: "12px 0 0" }}>⚠️<span>That's a very big discount ({realPct}% off). Please check the prices before posting.</span></div>}
-            <div className="banner ok" style={{ margin: "12px 0 0" }}>⏰<span>Goes live now and ends at <b>{hourLabel((endsAtOf(f.hours) - dayStart) / 3600000)}</b>.</span></div>
+            <div className="banner ok" style={{ margin: "12px 0 0" }}>⏰<span>{isAds && adEnd ? <>Goes live now and stays live till <b>{dateLabel(adEnd, true)}, 11:59 PM</b>.</> : <>Goes live now and ends at <b>{hourLabel((endsAtOf(f.hours) - dayStart) / 3600000)}</b>.</>}</span></div>
             {f.category === "ads" && <div className="banner warn" style={{ margin: "12px 0 0" }}>Once posted, your ad can't be changed. You can post 1 ad a day.</div>}
             <button className="btn main" style={{ marginTop: 12 }} onClick={() => { setCheckOpen(false); setRulesOpen(true); }}>Yes, post it</button>
             <button className="btn ghost" onClick={() => setCheckOpen(false)}>✏️ Edit</button>
