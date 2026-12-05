@@ -116,15 +116,15 @@ export const DEFAULT_LOCATION = { lat: 12.9716, lng: 77.5946, label: "Bengaluru"
 // openings at its own shop. No halls, movie tickets or buy-and-sell of personal items. Keep in sync with CATEGORY_IDS in server/src/routes/partner.js.
 export const CATEGORIES = [
   { id: "food", label: "Food", icon: "🍰" },
+  { id: "bus", label: "Travel", icon: "🚌" },
+  { id: "stay", label: "Hotels", icon: "🛏️" },
+  { id: "fashion", label: "Fashion", icon: "👗" },
   { id: "bakery", label: "Bakery", icon: "🥐" },
   { id: "icecream", label: "Ice cream", icon: "🍨" },
-  { id: "stay", label: "Hotels", icon: "🛏️" },
   { id: "beauty", label: "Salon", icon: "💇" },
   { id: "makeup", label: "Makeup", icon: "💄" },
   { id: "farm", label: "Farm fresh", icon: "🥬" },
-  { id: "fashion", label: "Fashion", icon: "👗" },
   { id: "appliances", label: "Home appliances", icon: "📺" },
-  { id: "bus", label: "Bus tickets", icon: "🚌" },
   { id: "rentals", label: "Rentals (homes and workspaces)", icon: "🏠" },
   { id: "ads", label: "Local ads", icon: "📣" },
 ];

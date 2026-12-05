@@ -535,6 +535,8 @@ export function PostOffer() {
     return t > Date.now() + 5 * 60000 && t < dayStart + 86400000 ? t : null;
   };
   const departChoices = []; for (let h = Math.ceil(((Date.now() + 5 * 60000 - dayStart) / 3600000) * 2) / 2; h < 24; h += 0.5) departChoices.push(`${String(Math.floor(h)).padStart(2, "0")}:${h % 1 ? "30" : "00"}`);
+  const timeLabel = (t) => hourLabel(Number(t.slice(0, 2)) + (t.endsWith("30") ? 0.5 : 0));
+  const [timeFor, setTimeFor] = useState(null); // which route's departure popup is open
   const busRoutes = routes.map((x) => ({ from: x.f.trim(), to: x.t.trim(), departs: departOf(x.time), seats: Math.round(Number(x.s)), a: Number(x.a), p: Number(x.p), raw: x }));
   const busFilled = busRoutes.filter((x) => x.from || x.to || x.raw.time || x.raw.a || x.raw.p);
   const items = f.items.map((x) => ({ n: x.n.trim(), a: Number(x.a), p: Number(x.p), q: Number(x.qn) > 0 ? `${Number(x.qn)} ${x.qu || units[0]}` : "", raw: x }));
@@ -662,15 +664,13 @@ export function PostOffer() {
                       <label>To<input maxLength={40} value={x.t} onChange={(e) => setRoute(i, "t", e.target.value)} placeholder="Vijayawada" /></label>
                     </div>
                     <div className="rg4">
-                      <label>Departs<select value={departChoices.includes(x.time) ? x.time : ""} onChange={(e) => setRoute(i, "time", e.target.value)}>
-                        <option value="">Pick a time</option>
-                        {departChoices.map((t) => <option key={t} value={t}>{hourLabel(Number(t.slice(0, 2)) + (t.endsWith("30") ? 0.5 : 0))}</option>)}
-                      </select></label>
+                      <label>Departs<button type="button" className="timepick" aria-haspopup="dialog" onClick={() => setTimeFor(i)}>
+                        {departChoices.includes(x.time) ? timeLabel(x.time) : "Pick a time"}<span aria-hidden="true">▾</span></button></label>
                       <label>Seats<input type="number" min="1" max="99" inputMode="numeric" value={x.s} onChange={(e) => setRoute(i, "s", e.target.value)} placeholder="6" /></label>
                       <label>Actual ₹<input type="number" min="1" inputMode="numeric" value={x.a} onChange={(e) => setRoute(i, "a", e.target.value)} placeholder="1200" /></label>
                       <label>Offer ₹<input className="op" type="number" min="0" inputMode="numeric" value={x.p} onChange={(e) => setRoute(i, "p", e.target.value)} placeholder="750" /></label>
                     </div>
-                    {dep && <div className="hint">Leaves {whenText(dep)} · shown until then (in {hoursText(dep - now)})</div>}
+                    {dep && <div className="hint">Leaves {timeLabel(x.time)} today · shown until then (in {hoursText(dep - now)})</div>}
                   </div>
                 );
               })}
@@ -748,6 +748,18 @@ export function PostOffer() {
         </Sheet>
       )}
       {rulesOpen && <PostingRules category={f.category} onAgree={post} onClose={() => setRulesOpen(false)} />}
+      {timeFor != null && (
+        <Sheet onClose={() => setTimeFor(null)}>
+          <div role="dialog" aria-modal="true" aria-labelledby="tp-h">
+            <h2 id="tp-h" style={{ margin: "0 0 4px" }}>When does this bus leave?</h2>
+            <div className="muted small" style={{ marginBottom: 12 }}>{(routes[timeFor]?.f || "From")} → {(routes[timeFor]?.t || "To")} · today, every 30 minutes, till 11:30 PM</div>
+            {departChoices.length === 0 ? <div className="banner warn" style={{ margin: 0 }}>It's too late to post a bus for today. Post tonight's buses after 12 midnight.</div> : (
+              <div className="timegrid">{departChoices.map((t) => (
+                <button key={t} type="button" className={"chip" + (routes[timeFor]?.time === t ? " on" : "")} aria-pressed={routes[timeFor]?.time === t}
+                  onClick={() => { setRoute(timeFor, "time", t); setTimeFor(null); }}>{timeLabel(t)}</button>))}</div>)}
+            <button type="button" className="btn ghost" style={{ marginTop: 12, width: "100%" }} onClick={() => setTimeFor(null)}>Close</button>
+          </div>
+        </Sheet>)}
     </>
   );
 }

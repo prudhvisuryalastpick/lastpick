@@ -198,7 +198,7 @@ export const PARTNER_RULES = {
     `I sell my own fresh produce (vegetables, fruit, milk, eggs, flowers), weighed honestly and priced per kg, litre or piece as stated.`,
     `Produce is fresh and safe to eat; I hold FSSAI registration where the law needs it for what I sell.`,
   ]],
-  bus: ["Bus tickets (licensed bus operators and ticket agents)", [
+  bus: ["Travel (bus tickets from licensed bus operators and ticket agents)", [
     `I am a bus operator or a ticket agent holding a valid licence or permit from the transport authority for the routes I post, and I will show it to ${APP_NAME} on request.`,
     `I sell only real seats on real buses, at the price and departure time I post. I update or end an offer as soon as seats are sold out or a trip is cancelled.`,
     `I handle booking, payment, cancellation and refunds with the customer myself. ${APP_NAME} only shows my offer and does not sell tickets.`,

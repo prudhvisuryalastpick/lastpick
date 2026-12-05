@@ -1395,3 +1395,7 @@ button.maint-back:disabled { opacity: .85; }
 .adplans .adprow { display: grid; grid-template-columns: 90px 120px 1fr 44px; gap: 8px; align-items: center; margin-top: 8px; }
 .adplans .adprow.head { font-size: 12px; font-weight: 700; color: var(--muted); margin-top: 10px; }
 .adplans .adprow input { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); font-size: 15px; width: 100%; }
+/* bus departure: a button that opens the half-hour time popup */
+.timepick { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; font: inherit; font-weight: 700; color: var(--ink); cursor: pointer; }
+.timegrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-height: 50vh; overflow-y: auto; }
+.timegrid .chip { justify-content: center; width: 100%; }

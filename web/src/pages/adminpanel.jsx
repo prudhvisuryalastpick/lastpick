@@ -543,7 +543,7 @@ function OfferLists({ toast }) {
 // (tiles, plan boxes, Plans page) and the server charges exactly these prices. Partners who already paid keep their plan.
 const PLAN_GROUPS = [
   ["shops", "Food, Bakery, Ice cream, Salon, Makeup, Farm fresh, Fashion, Appliances"],
-  ["rooms", "Hotels and Bus tickets (24×7)"],
+  ["rooms", "Hotels and Travel (24×7)"],
   ["ads", "Local ads (24×7)"],
   ["rentals", "Rentals (per listing)"],
 ];
