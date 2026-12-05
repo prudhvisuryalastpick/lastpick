@@ -566,6 +566,8 @@ export function PostOffer() {
     return t > Date.now() + 5 * 60000 && t < dayStart + 86400000 ? t : null;
   };
   const departChoices = []; for (let h = Math.ceil(((Date.now() + 5 * 60000 - dayStart) / 3600000) * 2) / 2; h < 24; h += 0.5) departChoices.push(`${String(Math.floor(h)).padStart(2, "0")}:${h % 1 ? "30" : "00"}`);
+  // the offer price is always lower than the actual price: shown on the row as soon as it isn't
+  const priceBad = (x) => x.p !== "" && x.a !== "" && Number(x.a) > 0 && Number(x.p) >= Number(x.a);
   const timeLabel = (t) => hourLabel(Number(t.slice(0, 2)) + (t.endsWith("30") ? 0.5 : 0));
   const [timeFor, setTimeFor] = useState(null); // which route's departure popup is open
   const busRoutes = routes.map((x) => ({ from: x.f.trim(), to: x.t.trim(), departs: departOf(x.time), seats: Math.round(Number(x.s)), a: Number(x.a), p: Number(x.p), raw: x }));
@@ -701,8 +703,9 @@ export function PostOffer() {
                         {departChoices.includes(x.time) ? timeLabel(x.time) : "Pick a time"}<span aria-hidden="true">▾</span></button></label>
                       <label>Seats<input type="number" min="1" max="99" inputMode="numeric" value={x.s} onChange={(e) => setRoute(i, "s", e.target.value)} placeholder="6" /></label>
                       <label>Actual ₹<input type="number" min="1" inputMode="numeric" value={x.a} onChange={(e) => setRoute(i, "a", e.target.value)} placeholder="1200" /></label>
-                      <label>Offer ₹<input className="op" type="number" min="0" inputMode="numeric" value={x.p} onChange={(e) => setRoute(i, "p", e.target.value)} placeholder="750" /></label>
+                      <label>Offer ₹<input className={"op" + (priceBad(x) ? " bad" : "")} type="number" min="0" max={Number(x.a) > 0 ? Number(x.a) - 1 : undefined} inputMode="numeric" value={x.p} onChange={(e) => setRoute(i, "p", e.target.value)} placeholder="750" aria-invalid={priceBad(x) || undefined} /></label>
                     </div>
+                    {priceBad(x) && <div className="pricebad" role="alert">Offer price must be lower than the actual price (₹{Number(x.a)}).</div>}
                     {dep && <div className="hint">Leaves {timeLabel(x.time)} today · shown until then (in {hoursText(dep - now)})</div>}
                   </div>
                 );
@@ -736,9 +739,10 @@ export function PostOffer() {
                 <div className="pin"><b>{x.n}</b><button type="button" className="ix" onClick={() => removeItem(i)} aria-label={`Remove ${x.n} from this offer`}><Icon d="x" size={16} stroke={2.4} /></button></div>
                 <div className="pgrid">
                   <label>Actual ₹<input type="number" min="1" inputMode="numeric" value={x.a} onChange={(e) => setItem(i, "a", e.target.value)} placeholder="400" /></label>
-                  <label>Offer ₹<input className="op" type="number" min="0" inputMode="numeric" value={x.p} onChange={(e) => setItem(i, "p", e.target.value)} placeholder="200" /></label>
+                  <label>Offer ₹<input className={"op" + (priceBad(x) ? " bad" : "")} type="number" min="0" max={Number(x.a) > 0 ? Number(x.a) - 1 : undefined} inputMode="numeric" value={x.p} onChange={(e) => setItem(i, "p", e.target.value)} placeholder="200" aria-invalid={priceBad(x) || undefined} /></label>
                   <label>Quantity<input type="number" min="1" inputMode="numeric" value={x.qn} onChange={(e) => setItem(i, "qn", e.target.value)} placeholder="Optional" /></label>
                 </div>
+                {priceBad(x) && <div className="pricebad" role="alert">Offer price must be lower than the actual price (₹{Number(x.a)}).</div>}
                 {units.length > 1 && <div className="chips wrap" style={{ marginTop: 6 }}>{units.map((u) => (
                   <button key={u} type="button" className={"chip small " + ((x.qu || units[0]) === u ? "on" : "")} aria-pressed={(x.qu || units[0]) === u} onClick={() => setItem(i, "qu", u)}>{u}</button>))}</div>}
                 {Number(x.qn) > 0 && <div className="hint">Customers see "{Number(x.qn)} {x.qu || units[0]} left"</div>}

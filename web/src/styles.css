@@ -1421,3 +1421,6 @@ button.maint-back:disabled { opacity: .85; }
 .rv-reply { margin-top: 8px; background: var(--soft); border-radius: 12px; padding: 8px 10px; font-size: 13px; }
 .rv-reply b { display: block; font-size: 12px; margin-bottom: 2px; }
 .rv-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+/* offer price not lower than the actual price */
+input.op.bad { border-color: #C0392B !important; background: #FDECEC !important; color: #8A1C1C; }
+.pricebad { color: #A32D2D; font-size: 12.5px; font-weight: 600; margin-top: 6px; }
