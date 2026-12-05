@@ -309,7 +309,7 @@ function PrivacyCenterInner() {
         <Sheet onClose={() => setDeleting(false)}>
           <h2 className="title" style={{ fontSize: 19 }}>Delete your account?</h2>
           <p className="muted small">This can't be undone. We delete your login, profile, contacts list, shared numbers and reviews{business ? ", and your business, its offers, leads, reviews and history" : ""}.
-            As Indian law requires, a minimal record of number exchanges, consents and complaints is kept for 1 year for security and legal purposes, then deleted.</p>
+            As Indian law requires, a minimal record of number exchanges and consents is kept for 1 year for security and legal purposes, then deleted. Formal complaints (to the Grievance Officer) are kept until they are closed and then for 2 years, in case they are needed for a legal claim or by an authority, then deleted.</p>
           <div className="fld"><label className="small">Type DELETE to confirm</label><input aria-label="Type DELETE" value={typed} onChange={(e) => setTyped(e.target.value)} /></div>
           <div className="gap" style={{ marginTop: 12 }}><button className="btn ghost" onClick={() => setDeleting(false)}>Keep account</button>
             <button className="btn danger" disabled={typed !== "DELETE" || busy === "delete"} onClick={remove}>{busy === "delete" ? "Deleting…" : "Delete forever"}</button></div>
@@ -338,7 +338,7 @@ export function DeleteAccountInfo() {
         <h2>What is deleted</h2>
         <p>Your login, profile, phone number, contacts list, shared numbers and reviews; for businesses also the business profile, contact number, offers, photos, leads, reviews and offer history. This happens right away; copies in backups expire within 7 days.</p>
         <h2>What is kept, and for how long</h2>
-        <p>A minimal audit record (which account exchanged numbers with which offer, and when), your consent records and any open complaint ticket are kept for up to 1 year for security and legal purposes, as India's DPDP Rules 2025 require, and then deleted.</p>
+        <p>A minimal audit record (which account exchanged numbers with which offer, and when) and your consent records are kept for up to 1 year for security and legal purposes, as India's DPDP Rules 2025 require, and then deleted. Formal complaints you raised with the Grievance Officer are kept until closed and then for 2 years (without the link to your deleted account), then deleted. Your photos (shop photo, rental photos and videos, support photos) and help-desk chats are deleted with your account.</p>
       </div>
     </>
   );
