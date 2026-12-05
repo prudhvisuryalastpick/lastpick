@@ -39,6 +39,27 @@ async function r2(method, key, body, contentType) {
   if (!res.ok && !(method === "DELETE" && res.status === 404)) throw new Error(`R2 ${method} failed (${res.status})`);
 }
 
+// List the keys under a prefix (R2's S3 ListObjectsV2), up to 1000 per page. Used by the orphan clean-up.
+export async function listKeys(prefix, token = "") {
+  if (!R2_ON) return { keys: [], next: "" };
+  const url = new URL(R2_ENDPOINT);
+  const path = "/" + R2_BUCKET;
+  const params = { "list-type": "2", prefix, ...(token ? { "continuation-token": token } : {}) };
+  const query = Object.keys(params).sort().map((k) => `${enc(k)}=${enc(params[k])}`).join("&");
+  const amz = stamp(), day = amz.slice(0, 8), payload = hash("");
+  const headers = { host: url.host, "x-amz-content-sha256": payload, "x-amz-date": amz };
+  const names = Object.keys(headers).sort();
+  const canonical = ["GET", path, query, names.map((n) => `${n}:${headers[n]}`).join("\n") + "\n", names.join(";"), payload].join("\n");
+  const scope = `${day}/${REGION}/${SVC}/aws4_request`;
+  const sig = crypto.createHmac("sha256", signingKey(day)).update(["AWS4-HMAC-SHA256", amz, scope, hash(canonical)].join("\n")).digest("hex");
+  const res = await fetch(`${url.origin}${path}?${query}`, { headers: { ...headers, authorization: `AWS4-HMAC-SHA256 Credential=${R2_ACCESS_KEY_ID}/${scope}, SignedHeaders=${names.join(";")}, Signature=${sig}` } });
+  if (!res.ok) throw new Error(`R2 list failed (${res.status})`);
+  const xml = await res.text();
+  const keys = [...xml.matchAll(/<Key>([^<]+)<\/Key>/g)].map((m) => m[1].replace(/&amp;/g, "&"));
+  const next = /<IsTruncated>true<\/IsTruncated>/.test(xml) ? (xml.match(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/) || [])[1] || "" : "";
+  return { keys, next };
+}
+
 // size in bytes of a stored file, or null if it isn't there (used to confirm a phone's direct upload)
 export async function objectSize(key) { return R2_ON ? r2("HEAD", key) : null; }
 

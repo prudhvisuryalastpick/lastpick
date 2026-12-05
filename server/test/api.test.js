@@ -775,6 +775,16 @@ test("partner sign-up needs a profile photo (KYC); confirm with /api/me and the 
   const a = client("admin"); await a.login("admin@test.lastpick.in");
   const ph = await a.get(`/api/admin/users/${ok.data.user.id}/photo`);
   assert.equal(ph.status, 200); assert.equal(ph.data.photo, PHOTO);
+  // deleting the account also deletes the shop photo file (R2, or stored_files in tests), not just the row
+  const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
+  const pool = new Pool({ connectionString: DB });
+  const files = async () => (await pool.query("SELECT count(*)::int AS n FROM stored_files WHERE key LIKE $1", [`shops/${ok.data.user.id}/%`])).rows[0].n;
+  assert.equal(await files(), 1, "the shop photo is stored");
+  assert.equal((await k.post("/api/privacy/delete", { confirm: "DELETE" })).status, 200);
+  let n = 1;
+  for (let i = 0; i < 40 && n; i++) { await new Promise((r) => setTimeout(r, 500)); n = await files(); }
+  await pool.end();
+  assert.equal(n, 0, "the photo file is deleted with the account");
 });
 
 test("sign-up checks the mobile number with a WhatsApp code when WA_VERIFY is on", async () => {
