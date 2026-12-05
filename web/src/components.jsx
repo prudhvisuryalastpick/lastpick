@@ -101,7 +101,8 @@ export function OfferImage({ offer, className = "top", children, size }) {
   }
   // other categories: one of the category's 5 photos (from R2), the same one for the same offer, like the bus pictures
   const photos = config?.categoryPhotos?.[offer.category];
-  if (photos?.length && !className.includes("ic") && !className.includes("li")) {
+  // small list pictures too (partner's My offers and History: "ic"), but local ads keep their icon there
+  if (photos?.length && !className.includes("li") && !(className.includes("ic") && offer.category === "ads")) {
     const n = [...String(offer.id || offer.title || "")].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % photos.length;
     return <div className={className + " busimg"} style={{ backgroundImage: `url("${photos[n]}")` }}>{children}</div>;
   }

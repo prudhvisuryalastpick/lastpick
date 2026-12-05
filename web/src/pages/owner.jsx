@@ -362,7 +362,7 @@ export function OwnerOffers() {
 }
 
 // Bus tickets: change seats left on a live offer as tickets sell (0 = sold out). Free, doesn't use a post.
-// Records older than 30 days are compressed into monthly files (kept 1 year). Pick how many months to download.
+// Records older than 7 days are compressed into monthly files (kept 1 year). Pick how many months to download.
 function OlderHistory() {
   const { toast } = useApp();
   const [info, setInfo] = useState(null);
@@ -388,7 +388,7 @@ function OlderHistory() {
     <div className="card" style={{ margin: "14px 16px", display: "block" }}>
       <b style={{ display: "block" }}>Older history</b>
       <div className="muted small" style={{ margin: "4px 0 10px" }}>
-        {have.length ? `${have.length} month${have.length > 1 ? "s" : ""} saved (${have.reduce((s, m) => s + m.offers, 0)} offers). Opens in Excel or Google Sheets.` : "Nothing older than 30 days yet. Older months will appear here."}
+        {have.length ? `${have.length} month${have.length > 1 ? "s" : ""} saved (${have.reduce((s, m) => s + m.offers, 0)} offers). Opens in Excel or Google Sheets.` : "Nothing older than 7 days yet. Older months will appear here."}
       </div>
       {have.length > 0 && <div className="gap" style={{ alignItems: "center", flexWrap: "wrap" }}>
         <label className="small muted" htmlFor="oh-m">How many months?</label>

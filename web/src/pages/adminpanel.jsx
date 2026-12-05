@@ -424,7 +424,7 @@ function CategoryPhotos({ toast }) {
   );
 }
 
-// Database size, partner history files in R2 and the last nightly move (records older than 30 days).
+// Database size, partner history files in R2 and the last nightly move (records older than 7 days).
 const mb = (b) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(2)} GB` : b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(0.1, (b || 0) / 1024).toFixed(1)} KB`);
 function StorageCard({ toast }) {
   const [st, setSt] = useState(null);
