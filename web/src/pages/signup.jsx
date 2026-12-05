@@ -15,7 +15,7 @@ import { BIZ_TYPE_KEY, CodeTimer, markWelcomed } from "./auth.jsx";
 import { TermsBox, consentPayload } from "./privacy.jsx";
 import { partnerTermsSections, partnerTermsText, partnerTermsTitle } from "../lib/terms.js";
 
-const Eye = ({ off }) => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{off
+export const Eye = ({ off }) => <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{off
   ? <><path d="M10.6 10.6a2 2 0 0 0 2.8 2.8" /><path d="M9.4 5.2A9.8 9.8 0 0 1 12 5c4.5 0 8.3 3 9.5 7a10 10 0 0 1-2.4 3.9M6.6 6.6A10 10 0 0 0 2.5 12c1.2 4 5 7 9.5 7a9.9 9.9 0 0 0 5.4-1.6" /><path d="M3 3l18 18" /></>
   : <><path d="M2.5 12C3.7 8 7.5 5 12 5s8.3 3 9.5 7c-1.2 4-5 7-9.5 7s-8.3-3-9.5-7z" /><circle cx="12" cy="12" r="3" /></>}</svg>;
 
@@ -29,6 +29,8 @@ export function SignUp({ onLogin }) {
   const [mobile, setMobile] = useState("");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
+  const [password2, setPassword2] = useState("");
+  const [showPw2, setShowPw2] = useState(false);
   const [consent, setConsent] = useState({ adult: false, read: false, doc: null });
   const [reader, setReader] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -56,6 +58,7 @@ export function SignUp({ onLogin }) {
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return "Enter a valid e-mail";
     if (mobileProblem(mobile)) return mobileProblem(mobile);
     if (password.length < 8) return "Password must be at least 8 characters";
+    if (password2 !== password) return "Passwords don't match. Type the same password in both boxes.";
     if (!IS_OWNER_APP && !consentOk) return consent.read ? "Tick the box to agree to the Terms" : "Open the Terms and read them to the end, then tick the box";
     return "";
   };
@@ -143,6 +146,8 @@ export function SignUp({ onLogin }) {
         {field("su-phone", "WhatsApp number", <div className="su-pfx"><b>+91</b><span className="sep" /><input id="su-phone" inputMode="numeric" autoComplete="tel-national" maxLength={14} value={typePhone(mobile)} onChange={(e) => setMobile(typePhone(e.target.value))} placeholder="98765 43210" /><span className="wa" aria-hidden="true">●</span></div>,
           IS_OWNER_APP ? "Customers call you on this number about your offers." : "We'll check it with one WhatsApp message. Shops never see it.")}
         {field("su-pass", "Password (8+ characters)", <div className="su-pfx"><input id="su-pass" type={showPw ? "text" : "password"} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /><button type="button" className="eye" aria-label={showPw ? "Hide password" : "Show password"} onClick={() => setShowPw(!showPw)}><Eye off={!showPw} /></button></div>)}
+        {field("su-pass2", "Confirm password", <div className="su-pfx"><input id="su-pass2" type={showPw2 ? "text" : "password"} autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} aria-describedby="su-pass2-hint" /><button type="button" className="eye" aria-label={showPw2 ? "Hide password" : "Show password"} onClick={() => setShowPw2(!showPw2)}><Eye off={!showPw2} /></button></div>)}
+        {password2 && <div id="su-pass2-hint" className="small" role="status" style={{ marginTop: -6, fontWeight: 600, color: password2 === password ? "var(--ok)" : "var(--bad)" }}>{password2 === password ? "✓ Passwords match" : "Passwords don't match yet"}</div>}
         {!IS_OWNER_APP && consentRow}
         {err && <div className="error">{err}</div>}
         <button className="btn main" disabled={busy}>{busy ? "Please wait…" : IS_OWNER_APP ? "Next: verify" : "Create account"}</button>

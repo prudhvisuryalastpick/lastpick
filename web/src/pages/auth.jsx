@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, isLive } from "../api/index.js";
 import { DEMO_ACCOUNTS } from "../api/index.js";
 import { Sheet, SocialLinks, Spinner } from "../components.jsx";
-import { SignUp } from "./signup.jsx";
+import { Eye, SignUp } from "./signup.jsx";
 import { CATEGORIES, APP_NAME, IS_ADMIN_APP, IS_NATIVE, IS_OWNER_APP, IS_SUPPORT_APP, OTP_LOGIN, PLANS, SUPPORT_EMAIL } from "../lib/config.js";
 import { errText, indianPhone, mobileProblem, prettyPhone, rupee, typePhone, validPhone } from "../lib/format.js";
 import { goBack, navigate, useApp } from "../state.jsx";
@@ -106,6 +106,9 @@ export function Login({ next = "/", start }) {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
+  const [showLoginPw, setShowLoginPw] = useState(false); // eye button on the password boxes
+  const [resetPw2, setResetPw2] = useState(""); // reset password: type it twice
+  const [showPw2R, setShowPw2R] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [wait, setWait] = useState(0);
@@ -202,6 +205,7 @@ export function Login({ next = "/", start }) {
         // step 2: code + new password -> password changed, other devices logged out, logged in here
         if (!/^\d{6}$/.test(code.trim())) { setBusy(false); return setErr("Enter the 6-digit code from the e-mail"); }
         if (password.length < 8) { setBusy(false); return setErr("New password must be at least 8 characters"); }
+        if (resetPw2 !== password) { setBusy(false); return setErr("Passwords don't match. Type the same password in both boxes."); }
         await api.resetPassword(id, code.trim(), password);
         markWelcomed(); setResetSent(false); toast("Password changed. You're logged in.");
       } else { await api.signIn(id, password); markWelcomed(); toast("Welcome back!"); }
@@ -335,11 +339,13 @@ export function Login({ next = "/", start }) {
         <p className="lead">{step === "reset" ? (resetSent ? `Enter the 6-digit code we e-mailed to ${sentTo || email.trim()} and choose a new password.` : "Enter your e-mail or mobile number. We'll e-mail a 6-digit code to the address on your account.") : IS_SUPPORT_APP ? "For the LastPick support team and area in-charges." : IS_ADMIN_APP ? "For admins and moderators only." : OTP_LOGIN ? "For accounts made with an e-mail and password." : "Log in with your e-mail or mobile number and password."}</p></>}
         <form className={"form" + (IS_OWNER_APP && step === "password" ? " plogin-card" : "")} style={{ padding: "20px 0 0" }} onSubmit={passwordLogin}>
           <div className="fld"><label htmlFor="pw-email">E-mail or mobile number</label><input id="pw-email" type="text" inputMode="email" autoComplete="username" placeholder="you@example.com or 98765 43210" value={email} disabled={step === "reset" && resetSent} onChange={(e) => setEmail(e.target.value)} /></div>
-          {step === "password" && <div className="fld"><label htmlFor="pw-pass">Password</label><input id="pw-pass" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></div>}
+          {step === "password" && <div className="fld"><label htmlFor="pw-pass">Password</label><div className="su-pfx"><input id="pw-pass" type={showLoginPw ? "text" : "password"} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} style={{ border: 0, flex: 1, minWidth: 0, background: "transparent", outline: "none", font: "inherit", height: "100%" }} /><button type="button" className="eye" aria-label={showLoginPw ? "Hide password" : "Show password"} onClick={() => setShowLoginPw(!showLoginPw)}><Eye off={!showLoginPw} /></button></div></div>}
           {step === "reset" && resetSent && <>
             <div className="fld"><label htmlFor="rs-code">6-digit code</label><input id="rs-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="123456" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
               <CodeTimer sentAt={resetSentAt} hint="Didn't get it? Check spam." onResend={async () => { try { await api.sendResetCode(email.trim()); setCode(""); setResetSentAt(Date.now()); toast("New code sent"); } catch (x) { setErr(errText(x)); } }} /></div>
-            <div className="fld"><label htmlFor="rs-pass">New password (8+ characters)</label><input id="rs-pass" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></div>
+            <div className="fld"><label htmlFor="rs-pass">New password (8+ characters)</label><div className="su-pfx"><input id="rs-pass" type={showLoginPw ? "text" : "password"} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} style={{ border: 0, flex: 1, minWidth: 0, background: "transparent", outline: "none", font: "inherit", height: "100%" }} /><button type="button" className="eye" aria-label={showLoginPw ? "Hide password" : "Show password"} onClick={() => setShowLoginPw(!showLoginPw)}><Eye off={!showLoginPw} /></button></div></div>
+            <div className="fld"><label htmlFor="rs-pass2">Confirm new password</label><div className="su-pfx"><input id="rs-pass2" type={showPw2R ? "text" : "password"} autoComplete="new-password" value={resetPw2} onChange={(e) => setResetPw2(e.target.value)} style={{ border: 0, flex: 1, minWidth: 0, background: "transparent", outline: "none", font: "inherit", height: "100%" }} /><button type="button" className="eye" aria-label={showPw2R ? "Hide password" : "Show password"} onClick={() => setShowPw2R(!showPw2R)}><Eye off={!showPw2R} /></button></div>
+              {resetPw2 && <span className="small" role="status" style={{ fontWeight: 600, color: resetPw2 === password ? "var(--ok)" : "var(--bad)" }}>{resetPw2 === password ? "✓ Passwords match" : "Passwords don't match yet"}</span>}</div>
           </>}
           {err && <div className="error">{err}</div>}
           <button className="btn main" disabled={busy}>{busy ? "Please wait…" : step === "reset" ? (resetSent ? "Set new password" : "Send code") : "Log in"}</button>
