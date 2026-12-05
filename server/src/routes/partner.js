@@ -19,6 +19,9 @@ const SALE_TYPES = { flat: {}, upto: {}, b1g1: { fixed: 50 }, b2g1: { fixed: 33 
 // Keep in sync with CATEGORIES in web/src/lib/config.js. A business posts offers ONLY in the categories it
 // registered (a bakery posts only bakery offers). Job openings ("jobs") are no longer allowed.
 // Keep in sync with CATEGORIES in web/src/lib/config.js (and migration 010).
+// Food is meals only: sweets, cakes and ice cream are posted under Bakery or Ice cream
+const MEAT_WORDS = /\b(chicken|mutton|lamb|goat|fish|prawns?|shrimps?|crabs?|eggs?|omelett?e|keema|meat|beef|pork|seafood|mandi|kebabs?|kababs?|shawarma)\b/i;
+const NOT_FOOD = /\b(sweets|mithai|cakes?|pastr(y|ies)|ice[ -]?creams?|kulfi|laddus?|jalebis?|gulab jamuns?)\b/i;
 const REVIEW_BAIT = /\b(reviews?|ratings?|rate us|5[ -]?stars?|five[ -]?stars?|google review)\b/i;
 const istDay = (d) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 const HALF_HOUR = 30 * 60000; // every time a partner picks is on :00 or :30 (India is UTC+5:30, so the same marks)
@@ -213,6 +216,12 @@ export function partnerRoutes(r) {
     // job openings (hiring) are not offered any more
     if (d.category === "jobs") throw bad("Job openings can't be posted on LastPick any more. Post an offer in your category.");
     const category = d.category ? normCategory(d.category) : allowed[0];
+    // Food offers say Veg or Non-veg (customers see the mark; the picture comes from the matching set)
+    const foodType = category === "food" ? (["veg", "nonveg"].includes(d.foodType) ? d.foodType : null) : null;
+    if (category === "food" && !foodType) throw bad("Choose Veg or Non-veg for this food offer");
+    if (foodType === "veg" && MEAT_WORDS.test([title, ...items.map((it) => it.n || "")].join(" ")))
+      throw bad("This looks non-veg (chicken, mutton, fish, prawns or egg). Choose Non-veg, or remove those items.");
+    if (category === "food" && NOT_FOOD.test([title, ...items.map((it) => it.n || "")].join(" "))) throw bad("Sweets, cakes and ice cream aren't posted under Food. Post them under Bakery or Ice cream.");
     const hiring = false;
     // a business posts only in its registered category
     if (!allowed.includes(category)) throw denied("Your business can post only in its registered category.");
@@ -272,7 +281,7 @@ export function partnerRoutes(r) {
         `INSERT INTO offers (owner_id, title, description, category, emoji, photo_thumb, has_photo, orig_price, price, quantity, ends_at, flags, items, festival, starts_at, status)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id`,
         [u.id, title, str(d.description, 1000), category, str(d.emoji, 8) || "📦", photoThumb, !!photo, hiring ? price : origPrice, price, str(d.quantity, 60),
-          new Date(endsAt), [...(!hiring && 1 - price / origPrice >= 0.9 ? ["very-high-discount"] : []), ...(adPlan ? ["plan-ad"] : [])], JSON.stringify(items),
+          new Date(endsAt), [...(!hiring && 1 - price / origPrice >= 0.9 ? ["very-high-discount"] : []), ...(adPlan ? ["plan-ad"] : []), ...(foodType ? [foodType] : [])], JSON.stringify(items),
           festival, startsAt ? new Date(startsAt) : null, startsAt ? "scheduled" : "live"]);
       if (photo) await c.query("INSERT INTO offer_photos (offer_id, data) VALUES ($1, $2)", [rows[0].id, photo]);
       return { id: rows[0].id, postsLeftToday: adPlan ? 0 : perDay - today - 1, ...(adPlan ? { endsAt } : {}) };

@@ -162,3 +162,23 @@ export function categoryPhotoUrls(overrides = {}) {
   }
   return out;
 }
+// Offer pictures (photos of the whole category, never one exact item): Food, Bakery and Ice cream rotate through 5
+// combo pictures each (Food: 5 veg + 5 non-veg, chosen from the offer's words); the other categories have one. Uploaded at deploy
+// from assets/categories/<id>-offer.webp, and a super admin can replace it in the admin panel ("<id>-offer" in the
+// category_photos setting). Travel (bus pictures), local ads and rentals don't use one.
+export const OFFER_PHOTO_IDS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "farm", "fashion", "appliances"];
+export function offerPhotoUrls(overrides = {}) {
+  if (!R2_ON) return {};
+  const now = new Date();
+  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const out = {};
+  const url = (key) => signedUrl(key, 2 * 86400, dayStart);
+  const five = (name) => [1, 2, 3, 4, 5].map((n) => url(`categories/${name}-${n}.webp`));
+  for (const id of OFFER_PHOTO_IDS) {
+    // Food, Bakery and Ice cream rotate through 5 combo pictures (Food: 5 veg + 5 non-veg); the rest have one picture
+    if (id === "food") out.food = { veg: five("food-veg"), nonveg: five("food-nonveg") };
+    else if (id === "bakery" || id === "icecream") out[id] = five(`${id}-offer`);
+    else out[id] = url(overrides[`${id}-offer`] || `categories/${id}-offer.webp`);
+  }
+  return out;
+}

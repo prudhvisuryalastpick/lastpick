@@ -147,7 +147,7 @@ const COMMON_PARTNER = [
 
 // Rules for each kind of business (category id -> [title, [rules]]).
 export const PARTNER_RULES = {
-  food: ["Food businesses (restaurants, bakeries, sweet shops, cafés)", [
+  food: ["Food businesses (restaurants, cafés, mess and meals; sweets, cakes and ice cream go under Bakery or Ice cream)", [
     `I hold a valid FSSAI licence or registration and will show its number when asked.`,
     `Food I offer is safe, fresh and fit to eat, stored and handled hygienically. I will not sell food past its use-by date or that has been left unsafe.`,
     `I will clearly state quantity, and whether items are veg / non-veg / contain egg, and common allergens when asked.`,

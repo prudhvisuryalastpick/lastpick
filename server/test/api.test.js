@@ -203,7 +203,7 @@ test("partner: business, verification, offers, daily limit", async () => {
   const p = client("partner");
   await p.login("owner@test.lastpick.in");
   assert.equal((await p.post("/api/owner/offers", { title: "x" })).status, 409); // no business yet
-  const b = await p.put("/api/business", { name: "Chai Point", category: "food", categories: ["stay", "nonsense"], phone: "9988776655", city: "Bengaluru", state: "Karnataka", pincode: "560001", area: "MG Road", lat: 12.975, lng: 77.605, whatsapp: true });
+  const b = await p.put("/api/business", { name: "Chai Point", category: "food", foodType: "veg", categories: ["stay", "nonsense"], phone: "9988776655", city: "Bengaluru", state: "Karnataka", pincode: "560001", area: "MG Road", lat: 12.975, lng: 77.605, whatsapp: true });
   assert.equal(b.status, 200, JSON.stringify(b.data));
   assert.deepEqual(b.data.categories, ["food", "stay"]); // unknown categories are dropped
   assert.equal(b.data.status, "pending");
@@ -211,7 +211,7 @@ test("partner: business, verification, offers, daily limit", async () => {
 
   const ends = soon(360);
   // only trusted (verified) partners can post
-  const early = await p.post("/api/owner/offers", { title: "Evening samosas", category: "food", origPrice: 100, price: 40, endsAt: ends });
+  const early = await p.post("/api/owner/offers", { title: "Evening samosas", category: "food", foodType: "veg", origPrice: 100, price: 40, endsAt: ends });
   assert.equal(early.status, 403);
   assert.equal(early.data.code, "not_verified");
 
@@ -222,7 +222,7 @@ test("partner: business, verification, offers, daily limit", async () => {
   assert.ok(list.data.some((x) => x.id === bizId));
   assert.equal((await a.post(`/api/admin/businesses/${bizId}/status`, { status: "verified", note: "ok" })).status, 200);
   // no free version: verified, but no Business Pro yet, so no posting
-  const unpaid = await p.post("/api/owner/offers", { title: "Evening samosas", category: "food", origPrice: 100, price: 40, endsAt: ends });
+  const unpaid = await p.post("/api/owner/offers", { title: "Evening samosas", category: "food", foodType: "veg", origPrice: 100, price: 40, endsAt: ends });
   assert.equal(unpaid.status, 403);
   assert.match(unpaid.data.error, /Business Pro/);
   // the partner pays (e.g. UPI) and a super admin activates Business Pro for 1 month
@@ -230,17 +230,17 @@ test("partner: business, verification, offers, daily limit", async () => {
   await sa.login("admin@test.lastpick.in");
   assert.equal((await sa.post(`/api/admin/businesses/${bizId}/plan`, { action: "unlock", months: 1 })).status, 200);
 
-  const o = await p.post("/api/owner/offers", { title: "Evening samosas", category: "food", emoji: "🥟", origPrice: 100, price: 40, endsAt: ends, quantity: "20 pcs" });
+  const o = await p.post("/api/owner/offers", { title: "Evening samosas", category: "food", foodType: "veg", emoji: "🥟", origPrice: 100, price: 40, endsAt: ends, quantity: "20 pcs" });
   assert.equal(o.status, 200, JSON.stringify(o.data));
   assert.equal(o.data.visible, true);
   offerId = o.data.id;
-  assert.equal((await p.post("/api/owner/offers", { title: "Too cheap?", category: "food", origPrice: 100, price: 120, endsAt: ends })).status, 400);
+  assert.equal((await p.post("/api/owner/offers", { title: "Too cheap?", category: "food", foodType: "veg", origPrice: 100, price: 120, endsAt: ends })).status, 400);
   const c = client("customer");
   assert.equal((await c.get(`/api/offers/${offerId}`)).status, 200);
 
   // a business posts only in its registered categories (food, stay here), 3 posts a day
   assert.equal((await p.post("/api/owner/offers", { title: "Phone accessories sale", category: "appliances", origPrice: 100, price: 50, endsAt: ends })).status, 403);
-  assert.equal((await p.post("/api/owner/offers", { title: "Second", category: "food", origPrice: 100, price: 50, endsAt: ends })).status, 200);
+  assert.equal((await p.post("/api/owner/offers", { title: "Second", category: "food", foodType: "veg", origPrice: 100, price: 50, endsAt: ends })).status, 200);
   // a sale line (type of offer + discount + brands) and a festival tag. No scheduling: a start time is refused
   assert.equal((await p.post("/api/owner/offers", { title: "Third", category: "stay", items: [{ n: "Deluxe room", t: "flat", d: 0 }], endsAt: ends })).status, 400);
   const third = await p.post("/api/owner/offers", { title: "Third", category: "stay", items: [{ n: "Deluxe room", t: "flat", d: 20, b: "All brands" }, { n: "Suite", t: "b1g1" }],
@@ -254,7 +254,7 @@ test("partner: business, verification, offers, daily limit", async () => {
   assert.equal(mine.endsAt % (30 * 60000), 0, "ends on the hour or half hour");
   assert.deepEqual(mine.items.map((x) => [x.n, x.t, x.d, x.p]), [["Deluxe room", "flat", 20, 80], ["Suite", "b1g1", 50, 50]]);
   assert.equal(mine.price, 50); // best deal: Buy 1 Get 1 (50%)
-  const fourth = await p.post("/api/owner/offers", { title: "Fourth", category: "food", origPrice: 100, price: 50, endsAt: ends });
+  const fourth = await p.post("/api/owner/offers", { title: "Fourth", category: "food", foodType: "veg", origPrice: 100, price: 50, endsAt: ends });
   assert.equal(fourth.status, 409);
   assert.match(fourth.data.error, /3 offers a day/);
 });
@@ -513,7 +513,7 @@ test("own category only, everything ends the same day, no job openings", async (
   assert.equal(job.status, 400);
   assert.match(job.data.error, /Job openings/);
   // longer than 24 hours is refused (no 120-day admission campaigns any more)
-  const long = await p.post("/api/owner/offers", { title: "Cake pre-orders, 20% off", category: "food", origPrice: 100, price: 80, endsAt: Date.now() + 90 * 86400000 });
+  const long = await p.post("/api/owner/offers", { title: "Biryani pre-orders, 20% off", category: "food", foodType: "nonveg", origPrice: 100, price: 80, endsAt: Date.now() + 90 * 86400000 });
   assert.equal(long.status, 400);
   assert.match(long.data.error, /same day/);
   // not its category (movie tickets, travel): refused for this food & stay business
@@ -587,11 +587,11 @@ test("no combos, automatic % in the title, 24-hour hotel offers", async () => {
   assert.equal((await p.post("/api/owner/offers", { title: "Room + dinner + pickup", category: "combo", comboItems: ["stay", "food"], origPrice: 4000, price: 2800, endsAt: soon(60) })).status, 403);
   assert.equal((await client("customer").get("/api/config")).data.combos, undefined);
   // the % in the title is worked out from the prices: 400 -> 80 is 80% off, not 40%
-  const bait = await p.post("/api/owner/offers", { title: "10% off for a 5 star Google review", category: "food", origPrice: 100, price: 90, endsAt: soon(30) });
+  const bait = await p.post("/api/owner/offers", { title: "10% off for a 5 star Google review", category: "food", foodType: "veg", origPrice: 100, price: 90, endsAt: soon(30) });
   assert.equal(bait.status, 400); assert.match(bait.data.error, /reviews or ratings/);
-  const cut = await p.post("/api/owner/offers", { title: "Cake slices, 40% off", category: "food", origPrice: 400, price: 80, endsAt: soon(30) });
+  const cut = await p.post("/api/owner/offers", { title: "Chicken 65 plates, 40% off", category: "food", foodType: "nonveg", origPrice: 400, price: 80, endsAt: soon(30) });
   assert.equal(cut.status, 200, JSON.stringify(cut.data));
-  assert.equal((await p.get("/api/offers/" + cut.data.id)).data.title, "Cake slices, 80% off");
+  assert.equal((await p.get("/api/offers/" + cut.data.id)).data.title, "Chicken 65 plates, 80% off");
   // hotels end by 12 midnight the same day: an older app asking for 20 hours gets today's midnight
   const room = await p.post("/api/owner/offers", { title: "Rooms tonight and tomorrow", category: "stay", origPrice: 3000, price: 2000, endsAt: Date.now() + 20 * 3600000 });
   if (room.status !== 409) {
@@ -991,17 +991,17 @@ test("free launch mode: customers see numbers without a pass while it's on; off 
 
 test("offers are a list of items: the best deal sets the price, bad items are refused", async () => {
   const p = client("partner"); await p.login("owner@test.lastpick.in");
-  const bad = await p.post("/api/owner/offers", { title: "Sweets sale", category: "food", items: [{ n: "Kaju", a: 100, p: 120 }], endsAt: Date.now() + 20 * 60000 });
+  const bad = await p.post("/api/owner/offers", { title: "Meals sale", category: "food", foodType: "veg", items: [{ n: "Veg meals", a: 100, p: 120 }], endsAt: Date.now() + 20 * 60000 });
   assert.equal(bad.status, 400, JSON.stringify(bad.data));
-  const r = await p.post("/api/owner/offers", { title: "Evening sweets", category: "food", endsAt: Date.now() + 20 * 60000,
-    items: [{ n: "Kaju katli", a: 400, p: 200 }, { n: "Samosa (4)", a: 60, p: 40 }] });
+  const r = await p.post("/api/owner/offers", { title: "Evening snacks", category: "food", foodType: "veg", endsAt: Date.now() + 20 * 60000,
+    items: [{ n: "Paneer tikka", a: 400, p: 200 }, { n: "Samosa (4)", a: 60, p: 40 }] });
   // posting hours, or today's 3 posts already used by earlier tests (ended offers still count)
   // (also skipped after about 10:40 PM India time: an offer 20 minutes away would end after 11 PM)
   if (r.status === 412 || (r.status === 409 && /offers a day/.test(r.data?.error || "")) || (r.status === 400 && /same day only/.test(r.data?.error || ""))) return;
   assert.equal(r.status, 200, JSON.stringify(r.data));
   const mine = (await p.get("/api/owner/offers")).data.find((o) => o.id === r.data.id);
   assert.equal(mine.price, 200); assert.equal(mine.origPrice, 400);
-  assert.deepEqual(mine.items.map((i) => i.n), ["Kaju katli", "Samosa (4)"]);
+  assert.deepEqual(mine.items.map((i) => i.n), ["Paneer tikka", "Samosa (4)"]);
   await p.post(`/api/owner/offers/${r.data.id}/end`);
 });
 
@@ -1050,7 +1050,7 @@ test("My items (names only), optional quantity, and plans counted from Day 1 til
   assert.equal((await o.post(`/api/owner/items/${a1.id}/remove`)).status, 404);
 
   // a post with a quantity: the quantity is kept, and the posted name joins My items
-  const r = await o.post("/api/owner/offers", { title: "Lunch specials", category: "food", items: [{ n: "Mutton biryani (full)", a: 380, p: 299, q: "5 plates" }], endsAt: Date.now() + 3600000 });
+  const r = await o.post("/api/owner/offers", { title: "Lunch specials", category: "food", foodType: "veg", items: [{ n: "Mutton biryani (full)", a: 380, p: 299, q: "5 plates" }], endsAt: Date.now() + 3600000 });
   if (r.status === 200) {
     assert.equal(r.data.items[0].q, "5 plates");
     assert.ok((await o.get("/api/owner/items")).data.some((x) => x.name === "Mutton biryani (full)"));
@@ -1156,7 +1156,7 @@ test("partners can't change their category; admins can (live offers end, reason 
   assert.deepEqual(after.categories, ["farm"]);
   assert.equal((await o.get("/api/owner/offers")).data.filter?.((x) => x.status === "live").length ?? 0, 0);
   // a moderator or a partner can't do it
-  assert.equal((await o.post(`/api/admin/businesses/${id}/category`, { category: "food", reason: "try" })).status >= 400, true);
+  assert.equal((await o.post(`/api/admin/businesses/${id}/category`, { category: "food", foodType: "veg", reason: "try" })).status >= 400, true);
   await a.post(`/api/admin/businesses/${id}/category`, { category: biz.category, reason: "back for the next tests" });
 });
 
@@ -1365,12 +1365,12 @@ test("admin: rename a partner when changing category, edit details, every change
   const a = client("admin"); await a.login("admin@test.lastpick.in");
   const o = client("partner"); await o.login("owner@test.lastpick.in");
   const me = (await o.get("/api/me")).data;
-  const r = await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", name: "Renamed Sweets", reason: "test: new owner" });
+  const r = await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", foodType: "veg", name: "Renamed Sweets", reason: "test: new owner" });
   assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.name, "Renamed Sweets");
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/details`, { pincode: "12" , reason: "test" })).status, 400);
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/details`, { area: "New Area" })).status, 400, "reason needed");
   const d = await a.post(`/api/admin/businesses/${me.id}/details`, { name: "Renamed Sweets 2", area: "New Area", phone: "9876501234", reason: "test: corrected" });
-  assert.equal(d.status, 200, JSON.stringify(d.data)); assert.deepEqual(d.data.changed.sort(), ["area", "name", "phone"]);
+  assert.equal(d.status, 200, JSON.stringify(d.data)); assert.deepEqual(d.data.changed.sort(), ["area", "mapPoint", "name", "phone"]); // no map service in tests: the admin is told the point wasn't found
   const b = (await o.get("/api/business")).data;
   assert.equal(b.name, "Renamed Sweets 2"); assert.equal(b.area, "New Area");
   const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
@@ -1437,7 +1437,7 @@ test("admin: payment-received packs follow the partner's category; free days let
   assert.equal(free.status, 200); assert.ok(free.data.trialEndsAt > Date.now() + 364 * 86400000);
   const r = await o.post("/api/owner/offers", { title: "Tonight's buses", category: "bus", routes: [{ from: "Hyderabad", to: "Vijayawada", departs: Date.now() + 3 * 3600000, seats: 10, a: 900, p: 650 }] });
   assert.notEqual(r.status, 402, "free days count as an active plan: " + JSON.stringify(r.data));
-  assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", reason: "test done" })).status, 200);
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", foodType: "veg", reason: "test done" })).status, 200);
 });
 
 test("local ads: one ad for the whole plan, runs till the plan ends, nothing more after ending it early", async () => {
@@ -1466,7 +1466,7 @@ test("local ads: one ad for the whole plan, runs till the plan ends, nothing mor
   assert.equal(again.status, 409); assert.match(again.data.error, /already posted your ad for this plan/);
   void sub;
   await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "end" });
-  assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", reason: "test done" })).status, 200);
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", foodType: "veg", reason: "test done" })).status, 200);
 });
 
 test("database load alert: 70% for 30 min warns once a day, 85% for 10 min is urgent", async () => {
@@ -1490,4 +1490,45 @@ test("sign-up: e-mail and mobile already registered are reported before any code
   assert.equal(free.status, 200); assert.equal(free.data.emailTaken, false);
   const taken = await c.post("/api/auth/available", { email: "OWNER@test.lastpick.in" });
   assert.equal(taken.data.emailTaken, true);
+});
+
+test("map point: shops without one are flagged for the admin, can't be verified, and the admin sets it", async () => {
+  const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
+  const pool = new Pool({ connectionString: DB });
+  const a = client("admin"); await a.login("admin@test.lastpick.in");
+  const o = client("partner"); await o.login("owner@test.lastpick.in");
+  const me = (await o.get("/api/me")).data;
+  const keep = (await pool.query("SELECT lat, lng, status FROM businesses WHERE id = $1", [me.id])).rows[0];
+  await pool.query("UPDATE businesses SET lat = NULL, lng = NULL, status = 'pending' WHERE id = $1", [me.id]);
+  const stats = await a.get("/api/admin/stats");
+  assert.ok(stats.data.totals.noMapPoint >= 1);
+  const list = await a.get("/api/admin/businesses?map=missing");
+  const row = list.data.find((b) => b.id === me.id);
+  assert.ok(row && row.noMapPoint && row.flags.some((f) => /No map point/.test(f)));
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/status`, { status: "verified" })).status, 409);
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/map-point`, { lat: 77.6, lng: 12.97 })).status, 400); // swapped
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/locate`)).status, 409); // no map service in tests
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/map-point`, { lat: 12.9716, lng: 77.5946 })).status, 200);
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/status`, { status: "verified" })).status, 200);
+  assert.ok(!(await a.get("/api/admin/businesses?map=missing")).data.some((b) => b.id === me.id));
+  await pool.query("UPDATE businesses SET lat = $2, lng = $3, status = $4 WHERE id = $1", [me.id, keep.lat, keep.lng, keep.status]);
+  await pool.end();
+});
+
+test("food offers: sweets, cakes and ice cream go under Bakery or Ice cream", async () => {
+  const a = client("admin"); await a.login("admin@test.lastpick.in");
+  const o = client("partner"); await o.login("owner@test.lastpick.in");
+  const me = (await o.get("/api/me")).data;
+  const biz = (await o.get("/api/business")).data;
+  if (!(biz.categories || [biz.category]).includes("food")) {
+    await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", foodType: "veg", reason: "test: food rules" });
+    await o.post("/api/auth/login", { email: "owner@test.lastpick.in", password: PASSWORD }).then((r) => { o.token = r.data.token; });
+  }
+  await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "unlock", months: 1 });
+  const r = await o.post("/api/owner/offers", { title: "Evening sweets sale", category: "food", foodType: "veg", origPrice: 400, price: 200, endsAt: Date.now() + 3600000 });
+  assert.equal(r.status, 400); assert.match(r.data.error, /Bakery or Ice cream/);
+  const v = await o.post("/api/owner/offers", { title: "Lunch offer", category: "food", foodType: "veg", items: [{ n: "Chicken biryani", a: 300, p: 200 }], endsAt: Date.now() + 3600000 });
+  assert.equal(v.status, 400); assert.match(v.data.error, /looks non-veg/);
+  const none = await o.post("/api/owner/offers", { title: "Lunch offer", category: "food", items: [{ n: "Veg meals", a: 300, p: 200 }], endsAt: Date.now() + 3600000 });
+  assert.equal(none.status, 400); assert.match(none.data.error, /Veg or Non-veg/);
 });

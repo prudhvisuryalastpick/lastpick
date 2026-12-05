@@ -493,7 +493,7 @@ export const api = {
     const dayStart = Math.floor((Date.now() + 5.5 * H) / D) * D - 5.5 * H;
     if (db.offers.filter((x) => x.businessId === b.id && x.createdAt >= dayStart).length >= 3) throw new Error("You can post 3 offers a day. You can post again after midnight.");
     const id = rid();
-    db.offers.push({ id, businessId: b.id, title: o.title, description: o.description, category: o.category, emoji: o.emoji, photoUrl: o.photoThumb || null,
+    db.offers.push({ id, businessId: b.id, foodType: o.foodType || null, title: o.title, description: o.description, category: o.category, emoji: o.emoji, photoUrl: o.photoThumb || null,
       hasPhoto: !!o.photo, origPrice: o.origPrice, price: o.price, quantity: o.quantity, endsAt: o.endsAt, status: "live", views: 0, createdAt: Date.now(),
       flags: o.category !== "jobs" && 1 - o.price / o.origPrice >= 0.9 ? ["very-high-discount"] : [] });
     if (o.photo) { db.photos = db.photos || {}; db.photos[id] = o.photo; }
@@ -663,7 +663,7 @@ export const api = {
     const active = (p) => db.subs.filter((x) => x.plan === p && ["active", "cancelled"].includes(x.status) && x.currentPeriodEnd > now).length;
     return {
       role: s.role, regions: s.regions, freeMode: false,
-      totals: {
+      totals: { noMapPoint: fb.filter((b) => (b.lat == null || b.lng == null) && ["pending", "verified"].includes(b.status)).length, 
         users: db.users.length, verified: db.businesses.filter((b) => b.status === "verified").length,
         pending: db.businesses.filter((b) => b.status === "pending").length, suspended: db.businesses.filter((b) => b.status === "suspended").length,
         customers: active("customer"), owners: ownerSubs.length, leads30: db.leads.filter((l) => l.createdAt > now - 30 * D).length,
@@ -728,10 +728,11 @@ export const api = {
       const flags = [];
       if ((b.reportCount || 0) >= 2) flags.push(`Reported ${b.reportCount}×`);
       if (db.businesses.filter((x) => x.phone === b.phone).length > 1) flags.push("Same phone as another business");
+      if (b.lat == null || b.lng == null) flags.unshift("No map point · customers can't see its offers");
       if (Date.now() - b.createdAt < 2 * D) flags.push("New in last 48 h");
       const sub = db.subs.find((x) => x.userId === b.ownerId && x.plan === "owner" && x.status === "active" && x.currentPeriodEnd > Date.now());
       const owner = db.users.find((u) => u.id === b.ownerId);
-      return { ...b, phone: maskPhone(b.phone), masked: true, flags, trialEndsAt: b.trialEndsAt || null, planUntil: sub ? sub.currentPeriodEnd : null,
+      return { ...b, noMapPoint: b.lat == null || b.lng == null, phone: maskPhone(b.phone), masked: true, flags, trialEndsAt: b.trialEndsAt || null, planUntil: sub ? sub.currentPeriodEnd : null,
         ownerName: owner?.name || "", liveOffers: db.offers.filter((o) => o.businessId === b.id && o.endsAt > Date.now()).length,
         pastOffers: (db.archive || []).filter((a) => a.ownerId === b.ownerId).length,
         plan: !sub ? "none" : sub.currentPeriodEnd - Date.now() < 3 * D ? "expiring" : "active" };
@@ -868,6 +869,8 @@ export const api = {
   },
   async myGrievances() { const db = load(); const u = me(db); return db.grievances.filter((g) => g.userId === u.id); },
   async adminCategoryPhoto() {},
+  async adminLocateBusiness() { throw new Error("The map service couldn't find this address right now."); },
+  async adminSetMapPoint(id, lat, lng) { const db = load(); staff(db); const b = db.businesses.find((x) => x.id === id); if (b) { b.lat = lat; b.lng = lng; save(db); } return { lat, lng }; },
   async categoryPhotoFrom() { return ""; },
   async adminChangeCategory(businessId, category) {
     const b = this._db?.businesses?.find?.((x) => x.id === businessId); if (b) { b.category = category; b.categories = [category]; }

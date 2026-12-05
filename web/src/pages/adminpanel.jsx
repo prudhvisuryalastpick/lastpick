@@ -104,6 +104,7 @@ function Overview({ f, toast, pickPincode }) {
   ];
   return (
     <>
+      {t.noMapPoint > 0 && <div className="banner bad" style={{ marginBottom: 12 }}><b>📍 {t.noMapPoint} shop{t.noMapPoint > 1 ? "s have" : " has"} no map location.</b> Customers near {t.noMapPoint > 1 ? "them" : "it"} can't see {t.noMapPoint > 1 ? "their" : "its"} offers. Open Partners → "No map point" and set it.</div>}
       <div className="adm-kpis">{kpis.map(([n, l]) => <div className="adm-kpi" key={l}><div className="n">{n ?? "–"}</div><div className="l">{l}</div></div>)}</div>
       <h2 className="adm-h2">Partners and Business Pro by pincode</h2>
       <AreaTable f={f} toast={toast} pickPincode={pickPincode} />
@@ -139,7 +140,7 @@ function AreaTable({ f, toast, pickPincode }) {
   );
 }
 
-const STATUS_CHIPS = [["all", "All"], ["app", "Registered in app · to complete"], ["pending", "Waiting for KYC"], ["verified", "Verified"], ["suspended", "Suspended"], ["rejected", "Rejected"], ["expiring", "Plan ending soon"]];
+const STATUS_CHIPS = [["all", "All"], ["nomap", "📍 No map point"], ["app", "Registered in app · to complete"], ["pending", "Waiting for KYC"], ["verified", "Verified"], ["suspended", "Suspended"], ["rejected", "Rejected"], ["expiring", "Plan ending soon"]];
 const planText = (b) => {
   const now = Date.now();
   if (b.planUntil && b.planUntil > now) { const d = Math.ceil((b.planUntil - now) / 86400000); return [b.plan === "expiring" ? "warn" : "ok", d <= 3 ? `Ends in ${d} day${d === 1 ? "" : "s"}` : `Active · ${d} days`]; }
@@ -157,7 +158,7 @@ function Partners({ f, toast, isAdmin }) {
   if (!list) return <Spinner />;
   // "Registered in app": signed up in the Partner Play Store app (no payments there) and not yet complete
   const appTodo = (b) => b.viaApp && (b.status !== "verified" || (b.plan === "none" && !(b.trialEndsAt > Date.now())));
-  const match = (b, c) => c === "all" || b.status === c || (c === "expiring" && b.plan === "expiring") || (c === "app" && appTodo(b));
+  const match = (b, c) => c === "all" || (c === "nomap" && b.noMapPoint && ["pending", "verified"].includes(b.status)) || b.status === c || (c === "expiring" && b.plan === "expiring") || (c === "app" && appTodo(b));
   const rows = list.filter((b) => match(b, chip));
   const verify = async (b) => { try { await api.setBusinessStatus(b.id, "verified", ""); toast(`${b.name} verified`); load(); } catch (e) { toast(errText(e)); } };
   return (
@@ -172,12 +173,14 @@ function Partners({ f, toast, isAdmin }) {
               <td><b>{b.name}</b><div className="muted small">Joined {b.createdAt ? ago(b.createdAt) : "–"}{b.viaApp ? " · 📱 in app" : ""}</div></td>
               <td>{b.ownerName || "–"}<div className="muted small">{b.phone || "No number"}</div></td>
               <td>{(b.categories || [b.category]).map((c) => categoryOf(c)?.label || c).join(", ")}</td>
-              <td>{[b.city, b.state].filter(Boolean).join(", ") || "–"}<div className="muted small">{[b.pincode, b.area].filter(Boolean).join(" · ")}</div></td>
+              <td>{[b.city, b.state].filter(Boolean).join(", ") || "–"}<div className="muted small">{[b.pincode, b.area].filter(Boolean).join(" · ")}</div>
+                {b.noMapPoint && <span className="pill p-bad" title="Customers near this shop can't see its offers">📍 No map point</span>}</td>
               <td><span className={"pill " + (b.status === "verified" ? "p-ok" : b.status === "pending" ? "p-warn" : "p-bad")}>{b.status === "pending" ? "Waiting" : b.status}</span></td>
               <td><span className={"pill p-" + tone}>{ptxt}</span></td>
               <td>{b.liveOffers ?? 0} live · {b.pastOffers ?? 0} past</td>
               <td><div className="gap">
-                {b.status === "pending" && <button type="button" className="btn main sm" onClick={() => verify(b)}>Verify</button>}
+                {b.noMapPoint ? <button type="button" className="btn main sm" onClick={() => setSel(b)}>Set map point</button>
+                  : b.status === "pending" && <button type="button" className="btn main sm" onClick={() => verify(b)}>Verify</button>}
                 <button type="button" className="btn ghost sm" onClick={() => setSel(b)}>{isAdmin ? "Manage" : "Open"}</button></div></td>
             </tr>); })}</tbody>
         </table></div>)}
@@ -239,6 +242,38 @@ function ChangeRequests({ toast, isAdmin, onCount }) {
 }
 
 // One partner: status (verify / reject / suspend, with a note) and, for super admins, Business Pro days.
+// A shop's map point: customers within 30 km of it see its offers. Without one, nobody near it does. Nothing here
+// runs by itself: the team presses Find location again, or pastes the shop's Google Maps link (or the two numbers).
+export function readMapPoint(text) {
+  const t = decodeURIComponent(String(text || "")).trim();
+  const pats = [/@(-?\d+\.\d+),\s*(-?\d+\.\d+)/, /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/, /[?&](?:q|query|ll|destination|center)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/, /^(-?\d+\.\d+)\s*[, ]\s*(-?\d+\.\d+)$/];
+  for (const re of pats) { const m = t.match(re); if (m) return { lat: Number(m[1]), lng: Number(m[2]) }; }
+  return null;
+}
+function MapPointBox({ b, toast, onDone }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const pt = readMapPoint(text);
+  const short = /goo\.gl|maps\.app/i.test(text) && !pt;
+  const go = async (fn, msg) => { setBusy(true); try { await fn(); toast(msg); onDone(); } catch (e) { toast(errText(e)); setBusy(false); } };
+  return (
+    <div className="panel mappoint" style={{ marginTop: 12, padding: 12, ...(b.noMapPoint ? { border: "2px solid var(--bad)", background: "var(--bad-soft)" } : {}) }}>
+      <b>📍 Map point</b>
+      {b.noMapPoint
+        ? <div className="small" style={{ margin: "4px 0 8px" }}><b className="bad-text">Not set.</b> Customers near this shop can't see its offers, and it can't be verified until it's set. Check the spot with the partner, then set it.</div>
+        : <div className="small" style={{ margin: "4px 0 8px" }}>Set at {Number(b.lat).toFixed(5)}, {Number(b.lng).toFixed(5)} · <a className="link" href={`https://www.google.com/maps?q=${b.lat},${b.lng}`} target="_blank" rel="noopener noreferrer">Check on Google Maps</a></div>}
+      <div className="gap" style={{ flexWrap: "wrap", alignItems: "center" }}>
+        <button type="button" className="btn ghost sm" disabled={busy} onClick={() => go(() => api.adminLocateBusiness(b.id), "Map point found from the address")}>Find location again</button>
+      </div>
+      <div className="fld" style={{ marginTop: 8 }}><label>Or paste the shop's Google Maps link, or latitude, longitude</label>
+        <input value={text} placeholder="https://www.google.com/maps/place/…/@17.5366,78.3644,17z   or   17.5366, 78.3644" onChange={(e) => setText(e.target.value)} /></div>
+      {short && <div className="muted small">Short links (maps.app.goo.gl) can't be read here. Open the link, then copy the long address from the browser, or long-press the pin in Google Maps and copy the two numbers.</div>}
+      {pt && <div className="muted small">Found {pt.lat.toFixed(5)}, {pt.lng.toFixed(5)} · <a className="link" href={`https://www.google.com/maps?q=${pt.lat},${pt.lng}`} target="_blank" rel="noopener noreferrer">check it</a></div>}
+      <button type="button" className="btn main sm" style={{ marginTop: 8 }} disabled={busy || !pt} onClick={() => go(() => api.adminSetMapPoint(b.id, pt.lat, pt.lng), "Map point saved")}>Save map point</button>
+    </div>
+  );
+}
+
 function ManagePartner({ b, isAdmin, toast, onClose, onDone }) {
   const [note, setNote] = useState("");
   const [free, setFree] = useState(7);
@@ -262,9 +297,10 @@ function ManagePartner({ b, isAdmin, toast, onClose, onDone }) {
       <div className="muted small">{[b.address, b.area, b.city, b.state, b.pincode].filter(Boolean).join(", ")}</div>
       <div className="adm-sheetrow"><span>Phone</span><b>{b.phone ? <Reveal masked={b.phone} load={() => api.revealBusiness(b.id)} render={(c) => <>{prettyPhone(c.phone)} <a className="link" href={"tel:" + c.phone}>Call</a></>} /> : "No number"}</b></div>
       {b.flags?.length > 0 && <div className="adm-sheetrow"><span>Flags</span><b>{b.flags.join(" · ")}</b></div>}
+      <MapPointBox b={b} toast={toast} onDone={onDone} />
       <div className="fld" style={{ marginTop: 10 }}><label>Note to the owner (when rejecting or suspending)</label><input value={note} onChange={(e) => setNote(e.target.value)} /></div>
       <div className="gap" style={{ flexWrap: "wrap" }}>
-        {b.status !== "verified" && <button type="button" className="btn main sm" disabled={busy} onClick={() => status("verified")}>Verify</button>}
+        {b.status !== "verified" && <button type="button" className="btn main sm" disabled={busy || b.noMapPoint} title={b.noMapPoint ? "Set the map point first" : undefined} onClick={() => status("verified")}>Verify</button>}
         {["pending", "verified", "suspended"].includes(b.status) && <button type="button" className="btn ghost sm" disabled={busy} onClick={() => status("rejected")}>Reject</button>}
         {b.status === "verified" && <button type="button" className="btn ghost sm bc-danger" disabled={busy} onClick={() => status("suspended")}>Suspend</button>}
       </div>
@@ -308,7 +344,8 @@ function ManagePartner({ b, isAdmin, toast, onClose, onDone }) {
           onClick={() => run(async () => {
             const fields = Object.fromEntries(edChanged.map((k) => [k, ed[k].trim()]));
             if (edPhone.trim()) fields.phone = edPhone.trim();
-            await api.adminEditBusiness(b.id, fields, edWhy.trim());
+            const r = await api.adminEditBusiness(b.id, fields, edWhy.trim());
+            if (r?.mapPointNotFound) toast("The map service couldn't place the new address. Open this shop again and set its map point.");
           }, "Details saved")}>Save details{edChanged.length || edPhone.trim() ? ` (${edChanged.length + (edPhone.trim() ? 1 : 0)} change${edChanged.length + (edPhone.trim() ? 1 : 0) > 1 ? "s" : ""})` : ""}</button>
       </>}
       <button type="button" className="btn ghost" style={{ marginTop: 14, width: "100%" }} onClick={onClose}>Close</button>
@@ -400,10 +437,12 @@ function CategoryPhotos({ toast }) {
   const [cat, setCat] = useState("food");
   const [busy, setBusy] = useState(0);
   const photos = config?.categoryPhotos?.[cat] || [];
+  const offerPic = config?.offerPhotos?.[cat];
+  const offerSlot = !["bus", "ads", "rentals", "food", "bakery", "icecream"].includes(cat); // these rotate through 5 fixed pictures
   const replace = async (slot, file) => {
     if (!file) return;
     setBusy(slot);
-    try { await api.adminCategoryPhoto(cat, slot, await api.categoryPhotoFrom(file)); toast(`Photo ${slot} replaced`); window.dispatchEvent(new Event("lastpick-recheck")); }
+    try { await api.adminCategoryPhoto(cat, slot, await api.categoryPhotoFrom(file, slot === "offer")); toast(slot === "offer" ? "Offer picture saved" : `Photo ${slot} replaced`); window.dispatchEvent(new Event("lastpick-recheck")); }
     catch (e) { toast(errText(e)); }
     setBusy(0);
   };
@@ -420,6 +459,14 @@ function CategoryPhotos({ toast }) {
             <span>{busy === k + 1 ? "Uploading…" : `Replace ${k + 1}`}</span>
             <input type="file" accept="image/*" style={{ display: "none" }} disabled={!!busy} onChange={(e) => replace(k + 1, e.target.files?.[0])} />
           </label>))}</div>}
+      {photos.length > 0 && offerSlot && offerPic && <>
+        <div className="row" style={{ marginTop: 16 }}><b>Picture on every {categoryOf(cat)?.label || "Rentals"} offer</b></div>
+        <div className="muted small" style={{ margin: "6px 0 10px" }}>One common picture shown on all offers of this category, in both apps. Use a picture of the whole category (for Food: a table with many dishes), never one dish or item, so it never looks like the wrong product. Free-to-use photos only (StockCake, Pexels, Unsplash, Pixabay), no brand names or logos. </div>
+        <label className={"catphoto offerpic" + (busy === "offer" ? " is-busy" : "")} title="Set the offer picture">
+          <img src={offerPic} alt="Offer picture" width="160" height="160" />
+          <span>{busy === "offer" ? "Uploading…" : "Replace offer picture"}</span>
+          <input type="file" accept="image/*" style={{ display: "none" }} disabled={!!busy} onChange={(e) => replace("offer", e.target.files?.[0])} />
+        </label></>}
     </div>
   );
 }

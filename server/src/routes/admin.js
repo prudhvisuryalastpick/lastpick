@@ -64,6 +64,7 @@ export function adminRoutes(r) {
       (SELECT count(*) FROM b)::int AS partners,
       (SELECT count(*) FROM b WHERE status = 'verified')::int AS verified,
       (SELECT count(*) FROM b WHERE status = 'pending')::int AS pending,
+      (SELECT count(*) FROM b WHERE (lat IS NULL OR lng IS NULL) AND status IN ('pending', 'verified'))::int AS no_map,
       (SELECT count(*) FROM b WHERE status = 'suspended')::int AS suspended,
       (SELECT count(*) FROM subscriptions s WHERE plan = 'customer' AND ${ACTIVE_SUB})::int AS customers,
       (SELECT count(*) FROM subscriptions s JOIN b ON b.id = s.user_id WHERE s.plan = 'owner' AND ${ACTIVE_SUB})::int AS owners,
@@ -93,7 +94,7 @@ export function adminRoutes(r) {
       role: me.role, regions: me.regions, areaCities: me.cities || [], areaPincodes: me.pincodes || [], freeMode: free, impact, openSupport: support.n, filter: bf.f,
       totals: {
         users: t.users, partners: t.partners, ownersEnding: t.owners_ending, customersRegistered: t.customers_registered, customersToday: t.customers_today, verified: t.verified, pending: t.pending, suspended: t.suspended, customers: t.customers, owners: t.owners,
-        leads30: t.leads30, openReports: t.open_reports, archived: t.archived, reviews: t.reviews, postedToday: t.posted_today, joinedToday: t.joined_today,
+        noMapPoint: t.no_map, leads30: t.leads30, openReports: t.open_reports, archived: t.archived, reviews: t.reviews, postedToday: t.posted_today, joinedToday: t.joined_today,
         liveOffers: me.role === "admin" ? t.live : cities.reduce((n, c) => n + c.liveOffers, 0), openGrievances: me.role === "admin" ? t.open_grievances : null,
       },
       cities,
@@ -253,6 +254,7 @@ export function adminRoutes(r) {
     const s = str(ctx.query.q, 80).toLowerCase();
     const digits = s.replace(/\D/g, "");
     const plan = ["active", "expiring", "none"].includes(ctx.query.plan) ? ctx.query.plan : null;
+    const noMap = ctx.query.map === "missing"; // shops without a map point (customers near them can't see their offers)
     const viaApp = ctx.query.via === "app"; // registered in the Partner app (Google Play): the team completes their registration
     const bf = bizFilter(ctx.query || {}, 5);
     const rows = await many(
@@ -271,8 +273,9 @@ export function adminRoutes(r) {
       const end = subActive({ status: b.s_status, current_period_end: b.s_end }) ? ms(b.s_end) : null;
       return !end ? "none" : end - now < 3 * DAY ? "expiring" : "active";
     };
-    return rows.filter((b) => me.canSee({ state: b.state, city: b.city, pincode: b.pincode })).filter((b) => !viaApp || b.via_app).filter((b) => !plan || planOf(b) === plan || (plan === "active" && planOf(b) === "expiring")).map((b) => {
+    return rows.filter((b) => me.canSee({ state: b.state, city: b.city, pincode: b.pincode })).filter((b) => !viaApp || b.via_app).filter((b) => !noMap || b.lat == null || b.lng == null).filter((b) => !plan || planOf(b) === plan || (plan === "active" && planOf(b) === "expiring")).map((b) => {
       const flags = [];
+      if (b.lat == null || b.lng == null) flags.push("No map point · customers can't see its offers");
       if (b.report_count >= 2) flags.push(`Reported ${b.report_count}×`);
       if (b.same_phone > 1) flags.push("Same phone as another business");
       if (Date.now() - ms(b.created_at) < 2 * DAY) flags.push("New in last 48 h");
@@ -281,10 +284,41 @@ export function adminRoutes(r) {
       return {
         id: b.id, name: b.name, ownerName: b.owner_name || "", pincode: b.pincode, liveOffers: b.live, pastOffers: b.past, plan: planOf(b), category: b.category, categories: b.categories?.length ? b.categories : [b.category],
         rating: b.rating_count ? { avg: Number(b.rating_avg), count: b.rating_count } : null, address: b.address, area: b.area, city: b.city, state: b.state,
-        lat: b.lat, lng: b.lng, status: b.status, statusNote: b.status_note, reportCount: b.report_count, createdAt: ms(b.created_at), phone: maskPhone(b.phone), masked: true, flags,
+        lat: b.lat, lng: b.lng, noMapPoint: b.lat == null || b.lng == null, status: b.status, statusNote: b.status_note, reportCount: b.report_count, createdAt: ms(b.created_at), phone: maskPhone(b.phone), masked: true, flags,
         viaApp: b.via_app === true, trialEndsAt: ms(b.trial_ends_at), planUntil: subActive({ status: b.s_status, current_period_end: b.s_end }) ? ms(b.s_end) : null,
       };
     });
+  });
+
+  // ---------- map point (customers within 30 km of the shop see its offers; without one, nobody near it does) ----------
+  // Look the address up again (once, when the admin presses the button).
+  r.post("/api/admin/businesses/:id/locate", async (ctx) => {
+    const me = staff(ctx);
+    const id = needUuid(ctx.params.id, "business");
+    const b = await one("SELECT address, area, city, state, pincode FROM businesses WHERE id = $1", [id]);
+    if (!b) throw notFound("Business not found");
+    if (!me.canSee(b)) throw denied("This business is outside your area");
+    const pt = await locateShop(b);
+    if (!pt) throw precondition("The map service couldn't find this address right now. Try again in a minute, or paste the shop's Google Maps link.");
+    await q("UPDATE businesses SET lat = $2, lng = $3, updated_at = now() WHERE id = $1", [id, pt.lat, pt.lng]);
+    clearCache("feed:"); clearCache("cities:");
+    audit("admin_map_point", me.id, { businessId: id, how: "lookup", exact: pt.exact });
+    return { lat: pt.lat, lng: pt.lng, exact: pt.exact };
+  });
+  // Set the exact spot (from the shop's Google Maps link, read on the admin's device, or typed numbers).
+  r.post("/api/admin/businesses/:id/map-point", async (ctx) => {
+    const me = staff(ctx);
+    const id = needUuid(ctx.params.id, "business");
+    const lat = Number(ctx.body?.lat), lng = Number(ctx.body?.lng);
+    // inside India (roughly), so a swapped or mistyped number is caught
+    if (!(lat >= 6 && lat <= 37.6 && lng >= 68 && lng <= 97.5)) throw bad("That point isn't in India. Check the link or the numbers (latitude first, then longitude).");
+    const b = await one("SELECT state, city, pincode FROM businesses WHERE id = $1", [id]);
+    if (!b) throw notFound("Business not found");
+    if (!me.canSee(b)) throw denied("This business is outside your area");
+    await q("UPDATE businesses SET lat = $2, lng = $3, updated_at = now() WHERE id = $1", [id, lat, lng]);
+    clearCache("feed:"); clearCache("cities:");
+    audit("admin_map_point", me.id, { businessId: id, how: "manual" });
+    return { lat, lng };
   });
 
   // Full business phone (to call and verify). Area agents only for businesses in their area; logged.
@@ -303,9 +337,11 @@ export function adminRoutes(r) {
     const id = needUuid(ctx.params.id, "business");
     const status = ctx.body.status;
     if (!STATUSES.includes(status)) throw bad("Unknown status");
-    const b = await one("SELECT state, city, pincode, name, status FROM businesses WHERE id = $1", [id]);
+    const b = await one("SELECT state, city, pincode, name, status, lat, lng FROM businesses WHERE id = $1", [id]);
     if (!b) throw notFound("Business not found");
     if (!me.canSee(b)) throw denied("This business is outside your area");
+    // a verified shop without a map point is invisible to customers near it: set the point first
+    if (status === "verified" && (b.lat == null || b.lng == null)) throw precondition("This shop has no map point, so customers near it won't see its offers. Set its map point first (Find location again, or paste its Google Maps link).");
     const note = str(ctx.body.note, 300);
     // the business's free month starts the first time it is verified
     await q(`UPDATE businesses SET status = $2, status_note = $3, reviewed_by = $4, reviewed_at = now(),
@@ -326,8 +362,10 @@ export function adminRoutes(r) {
     const me = superAdmin(ctx);
     const { category, slot, photo } = ctx.body || {};
     if (!CATEGORY_PHOTO_IDS.includes(category)) throw bad("Pick a category");
-    const n = Number(slot);
-    if (!(n >= 1 && n <= 5)) throw bad("Pick photo 1 to 5");
+    // slot 1-5: the Home tile photos; slot "offer": the one common picture shown on every offer of the category
+    const n = slot === "offer" ? "offer" : Number(slot);
+    if (n !== "offer" && !(n >= 1 && n <= 5)) throw bad("Pick photo 1 to 5");
+    if (n === "offer" && ["bus", "ads", "rentals", "food", "bakery", "icecream"].includes(category)) throw bad("This category doesn't use a single offer picture");
     if (!isDataImage(photo, 400_000)) throw bad("Choose a JPEG, PNG or WebP photo");
     if (!R2_ON) throw precondition("Photo storage (R2) isn't set up");
     const ext = /^data:image\/webp/.test(photo) ? "webp" : /^data:image\/png/.test(photo) ? "png" : "jpg";
@@ -381,10 +419,11 @@ export function adminRoutes(r) {
       const nb = await one("SELECT address, area, city, state, pincode FROM businesses WHERE id = $1", [id]);
       const pt = await locateShop(nb);
       if (pt) { await q("UPDATE businesses SET lat = $2, lng = $3 WHERE id = $1", [id, pt.lat, pt.lng]); changes.mapPoint = { exact: pt.exact }; }
+      else changes.mapPoint = { notFound: true }; // the admin panel says so: set the point by hand
     }
     clearCache("feed:"); clearCache("cities:");
     await audit("admin_details_changed", me.id, { businessId: id, changes, reason });
-    return { changed: Object.keys(changes) };
+    return { changed: Object.keys(changes), mapPointNotFound: !!changes.mapPoint?.notFound };
   });
 
   // Partners' requests to change their locked shop details. The team changes the details above, then closes the request.

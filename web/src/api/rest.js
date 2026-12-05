@@ -316,6 +316,8 @@ export const api = {
     const qs = new URLSearchParams(Object.entries(filter).filter(([, v]) => v)).toString();
     return get("/api/admin/businesses" + (qs ? "?" + qs : ""));
   },
+  async adminLocateBusiness(id) { return post(`/api/admin/businesses/${enc(id)}/locate`, {}); },
+  async adminSetMapPoint(id, lat, lng) { return post(`/api/admin/businesses/${enc(id)}/map-point`, { lat, lng }); },
   async setBusinessStatus(id, status, note) { await post(`/api/admin/businesses/${enc(id)}/status`, { status, note }); },
   async adminReports() { return get("/api/admin/reports"); },
   async resolveReport(id, status, removeOffer = false) { await post(`/api/admin/reports/${enc(id)}/resolve`, { status, removeOffer }); },
@@ -328,7 +330,7 @@ export const api = {
   async adminOfferNames() { return get("/api/admin/offer-names"); },
   async setAdminSettings(v) { const r = await post("/api/admin/settings", v); memo.clear(); return r; },
   async adminCategoryPhoto(category, slot, photo) { await post("/api/admin/category-photo", { category, slot, photo }); },
-  async categoryPhotoFrom(file) { return compressPhoto(file, 160, 30000); },
+  async categoryPhotoFrom(file, big = false) { return big ? compressPhoto(file, 720, 120000) : compressPhoto(file, 160, 30000); },
   async adminChangeCategory(businessId, category, reason, name) { return post(`/api/admin/businesses/${enc(businessId)}/category`, name ? { category, reason, name } : { category, reason }); },
   // locked shop details: the partner asks, the LastPick team changes them
   async myChangeRequests() { return get("/api/business/change-requests"); },

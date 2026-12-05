@@ -123,6 +123,10 @@ Test accounts (password = `SEED_PASSWORD`): `admin@test.lastpick.in`, `moderator
 - **My items and quantity:** partners keep a list of item **names** (My items, no prices; up to 50; add once, remove any time; every posted name joins it). When posting they tap names from My items and type only that day's actual price, offer price and an optional **quantity** with a unit for their category (plates, rooms, bags, slots…). Adding an item offers the category's choice (Food: Full/Half, Hotels: AC/Non-AC, Salon: Men/Women/Kids, Fashion: size, Home appliances: New/Open box). Customers see "10 plates left" under the item.
 - **Posting rules pop-up:** before every post the partner reads the rules (nothing that breaks Indian law, harms public order or is false or misleading; offers removed, partnership suspended or cancelled, reported for legal action) plus one line for their category, scrolls to the end and taps "I understand, post my offer"; the acceptance is recorded with the offer (`POSTING_RULES` in web/src/lib/terms.js).
 
+- **Shop map point (very important):** customers see a shop's offers only within 30 km of its map point. The point is looked up from the address when the shop registers; nothing retries by itself. A shop without one shows "📍 No map point" in Admin → Partners (and a red alert on Overview); the team presses **Find location again** or pastes the shop's Google Maps link / latitude, longitude. A shop can't be verified without a map point. A changed address in Admin → Edit details looks the point up again and says if it wasn't found.
+- **Offer pictures:** every offer shows its category's one common picture (a photo of the whole category, never one dish or item), free Unsplash photos in `assets/categories/<id>-offer.webp`, uploaded to R2 at deploy; super admins can replace one in Admin → Settings → Category photos. Travel keeps its bus pictures; Local ads and Rentals don't use one.
+- **Food is meals only:** sweets, cakes and ice cream are posted under Bakery or Ice cream; a Food offer naming them is refused.
+
 ## How each requirement is covered
 
 | Need | How |

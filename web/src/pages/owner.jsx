@@ -6,7 +6,7 @@ import { POSTING_RULES, POSTING_RULES_VERSION, partnerTermsSections, partnerTerm
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/index.js";
 import { OwnerRentals } from "./rentals.jsx";
-import { BackButton, ShareCustomerApp, JoinedTicker, StatPair, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp } from "../components.jsx";
+import { BackButton, ShareCustomerApp, JoinedTicker, StatPair, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp, VegMark, isNonVeg } from "../components.jsx";
 import { postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
 import { RatingBadge } from "./reviews.jsx";
 import { Icon } from "../lib/icons.jsx";
@@ -472,6 +472,23 @@ export function PostsLeft({ left, perDay, allDay, style }) {
     </div>
   );
 }
+// Food offers: the partner says Veg or Non-veg. Customers see the green / red mark, and the offer's picture comes
+// from that set (5 veg combo pictures, 5 non-veg), taking turns so neighbouring offers look different.
+function FoodTypePick({ value, onChange }) {
+  return (
+    <div className="fld">
+      <label>Veg or Non-veg?</label>
+      <div className="foodtype" role="radiogroup" aria-label="Veg or Non-veg">
+        {[["veg", "Veg", "No meat, fish or egg"], ["nonveg", "Non-veg", "Has chicken, mutton, fish, prawns or egg"]].map(([k, name, sub]) => (
+          <button key={k} type="button" role="radio" aria-checked={value === k} className={"foodtype-opt" + (value === k ? " on" : "") + (k === "nonveg" ? " nv" : "")} onClick={() => onChange(k)}>
+            <VegMark type={k} /><b>{name}</b><small>{sub}</small>
+          </button>))}
+      </div>
+      <span className="hint">Customers see a green (Veg) or red (Non-veg) mark on your offer.</span>
+    </div>
+  );
+}
+
 export function PostOffer() {
   const { business, toast, config, subs, trial } = useApp();
   // a partner posts ONLY in its own registered categories (a bakery posts bakery offers). No job openings.
@@ -502,11 +519,13 @@ export function PostOffer() {
     if (again && again.category !== cat) again = null; // an old offer from another category: start clean
     const unit = itemOptions(cat).units[0];
     againRef.current = again;
-    return { category: cat, emoji: "📦", title: again?.title || "", festival: again?.festival || "", start: "now",
+    return { category: cat, emoji: "📦", title: again?.title || "", festival: again?.festival || "", start: "now", food: again?.foodType || "",
       items: (again?.items || []).map((x) => ({ ...row(x.n, x.qu || unit), a: String(x.a ?? ""), p: String(x.p ?? ""), qn: x.qn || "" })), hours: "close",
       lines: (again?.lines || []).map((x) => ({ n: x.n, b: x.b || "", t: x.t, d: String(x.d ?? "") })) };
   });
   const lists = useOfferLists();
+  // Food: the Veg / Non-veg choice picks which names and items are offered (none until it's chosen)
+  const listKey = f.category === "food" ? (f.food ? `food-${f.food}` : "") : f.category;
   const freeText = FREE_TEXT_CATEGORIES.includes(f.category);
   const isSale = SALE_CATEGORIES.includes(f.category);
   // shop sale lines (fashion, appliances): what's on sale, brands, type of offer, discount % (up to 6)
@@ -576,6 +595,7 @@ export function PostOffer() {
   const filled = items.filter((x) => x.n || x.raw.a !== "" || x.raw.p !== "");
   const problems = [];
   if (f.title.trim().length < 3) problems.push("an offer name");
+  if (f.category === "food" && !f.food) problems.push("Veg or Non-veg");
   if (isBus) {
     if (!busFilled.length) problems.push("at least one route");
     busFilled.forEach((x, i) => {
@@ -631,6 +651,7 @@ export function PostOffer() {
           : { items: isSale ? good.map(({ n, b, t, d }) => ({ n, b, t, d })) : good.map(({ n, a, p, q }) => (q ? { n, a, p, q } : { n, a, p })), endsAt: isAds ? adEnd : endsAtOf(f.hours),
             ...(startsAt ? { startsAt } : {}) }),
         ...(f.festival ? { festival: f.festival } : {}),
+        ...(f.category === "food" ? { foodType: f.food } : {}),
         rulesAccepted: true, rulesVersion: POSTING_RULES_VERSION,
       });
       toast(isAds ? `Your ad is live till ${dateLabel(adEnd, true)} 🎉` : "Your offer is live 🎉");
@@ -679,9 +700,10 @@ export function PostOffer() {
             : allDay
               ? "You can post only in your registered category."
               : "You can post only in your registered category. Offers run today only and end by 11 PM (India time)."}</span></div>
-        {freeText ? <div className="fld"><label>{f.category === "ads" ? "Ad title" : "Offer name"}</label><input maxLength={120} value={f.title} onChange={(e) => set("title", e.target.value)} placeholder={f.category === "ads" ? "e.g. Spoken English classes, 50% off" : "e.g. Evening sweets sale"} /></div>
+        {f.category === "food" && <FoodTypePick value={f.food} onChange={(v) => setF((p) => (p.food === v ? p : { ...p, food: v, ...(p.food ? { title: "", items: [] } : {}) }))} />}
+        {freeText ? <div className="fld"><label>{f.category === "ads" ? "Ad title" : "Offer name"}</label><input maxLength={120} value={f.title} onChange={(e) => set("title", e.target.value)} placeholder={f.category === "ads" ? "e.g. Spoken English classes, 50% off" : f.category === "food" ? "e.g. Chicken biryani combo" : "e.g. Today's special offer"} /></div>
           : <div className="fld"><label>Offer name</label>
-            <PickOrType value={f.title} options={lists.names[f.category] || []} onChange={(v) => set("title", v)} max={120} placeholder="Type your offer name" pickLabel="Pick an offer name" /></div>}
+            <PickOrType value={f.title} options={lists.names[listKey] || []} onChange={(v) => set("title", v)} max={120} placeholder="Type your offer name" pickLabel="Pick an offer name" /></div>}
         {!isBus && festivalsNow(lists, f.category).length > 0 && <div className="fld"><label>Festival offer? <span className="muted small">(optional)</span></label>
           <select value={f.festival} onChange={(e) => set("festival", e.target.value)}><option value="">No festival</option>{festivalsNow(lists, f.category).map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}</select>
           <span className="hint">Customers see a 🪔 festival tag on your offer.</span></div>}
@@ -729,7 +751,7 @@ export function PostOffer() {
         </div>
         </> : <div className="fld"><label>{f.category === "stay" ? "Room types" : "Items"}</label>
           <ItemPicker options={f.category === "stay" ? (lists.items.stay || [])
-              : [...(myItems || []).map((x) => x.name).filter((n) => !(lists.items[f.category] || []).includes(n)), ...(lists.items[f.category] || [])]}
+              : [...(myItems || []).map((x) => x.name).filter((n) => !(lists.items[listKey] || []).includes(n) && !(f.food === "veg" && isNonVeg(n))), ...(lists.items[listKey] || [])]}
             allowOther={f.category !== "stay"} picked={f.items.map((x) => x.n)} full={f.items.length >= 10} onAdd={(n) => { if (!picked(n)) togglePick(n); }} />
           <span className="hint">{f.category === "stay" ? "Pick each room type, then enter its prices and rooms left below." : "Pick each item, then enter its prices below. Up to 10 items."}</span></div>}
         {!isSale && f.items.length > 0 && <div className="fld"><label>{f.category === "ads" ? "Actual price and discount price" : "Today's prices"}</label>

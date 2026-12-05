@@ -101,6 +101,30 @@ export function LiveTimer({ end }) {
 }
 
 // The offer's photo, or its category icon on the category colour when there's no photo.
+// Food offers: the non-veg pictures only when the offer's words say so ("non-veg", or a meat/fish/egg word without
+// "veg"); everything else gets the veg pictures, so a veg shop never shows meat.
+const MEAT = /\b(chicken|mutton|lamb|goat|fish|prawns?|shrimps?|crabs?|eggs?|omelett?e|keema|meat|beef|pork|seafood|mandi|kebabs?|kababs?)\b/i;
+export function isNonVeg(text) {
+  const t = String(text || "").toLowerCase();
+  if (/\bnon[- ]?veg/.test(t)) return true;
+  return MEAT.test(t) && !/\b(pure )?veg\b|\bvegetarian\b/.test(t);
+}
+// The Indian food mark: green square with a dot for veg, red (brown) square with a triangle for non-veg
+export function VegMark({ type, label }) {
+  const nv = type === "nonveg";
+  return <span className={"vegmark" + (nv ? " nv" : "")} role="img" aria-label={nv ? "Non-veg" : "Veg"} title={nv ? "Non-veg" : "Veg"}><i />{label && <b>{nv ? "Non-veg" : "Veg"}</b>}</span>;
+}
+export function offerPicture(set, offer) {
+  if (!set) return null;
+  if (typeof set === "string") return set;
+  const text = [offer.title, offer.description, ...(offer.items || []).map((it) => it.n || it.name || it)].join(" ");
+  const nonveg = offer.foodType ? offer.foodType === "nonveg" : isNonVeg(text); // the partner's Veg / Non-veg choice
+  const list = Array.isArray(set) ? set : nonveg ? set.nonveg : set.veg;
+  const key = String(offer.id || offer.title || "");
+  let h = 0; for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  return list[h % list.length]; // the same offer always shows the same picture; different offers rotate
+}
+
 export function OfferImage({ offer, className = "top", children, size }) {
   const { config } = useApp();
   if (offer.photoUrl) return <div className={className} style={{ backgroundImage: `url("${offer.photoUrl}")` }}>{children}</div>;
@@ -109,13 +133,12 @@ export function OfferImage({ offer, className = "top", children, size }) {
     const n = ([...String(offer.id || "")].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % 5) + 1;
     return <div className={className + " busimg"} style={{ backgroundImage: `url("/bus/bus-${n}.webp")` }}>{children}</div>;
   }
-  // other categories: one of the category's 5 photos (from R2), the same one for the same offer, like the bus pictures
-  const photos = config?.categoryPhotos?.[offer.category];
-  // small list pictures too (partner's My offers and History: "ic"), but local ads keep their icon there
-  if (photos?.length && !className.includes("li") && !(className.includes("ic") && offer.category === "ads")) {
-    const n = [...String(offer.id || offer.title || "")].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % photos.length;
-    return <div className={className + " busimg"} style={{ backgroundImage: `url("${photos[n]}")` }}>{children}</div>;
-  }
+  // other categories: a picture of the whole category (never a single dish or item, so it never looks like the wrong
+  // food). Food, Bakery and Ice cream rotate through 5 combo pictures by offer, so neighbouring offers look different;
+  // Food uses the non-veg set only when the offer's words say non-veg. Local ads keep their icon; no picture: the icon.
+  const pic = offer.category !== "ads" && offerPicture(config?.offerPhotos?.[offer.category], offer);
+  const mark = offer.foodType && <VegMark type={offer.foodType} />;
+  if (pic && !className.includes("li")) return <div className={className + " busimg"} style={{ backgroundImage: `url("${pic}")` }}>{mark}{children}</div>;
   const s = catStyle(offer.category);
   const px = size || (className.includes("hero") ? 84 : className.includes("ic") || className.includes("li") ? 22 : 40);
   return <div className={className} style={{ background: s.tint, color: s.ink }}><Icon d={s.icon} size={px} stroke={1.6} />{children}</div>;

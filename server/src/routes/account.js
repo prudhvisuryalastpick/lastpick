@@ -26,7 +26,7 @@ import { enqueue } from "../queue.js";
 import { limit, overLimit } from "../ratelimit.js";
 import { audit, mapSub } from "../shared.js";
 import { getSetting } from "../settings.js";
-import { categoryPhotoUrls, deleteFile, fileUrl, newKey, saveFile } from "../storage.js";
+import { categoryPhotoUrls, offerPhotoUrls, deleteFile, fileUrl, newKey, saveFile } from "../storage.js";
 import {
   ALWAYS_OPEN, BUSINESS_HOURS, CONSENT_VERSION, GRIEVANCE_TYPES, TRIAL_DAYS, bad, isNight, tooMany, denied, indianPhone, maskEmail, maskPhone, mobileProblem, ms, normEmail, notFound, precondition, str, validEmail, isDataImage,
 } from "../util.js";
@@ -512,7 +512,7 @@ export function accountRoutes(r) {
   });
   r.get("/api/config", async () => ({
     freeMode: await freeMode(), customersFree: await customersFree(), maintenance: await maintenanceNow(),
-    categoryPhotos: categoryPhotoUrls(await getSetting("category_photos", {})), offerLists: await getSetting("offer_lists", null), night: isNight(), hours: BUSINESS_HOURS, alwaysOpen: ALWAYS_OPEN, emailCodes: !!(MAIL_FROM && mailProvider()), phoneCodes: !!phoneChannel(), phoneChannel: phoneChannel(), phoneMode: phoneMode(), whatsappLogin: waLogin(), payments: paymentsOn(), googlePlay: googlePlayOn() && await playBillingOn(), partnerAppSignup: await partnerAppSignupOn(), packs: (await loadPacks(), packGroups()),
+    categoryPhotos: categoryPhotoUrls(await getSetting("category_photos", {})), offerPhotos: offerPhotoUrls(await getSetting("category_photos", {})), offerLists: await getSetting("offer_lists", null), night: isNight(), hours: BUSINESS_HOURS, alwaysOpen: ALWAYS_OPEN, emailCodes: !!(MAIL_FROM && mailProvider()), phoneCodes: !!phoneChannel(), phoneChannel: phoneChannel(), phoneMode: phoneMode(), whatsappLogin: waLogin(), payments: paymentsOn(), googlePlay: googlePlayOn() && await playBillingOn(), partnerAppSignup: await partnerAppSignupOn(), packs: (await loadPacks(), packGroups()),
   }), { cache: "public, max-age=5" }); // short: a maintenance switch must reach the apps quickly
 
   // ---------- consent ----------
