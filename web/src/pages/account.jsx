@@ -44,9 +44,9 @@ function PlansInner({ plan: initial }) {
   const p = busAgency ? { ...PLANS.owner, packs: BUS_PACKS, tagline: "Post 5 bus offers a day, 24×7", perPost: null, perDay: null,
     perks: ["Post up to 5 offers a day, any time (24×7)", "Up to 6 routes per offer, each ends when its bus leaves", "Update seats left any time, free", "Customers call you directly, no commission"] }
     : roomsPartner ? { ...PLANS.owner, packs: BUS_PACKS, tagline: "Post 5 room offers a day, 24×7", perPost: null, perDay: null,
-    perks: ["Post up to 5 offers a day, any time (24×7)", "Each offer runs up to 24 hours: tonight's rooms, weekend deals", "Show the actual price and your offer price", "Guests call you directly, no commission"] }
-    : plan === "owner" && business?.category === "ads" ? { ...PLANS.owner, packs: ADS_PACKS, name: "Local ads", tagline: "Discount offers only · 1 ad a day", perPost: null, perDay: null,
-    perks: ["Post 1 ad a day, any time (24×7)", "Only real discounts: show the actual price and your offer price", "Once posted, an ad can't be changed", "Customers near you call you directly"] } : PLANS[plan];
+    perks: ["Post up to 5 offers a day, any time (24×7)", "Each offer runs till 12 midnight: tonight's rooms and deals", "Show the actual price and your offer price", "Guests call you directly, no commission"] }
+    : plan === "owner" && business?.category === "ads" ? { ...PLANS.owner, packs: ADS_PACKS, name: "Local ads", tagline: "1 ad, live for your whole plan", perPost: null, perDay: null,
+    perks: ["Post 1 ad any time; it stays live every day till your plan ends", "Only real discounts: show the actual price and your offer price", "Once posted, an ad can't be changed", "Customers near you call you directly"] } : PLANS[plan];
   const s = subs?.[plan];
   // one pack at a time: while a plan runs, only its own pack is open (a top-up); the others wait till it ends
   const runPack = s?.active && s.packDays ? s.packDays : null;

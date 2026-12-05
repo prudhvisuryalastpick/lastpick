@@ -1401,3 +1401,23 @@ button.maint-back:disabled { opacity: .85; }
 .timegrid .chip { justify-content: center; width: 100%; }
 /* password boxes with the eye button on the log-in and reset screens */
 .fld .su-pfx input, .fld .su-pfx input:focus { border: 0; padding: 0; background: transparent; box-shadow: none; height: 100%; flex: 1; min-width: 0; }
+/* local ads that run for days: "Offer till Sat, 19 Dec · 11 days left" */
+.tm.till { background: #E6F1FB; color: #0C447C; }
+.tm.till.hot { background: #FDECEC; color: #8A1C1C; }
+.tm.till.hot { animation: none; }
+/* reviews: summary, cards, tags, owner reply */
+.rv-sum { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 10px 0 12px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.rv-big { text-align: center; min-width: 84px; }
+.rv-big .n { font-size: 34px; font-weight: 800; line-height: 1; margin-bottom: 4px; }
+.rv-bar { display: flex; align-items: center; gap: 6px; font-size: 12px; margin: 2px 0; }
+.rv-bar > div { flex: 1; height: 6px; border-radius: 3px; background: var(--soft); overflow: hidden; }
+.rv-bar i { display: block; height: 100%; background: #f5a524; border-radius: 3px; }
+.rv-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.rv-tags span { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 99px; background: #E7F6EE; color: #11603B; }
+.rv { display: flex; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); }
+.rv:first-of-type { border-top: 0; }
+.rv-av { width: 36px; height: 36px; border-radius: 50%; background: #E6F1FB; color: #0C447C; display: grid; place-items: center; font-weight: 800; font-size: 13px; flex: none; }
+.rv-ok { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 99px; background: #E6F1FB; color: #0C447C; }
+.rv-reply { margin-top: 8px; background: var(--soft); border-radius: 12px; padding: 8px 10px; font-size: 13px; }
+.rv-reply b { display: block; font-size: 12px; margin-bottom: 2px; }
+.rv-pick { display: flex; flex-wrap: wrap; gap: 8px; }

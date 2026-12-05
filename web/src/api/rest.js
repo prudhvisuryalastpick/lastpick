@@ -344,7 +344,8 @@ export const api = {
   async listReviews(businessId) { return get(`/api/businesses/${enc(businessId)}/reviews`); },
   async myReview(businessId) { try { return await get(`/api/businesses/${enc(businessId)}/my-review`); } catch { return null; } },
   async ownerReviews() { return get("/api/owner/reviews"); },
-  async submitReview(businessId, rating, text) { const r = await post(`/api/businesses/${enc(businessId)}/reviews`, { rating, text }); clearCache(); return r; },
+  async submitReview(businessId, rating, text, tags = []) { const r = await post(`/api/businesses/${enc(businessId)}/reviews`, { rating, text, tags }); clearCache(); return r; },
+  async reviewSummary(businessId) { return get(`/api/businesses/${enc(businessId)}/review-summary`); },
   async replyReview(reviewId, text) { await post(`/api/reviews/${enc(reviewId)}/reply`, { text }); },
   async reportReview(reviewId, reason, details) { await post(`/api/reviews/${enc(reviewId)}/report`, { reason, details }); },
 

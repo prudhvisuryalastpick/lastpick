@@ -3,7 +3,7 @@ import { notify } from "../notify.js";
 import { needUser } from "../auth.js";
 import { clearCache } from "../cache.js";
 import { many, one, q, tx } from "../db.js";
-import { freeMode, planActive } from "../plans.js";
+import { freeMode, ownerPlanWindow, planActive } from "../plans.js";
 import { partnerAppSignupOn } from "../settings.js";
 import { limit } from "../ratelimit.js";
 import { olderHistoryCsv } from "../history.js";
@@ -20,6 +20,7 @@ const SALE_TYPES = { flat: {}, upto: {}, b1g1: { fixed: 50 }, b2g1: { fixed: 33 
 // registered (a bakery posts only bakery offers). Job openings ("jobs") are no longer allowed.
 // Keep in sync with CATEGORIES in web/src/lib/config.js (and migration 010).
 const REVIEW_BAIT = /\b(reviews?|ratings?|rate us|5[ -]?stars?|five[ -]?stars?|google review)\b/i;
+const istDay = (d) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 const HALF_HOUR = 30 * 60000; // every time a partner picks is on :00 or :30 (India is UTC+5:30, so the same marks)
 export const CATEGORY_IDS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus", "rentals", "ads"];
 const DAY = 86400000; // everything posted ends the same day (before midnight, India time)
@@ -220,6 +221,18 @@ export function partnerRoutes(r) {
     // Hotels and local ads run 24×7: post any time, offer runs up to 24 hours.
     // Everything else: post 4 AM to 10:30 PM, ends by 11 PM the same day.
     const allDay = runs24x7(category);
+    // Local ads: one ad for the whole plan (paid pack or admin free days, counted from the day it started).
+    // It runs from posting until the plan ends; no second ad while it's live, and none after ending it early.
+    let adPlan = null;
+    if (category === "ads") {
+      adPlan = await ownerPlanWindow(u.id);
+      if (!adPlan) throw denied("Pick a local ads pack (5, 15 or 30 days) to post your ad.");
+      const live = await one("SELECT ends_at FROM offers WHERE owner_id = $1 AND category = 'ads' AND status = 'live' AND ends_at > now() LIMIT 1", [u.id]);
+      if (live) throw precondition(`Your ad is live till ${istDay(live.ends_at)}. You can post a new ad when your plan ends.`);
+      const used = await one(`SELECT 1 AS x FROM offers WHERE owner_id = $1 AND category = 'ads' AND created_at >= $2
+                              UNION ALL SELECT 1 FROM offer_archive WHERE owner_id = $1 AND category = 'ads' AND created_at >= $2 LIMIT 1`, [u.id, adPlan.start]);
+      if (used) throw precondition("You've already posted your ad for this plan. You can post a new ad with your next plan.");
+    }
     if (!allDay && !postingOpen()) throw precondition(`Posting is open from ${POSTING_HOURS.from} AM to 10:30 PM (India time). Hotels and local ads can post any time. Please post again at ${POSTING_HOURS.from} AM.`);
     if (hiring) {
       if (!(price > 0) || price > 1e7) throw bad("Enter the pay for this job");
@@ -234,9 +247,12 @@ export function partnerRoutes(r) {
     // no scheduling: every offer goes live as soon as it is posted
     if (Number(d.startsAt) > 0) throw bad("Offers go live as soon as you post them. Remove the start time and post again.");
     const startsAt = 0;
-    if (endsAt > 0) { endsAt = Math.ceil(endsAt / HALF_HOUR) * HALF_HOUR; if (runs24x7(category)) endsAt = Math.min(endsAt, closingTimeIST(category)); }
-    if (!(endsAt > Date.now()) || endsAt > closingTimeIST(category))
-      throw bad(`Offers are for the same day only: they must end by ${allDay ? "12 midnight" : "11 PM"} (India time)`);
+    if (adPlan) endsAt = adPlan.end.getTime(); // a local ad runs till the plan ends (11:59 PM on its last day)
+    else {
+      if (endsAt > 0) { endsAt = Math.ceil(endsAt / HALF_HOUR) * HALF_HOUR; if (runs24x7(category)) endsAt = Math.min(endsAt, closingTimeIST(category)); }
+      if (!(endsAt > Date.now()) || endsAt > closingTimeIST(category))
+        throw bad(`Offers are for the same day only: they must end by ${allDay ? "12 midnight" : "11 PM"} (India time)`);
+    }
     // No photo uploads: offers show their category icon. Keeps every reply small and the bill low.
     const photoThumb = null, photo = null;
 
@@ -249,15 +265,17 @@ export function partnerRoutes(r) {
         `SELECT (SELECT count(*) FROM offers WHERE owner_id = $1 AND created_at >= $2)
               + (SELECT count(*) FROM offer_archive WHERE owner_id = $1 AND created_at >= $2) AS n`, [u.id, new Date(startOfDayIST())])).rows[0].n;
       const perDay = postsPerDay(category);
-      if (today >= perDay) throw precondition(`You can post ${perDay === 1 ? "1 ad" : `${perDay} offers`} a day. Your posts reset at 12 midnight${runs24x7(category) ? "" : "; posting opens at 4 AM"}.`);
+      if (adPlan && (await c.query("SELECT 1 FROM offers WHERE owner_id = $1 AND category = 'ads' AND status = 'live' AND ends_at > now()", [u.id])).rowCount)
+        throw precondition("Your ad is already live. You can post a new ad when your plan ends.");
+      if (!adPlan && today >= perDay) throw precondition(`You can post ${perDay === 1 ? "1 ad" : `${perDay} offers`} a day. Your posts reset at 12 midnight${runs24x7(category) ? "" : "; posting opens at 4 AM"}.`);
       const { rows } = await c.query(
         `INSERT INTO offers (owner_id, title, description, category, emoji, photo_thumb, has_photo, orig_price, price, quantity, ends_at, flags, items, festival, starts_at, status)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id`,
         [u.id, title, str(d.description, 1000), category, str(d.emoji, 8) || "📦", photoThumb, !!photo, hiring ? price : origPrice, price, str(d.quantity, 60),
-          new Date(endsAt), !hiring && 1 - price / origPrice >= 0.9 ? ["very-high-discount"] : [], JSON.stringify(items),
+          new Date(endsAt), [...(!hiring && 1 - price / origPrice >= 0.9 ? ["very-high-discount"] : []), ...(adPlan ? ["plan-ad"] : [])], JSON.stringify(items),
           festival, startsAt ? new Date(startsAt) : null, startsAt ? "scheduled" : "live"]);
       if (photo) await c.query("INSERT INTO offer_photos (offer_id, data) VALUES ($1, $2)", [rows[0].id, photo]);
-      return { id: rows[0].id, postsLeftToday: perDay - today - 1 };
+      return { id: rows[0].id, postsLeftToday: adPlan ? 0 : perDay - today - 1, ...(adPlan ? { endsAt } : {}) };
     });
     clearCache("feed:"); clearCache("cities:");
     // every item name posted goes into My items (names only), up to MY_ITEMS_MAX

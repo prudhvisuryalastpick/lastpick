@@ -283,8 +283,12 @@ test("customer: feeds, number reveal, share, contacts, review", async () => {
   assert.equal(contacts.data[0].offer.business.name, "Chai Point");
 
   assert.equal((await c.post(`/api/businesses/${bizId}/reviews`, { rating: 4, text: "call me 9876543210" })).status, 400);
-  assert.equal((await c.post(`/api/businesses/${bizId}/reviews`, { rating: 4, text: "Hot and fresh" })).status, 200);
+  assert.equal((await c.post(`/api/businesses/${bizId}/reviews`, { rating: 4, text: "Hot and fresh", tags: ["Genuine offer", "Picked up the call", "Made up tag"] })).status, 200);
   const reviews = await c.get(`/api/businesses/${bizId}/reviews`);
+  assert.deepEqual(reviews.data[0].tags, ["Genuine offer", "Picked up the call"], "only known tags are kept");
+  const sum = (await c.get(`/api/businesses/${bizId}/review-summary`)).data;
+  assert.equal(sum.count, 1); assert.equal(sum.avg, 4); assert.deepEqual(sum.dist, [0, 1, 0, 0, 0]);
+  assert.deepEqual(sum.tags.map((t) => t.tag).sort(), ["Genuine offer", "Picked up the call"]);
   assert.equal(reviews.data[0].name, "Test");
   const again = await c.get(`/api/offers/${offerId}`);
   assert.deepEqual(again.data.business.rating, { avg: 4, count: 1 });
@@ -1423,6 +1427,35 @@ test("admin: payment-received packs follow the partner's category; free days let
   assert.equal(free.status, 200); assert.ok(free.data.trialEndsAt > Date.now() + 364 * 86400000);
   const r = await o.post("/api/owner/offers", { title: "Tonight's buses", category: "bus", routes: [{ from: "Hyderabad", to: "Vijayawada", departs: Date.now() + 3 * 3600000, seats: 10, a: 900, p: 650 }] });
   assert.notEqual(r.status, 402, "free days count as an active plan: " + JSON.stringify(r.data));
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", reason: "test done" })).status, 200);
+});
+
+test("local ads: one ad for the whole plan, runs till the plan ends, nothing more after ending it early", async () => {
+  const a = client("admin"); await a.login("admin@test.lastpick.in");
+  const o = client("partner"); await o.login("owner@test.lastpick.in");
+  const me = (await o.get("/api/me")).data;
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "ads", reason: "test: local ads plan" })).status, 200);
+  await o.post("/api/auth/login", { email: "owner@test.lastpick.in", password: PASSWORD }).then((r) => { o.token = r.data.token; });
+  await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "end" });
+  // free launch mode doesn't count for local ads: a pack (or admin free days) is needed
+  const ad = { title: "Tuition admissions open", category: "ads", origPrice: 2000, price: 1499, endsAt: Date.now() + 3600000 };
+  const none = await o.post("/api/owner/offers", ad);
+  assert.ok([402, 403].includes(none.status), JSON.stringify(none.data));
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "pack", days: 15 })).status, 200);
+  const sub = (await o.get("/api/me")).data;
+  const r = await o.post("/api/owner/offers", ad);
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const mine = (await o.get("/api/owner/offers")).data.find((x) => x.id === r.data.id);
+  assert.ok(mine.endsAt > Date.now() + 13 * 86400000, "runs till the plan's last day, not just today");
+  // no second ad while it's live
+  const second = await o.post("/api/owner/offers", { ...ad, title: "Another ad" });
+  assert.equal(second.status, 409); assert.match(second.data.error, /live till/);
+  // ending it early: the remaining days are lost, no new ad on this plan
+  assert.equal((await o.post(`/api/owner/offers/${r.data.id}/end`, {})).status, 200);
+  const again = await o.post("/api/owner/offers", { ...ad, title: "Third ad" });
+  assert.equal(again.status, 409); assert.match(again.data.error, /already posted your ad for this plan/);
+  void sub;
+  await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "end" });
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", reason: "test done" })).status, 200);
 });
 

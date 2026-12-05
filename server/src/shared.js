@@ -61,7 +61,7 @@ export const mapChangeRequest = (r) => ({
 });
 export const mapReview = (r) => ({
   id: r.id, businessId: r.business_id, customerId: r.customer_id, name: r.name, rating: r.rating, text: r.text, offerTitle: r.offer_title,
-  status: r.status, edited: r.edited, createdAt: ms(r.created_at), reply: r.reply_text ? { text: r.reply_text, at: ms(r.reply_at) } : null,
+  status: r.status, edited: r.edited, createdAt: ms(r.created_at), reply: r.reply_text ? { text: r.reply_text, at: ms(r.reply_at) } : null, tags: r.tags || [],
 });
 
 export const mapSub = (s) => s && ({

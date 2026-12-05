@@ -7,6 +7,7 @@ import { expireRentals } from "./routes/rentals.js";
 import { deleteHistoryFiles, moveOldHistory } from "./history.js";
 import { sendTestAlert, watchLoad } from "./loadwatch.js";
 import { clearCache } from "./cache.js";
+import { PLAN_END_SQL } from "./plans.js";
 
 // Ended offers leave the live offers table at once: they are copied to offer_archive (the partner's History, with
 // views and lead counts) and deleted. Customers never see old offers; leads keep their own copy of the offer title.
@@ -54,6 +55,10 @@ export function registerJobs() {
   // Every 5 minutes: close offers whose time is up, even if the partner forgets, and wipe them from the live list.
   // After 11 PM (India time) every offer except hotels and local ads (24x7) is closed, whatever end time it had.
   schedule("close-offers", { every: 300000 }, async () => {
+    // local ads follow their plan: a top-up extends the live ad, an ended plan ends it
+    await q(`UPDATE offers o SET ends_at = greatest(coalesce(${PLAN_END_SQL("b")}, now()), now())
+             FROM businesses b WHERE b.id = o.owner_id AND o.category = 'ads' AND o.status = 'live' AND 'plan-ad' = ANY(o.flags)
+               AND o.ends_at > now() AND o.ends_at IS DISTINCT FROM coalesce(${PLAN_END_SQL("b")}, now())`);
     const timeUp = await q("UPDATE offers SET status = 'ended' WHERE status = 'live' AND ends_at <= now()");
     // the closing hour comes from BUSINESS_HOURS (11 PM to 4 AM by default), same rule as the rest of the app
     const night = isNight() ? await q(`UPDATE offers SET status = 'ended', ends_at = least(ends_at, now())

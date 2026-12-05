@@ -156,7 +156,10 @@ function OfferDashboard() {
           right={{ label: "Partners on LastPick", n: stats.partners.total, sub: stats.joinedWeek ? `${stats.joinedWeek} joined this week` : "verified businesses" }} />
         <JoinedTicker joined={stats.joined} />
       </>}
-      {business.status === "verified" && offers && business.category !== "rentals" && (() => {
+      {business.status === "verified" && offers && business.category === "ads" && (
+        <AdPlanStatus liveAd={offers.find((o) => o.category === "ads" && o.status === "live" && o.endsAt > Date.now())}
+          adEnd={Math.max(subs?.owner?.active ? subs.owner.currentPeriodEnd || 0 : 0, trial?.owner > Date.now() ? trial.owner : 0)} style={{ margin: "12px 16px 0" }} />)}
+      {business.status === "verified" && offers && !["rentals", "ads"].includes(business.category) && (() => {
         const cat = business.category, pd = postsPerDayFor(cat), d0 = istDayStart(Date.now());
         const used = offers.filter((o) => o.createdAt >= d0).length;
         return <PostsLeft left={Math.max(0, pd - used)} perDay={pd} allDay={runs24x7(cat)} style={{ margin: "12px 16px 0" }} />;
@@ -352,9 +355,10 @@ export function OwnerOffers() {
         })}
       {ending && (
         <Sheet onClose={() => setEnding(null)}>
-          <h2 className="title" style={{ fontSize: 19 }}>End this offer?</h2>
+          <h2 className="title" style={{ fontSize: 19 }}>{ending.category === "ads" ? "End your ad early?" : "End this offer?"}</h2>
           <p className="muted">"{ending.title}" will disappear from customers' feeds right away.</p>
-          <div className="gap"><button className="btn ghost" onClick={() => setEnding(null)}>Keep it live</button><button className="btn danger" onClick={end}>End offer</button></div>
+          {ending.category === "ads" && <div className="banner warn" style={{ margin: "0 0 12px" }}>⚠️<span>Your ad was set to run till <b>{dateLabel(ending.endsAt, true)}</b>. If you end it now, the remaining days are lost and you can't post another ad on this plan.</span></div>}
+          <div className="gap"><button className="btn ghost" onClick={() => setEnding(null)}>Keep it live</button><button className="btn danger" onClick={end}>{ending.category === "ads" ? "End ad" : "End offer"}</button></div>
         </Sheet>
       )}
     </>
@@ -433,6 +437,26 @@ function takeAgain() {
   } catch { /* ignore */ }
   return againHeld && Date.now() - againHeld.at < 5000 ? againHeld.v : null;
 }
+// dates in India time: "Sat, 5 Dec 2026" / "19 Dec"
+export const dateLabel = (ms, short = false, year = false) => new Date(ms).toLocaleDateString("en-IN", short ? { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }
+  : { weekday: "short", day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}), timeZone: "Asia/Kolkata" });
+// the locked date line on every post form: filled in automatically, can't be changed
+export function DateLine({ label, text, hint }) {
+  return (
+    <div className="fld" style={{ margin: "0 0 10px" }}><label>{label}</label>
+      <div className="locked-field" aria-label={`${label}: ${text} (locked)`}><span>📅 {text}</span><span aria-hidden="true">🔒</span></div>
+      {hint && <span className="hint">{hint}</span>}</div>
+  );
+}
+// local ads: "Your ad is live till 19 Dec" or "1 ad for this plan · runs till 19 Dec"
+export function AdPlanStatus({ liveAd, adEnd, style }) {
+  if (liveAd) return <div className="banner warn" role="status" style={{ display: "block", ...style }}><b>📣 Your ad is live till {dateLabel(liveAd.endsAt, true)}</b>
+    <div className="small" style={{ marginTop: 2 }}>One ad per plan. You can post a new ad when your plan ends.</div></div>;
+  if (!adEnd) return <div className="banner warn" role="status" style={{ display: "block", ...style }}><b>📣 Pick a local ads pack to post your ad</b>
+    <div className="small" style={{ marginTop: 2 }}>5, 15 or 30 days. Your one ad stays live for the whole plan.</div></div>;
+  return <div className="banner ok" role="status" style={{ display: "block", ...style }}><b>📣 1 ad for this plan · runs till {dateLabel(adEnd, true)}</b>
+    <div className="small" style={{ marginTop: 2 }}>Post it once; it stays live every day till 11:59 PM on {dateLabel(adEnd, true)}.</div></div>;
+}
 // "3 of 5 posts left today · Resets at 12 midnight", with one dot per post
 export function PostsLeft({ left, perDay, allDay, style }) {
   const word = perDay === 1 ? "ad" : "post";
@@ -449,15 +473,22 @@ export function PostsLeft({ left, perDay, allDay, style }) {
   );
 }
 export function PostOffer() {
-  const { business, toast, config } = useApp();
+  const { business, toast, config, subs, trial } = useApp();
   // a partner posts ONLY in its own registered categories (a bakery posts bakery offers). No job openings.
   const own = business?.categories?.length ? business.categories : [business?.category || "ads"];
   const allowed = own;
   const [postedToday, setPostedToday] = useState(null);
+  const [liveAd, setLiveAd] = useState(null);
   useEffect(() => {
     const dayStart = Math.floor((Date.now() + 5.5 * 3600000) / 86400000) * 86400000 - 5.5 * 3600000;
-    api.myOffers().then((l) => setPostedToday(l.filter((o) => o.createdAt >= dayStart).length)).catch(() => setPostedToday(0));
+    api.myOffers().then((l) => {
+      setPostedToday(l.filter((o) => o.createdAt >= dayStart).length);
+      setLiveAd(l.find((o) => o.category === "ads" && o.status === "live" && o.endsAt > Date.now()) || null);
+    }).catch(() => setPostedToday(0));
   }, []);
+  // Local ads: one ad for the whole plan, running till the plan ends (paid pack or free days from LastPick)
+  const isAds = allowed[0] === "ads";
+  const adEnd = Math.max(subs?.owner?.active ? subs.owner.currentPeriodEnd || 0 : 0, trial?.owner > Date.now() ? trial.owner : 0);
   const isBusCat = (allowed[0] === "bus");
   const perDay = postsPerDayFor(allowed[0]);
   const postsLeft = postedToday == null ? perDay : Math.max(0, perDay - postedToday);
@@ -595,12 +626,12 @@ export function PostOffer() {
         title: f.title.trim(), category: f.category, emoji: f.emoji,
         ...(isBus
           ? { routes: busGood.map(({ from, to, departs, seats, a, p }) => ({ from, to, departs, seats, a, p })) }
-          : { items: isSale ? good.map(({ n, b, t, d }) => ({ n, b, t, d })) : good.map(({ n, a, p, q }) => (q ? { n, a, p, q } : { n, a, p })), endsAt: endsAtOf(f.hours),
+          : { items: isSale ? good.map(({ n, b, t, d }) => ({ n, b, t, d })) : good.map(({ n, a, p, q }) => (q ? { n, a, p, q } : { n, a, p })), endsAt: isAds ? adEnd : endsAtOf(f.hours),
             ...(startsAt ? { startsAt } : {}) }),
         ...(f.festival ? { festival: f.festival } : {}),
         rulesAccepted: true, rulesVersion: POSTING_RULES_VERSION,
       });
-      toast(startsAt ? `Your offer is scheduled: it goes live at ${clockIST(startsAt)} ⏰` : "Your offer is live 🎉");
+      toast(isAds ? `Your ad is live till ${dateLabel(adEnd, true)} 🎉` : "Your offer is live 🎉");
       navigate("/owner/offers");
     } catch (e) { setErr(errText(e)); setBusy(false); }
   };
@@ -633,6 +664,8 @@ export function PostOffer() {
       <div className="page-h"><h1 className="title">Post an offer</h1><div className="muted">A real discount for today only</div></div>
       <StatusBanner />
       {!job && <div style={{ padding: "0 16px" }}><AllDayNote category={f.category} /></div>}
+      <div style={{ padding: "0 16px" }}>{isAds ? <DateLine label="Ad runs" text={adEnd ? `${dateLabel(Date.now())} → ${dateLabel(adEnd, true)}, 11:59 PM` : "Needs a local ads pack"} hint={adEnd ? "One ad for your whole plan. The dates come from your plan." : ""} />
+        : <DateLine label="Date" text={`Today, ${dateLabel(Date.now(), false, true)}`} hint="Offers are for today only. Filled in automatically." />}</div>
       {(!business.state || !business.city || !business.pincode || business.lat == null) && <a className="banner warn" href="#/owner/business">📍 Add your pincode and shop location in Business profile before posting. Customers see offers near them.</a>}
       <div className="form">
         <div className="fld"><label>Category</label>
@@ -714,11 +747,11 @@ export function PostOffer() {
           </div>
         </div>}
         {realPct != null && <div className="pctline">Best deal: <b>{realPct}% off</b> <span className="muted small">· customers see "Up to {realPct}% off"</span></div>}
-        <div className="fld"><label>{job ? "Show till" : "Offer ends at"}</label>
+        {!isAds && <div className="fld"><label>{job ? "Show till" : "Offer ends at"}</label>
           <select value={choices.includes(f.hours) ? f.hours : "close"} onChange={(e) => set("hours", e.target.value)}>
             {choices.map((h) => <option key={h} value={h}>{h === "close" ? `${hourLabel(closeHour)}${allDay ? "" : " (closing time)"}` : hourLabel(Number(h.slice(1)))}</option>)}
           </select>
-          <span className="hint">Your offer goes live as soon as you post it. {allDay ? "Every 30 minutes, up to 12 midnight." : "Every 30 minutes, up to 11 PM. Last time to post: 10:30 PM."}</span></div>
+          <span className="hint">Your offer goes live as soon as you post it. {allDay ? "Every 30 minutes, up to 12 midnight." : "Every 30 minutes, up to 11 PM. Last time to post: 10:30 PM."}</span></div>}
         </>}
         <div className="muted small">Customers will contact you on <b>{prettyPhone(business.phone)}</b> ({business.city}). <a className="link" href="#/owner/business">Change</a></div>
       </div>
@@ -726,10 +759,11 @@ export function PostOffer() {
       <div style={{ paddingTop: 8 }}><OfferCard offer={preview} preview /></div>
       <div className="pad" style={{ paddingTop: 0 }}>
         {err && <><div className="error">{err}</div><TicketHint style={{ marginBottom: 10 }} /></>}
-        <PostsLeft left={postsLeft} perDay={perDay} allDay={runs24x7(allowed[0])} style={{ margin: "0 0 12px" }} />
+        {isAds ? <AdPlanStatus liveAd={liveAd} adEnd={adEnd} style={{ margin: "0 0 12px" }} />
+          : <PostsLeft left={postsLeft} perDay={perDay} allDay={runs24x7(allowed[0])} style={{ margin: "0 0 12px" }} />}
         {againRef.current && <div className="banner ok" style={{ margin: "0 0 12px" }}>🔁<span>Copied from a past offer. Check today's prices{f.category === "bus" ? ", times and seats" : " and the end time"}, then post.</span></div>}
         {!postingOpen && <div className="banner warn" style={{ margin: "0 0 12px" }}>🌙<span>Posting is closed now. Partners can post from 4 AM to 10:30 PM (India time); hotels, bus tickets and local ads can post any time of the day. Post again at 4 AM.</span></div>}
-        <button className="btn main" disabled={busy || problems.length > 0 || postsLeft === 0 || !postingOpen} onClick={submit}>{busy ? "Posting…" : job ? "📣 Post job opening" : "🚀 Make offer live"}</button>
+        <button className="btn main" disabled={busy || problems.length > 0 || (isAds ? !adEnd || !!liveAd : postsLeft === 0) || !postingOpen} onClick={submit}>{busy ? "Posting…" : job ? "📣 Post job opening" : "🚀 Make offer live"}</button>
         {problems.length > 0 && <div className="note">Add {problems.join(", ")}.</div>}
         <div className="note">By posting, you confirm this offer is genuine and you will honour it. You are responsible for your offer; {APP_NAME} only connects you with customers.</div>
       </div>
@@ -857,23 +891,27 @@ function BrandPicker({ value, brands, onChange }) {
   );
 }
 
-// Shown before every post: the partner scrolls to the end, then posts. The acceptance is saved with the offer.
+// Shown before every post: what the partner promises, and what happens if an offer is fake. The box must be ticked;
+// the acceptance (rules version) is saved with the offer.
 function PostingRules({ category, onAgree, onClose }) {
-  const box = useRef(null);
-  const [read, setRead] = useState(false);
-  const check = () => { const el = box.current; if (el && el.scrollTop + el.clientHeight >= el.scrollHeight - 8) setRead(true); };
-  useEffect(() => { check(); }, []); // short enough to fit: no scrolling needed
+  const [ok, setOk] = useState(false);
   return (
     <Sheet onClose={onClose}>
       <div role="dialog" aria-modal="true" aria-labelledby="rules-h" className="rules">
-        <h2 id="rules-h" style={{ marginTop: 0 }}>Before you post</h2>
-        <div className="rulesbox" ref={box} onScroll={check} tabIndex={0}>
-          {POSTING_RULES.common.map((t) => <p key={t}>{t}</p>)}
-          <p><b>{POSTING_RULES.byCategory[category] || POSTING_RULES.byCategory.other}</b></p>
+        <div aria-hidden="true" style={{ textAlign: "center", fontSize: 34 }}>🛡️</div>
+        <h2 id="rules-h" style={{ margin: "4px 0 2px", textAlign: "center" }}>Before you post</h2>
+        <p className="muted small" style={{ textAlign: "center", margin: "0 0 12px" }}>Customers trust {APP_NAME} because every offer is real.</p>
+        <div className="rulesbox" style={{ maxHeight: "none" }}>
+          {POSTING_RULES.promises.map((t) => <p key={t} style={{ display: "flex", gap: 8, margin: "0 0 8px" }}><span aria-hidden="true" style={{ color: "var(--ok)" }}>✓</span><span>{t}</span></p>)}
+          <p style={{ margin: 0 }}><b>{POSTING_RULES.byCategory[category] || POSTING_RULES.byCategory.other}</b></p>
         </div>
-        <button className="btn main" disabled={!read} onClick={onAgree}>I understand, post my offer</button>
-        <div className="note" style={{ textAlign: "center" }}>{read ? "Your acceptance is saved with this offer." : "Scroll to the end to continue."}</div>
-        <button className="btn ghost" onClick={onClose}>Cancel</button>
+        <div className="banner warn" style={{ display: "block", margin: "10px 0", background: "#FDECEC", color: "#8A1C1C", borderColor: "#F3C2C2" }}>{POSTING_RULES.warning}</div>
+        <label className="toggle" style={{ cursor: "pointer", justifyContent: "flex-start", alignItems: "flex-start", gap: 10 }}>
+          <input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} style={{ width: 20, height: 20, flex: "none", marginTop: 1 }} aria-label="I confirm this offer is genuine and I accept these rules" />
+          <span className="small">I confirm this offer is genuine and I accept these rules.</span>
+        </label>
+        <button className="btn main" disabled={!ok} onClick={onAgree}>I agree, post my offer</button>
+        <button className="btn ghost" onClick={onClose}>Go back and check</button>
       </div>
     </Sheet>
   );

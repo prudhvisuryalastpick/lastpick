@@ -78,15 +78,25 @@ export function Empty({ icon, title, children, action }) {
   return <div className="empty"><div className="e">{icon}</div><b>{title}</b><div>{children}</div>{action && <div style={{ marginTop: 16 }}>{action}</div>}</div>;
 }
 
-export function Countdown({ end }) {
+// Offers that run for days (local ads: one ad for the whole plan): how many India-time days are left after today
+const IST_OFF = 19800000, DAY_MS = 86400000;
+export const daysAfterToday = (end, now = Date.now()) => Math.floor((end + IST_OFF - 1) / DAY_MS) - Math.floor((now + IST_OFF) / DAY_MS);
+const tillDate = (end) => new Date(end).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+export function Countdown({ end, offer }) {
   const now = useNow(1000);
   const ms = end - now;
+  const n = daysAfterToday(end, now);
+  // "Offer till Sat, 19 Dec · 11 days left", then "Last day today" (local ads posted on an earlier day)
+  if (ms > 0 && n >= 1) return <span className="tm till" title={"Ends " + tillDate(end) + ", " + clockIST(end)}>Offer till {tillDate(end)} · {n} day{n > 1 ? "s" : ""} left</span>;
+  if (ms > 0 && offer?.category === "ads" && offer.createdAt && daysAfterToday(now, offer.createdAt) >= 1) return <span className="tm till hot">Last day today · till {clockIST(end)}</span>;
   return <span className={"tm " + (ms < 3600000 ? "hot" : "")} title={ms > 0 ? "Ends at " + clockIST(end) : ""}>{ms > 0 ? "Ends in " + timerText(ms) : "Ended"}</span>;
 }
 
-// "Offer ends in" as a live timer that ticks every second: 2h 05m 09s
+// "Offer ends in" as a live timer that ticks every second: 2h 05m 09s (days away: "11 days (till 19 Dec)")
 export function LiveTimer({ end }) {
   const now = useNow(1000);
+  const n = daysAfterToday(end, now);
+  if (end > now && n >= 1) return <span className="livetimer">{n} day{n > 1 ? "s" : ""} (till {tillDate(end)})</span>;
   return <span className="livetimer" style={{ fontVariantNumeric: "tabular-nums" }}>{timerText(end - now)}</span>;
 }
 
@@ -124,7 +134,7 @@ export function OfferCard({ offer, preview = false }) {
         <div className="s">{offer.business?.name}{r?.count ? <> · <span className="star">★ {Number(r.avg).toFixed(1)}</span></> : null} · {offer.business?.area}{km != null && km < 100 ? " · " + kmText(km) : ""}</div>
         <div className="foot">
           <div className="price">{offer.category === "bus" && offer.items?.length ? <><b>{offer.items.length} route{offer.items.length > 1 ? "s" : ""} · from {rupee(Math.min(...offer.items.map((x) => x.p)))}</b><span className="pct">Up to {discount(offer)}% off</span></> : offer.items?.some((x) => x.t) ? <><b>{offer.items.length > 1 ? `${offer.items.length} sale lines` : offer.items[0].n}</b><span className="pct">Up to {discount(offer)}% off</span></> : offer.items?.length > 1 ? <><b>{offer.items.length} items</b><span className="pct">Up to {discount(offer)}% off</span></> : isJob(offer) ? <b>Pay {rupee(offer.price)}</b> : <><b>{offer.price == null ? "₹ –" : offer.price === 0 ? "Free" : rupee(offer.price)}</b>{offer.price != null && offer.origPrice > offer.price && <><s>{rupee(offer.origPrice)}</s><span className="pct">{discount(offer)}% off</span></>}</>}</div>
-          <Countdown end={offer.endsAt} />
+          <Countdown end={offer.endsAt} offer={offer} />
         </div>
         <OfferQuote offer={offer} />
         {!(isCustomer || preview) && <div className="lock">{customersFree ? "Log in free to see the number" : "Number locked · get the Customer Pass"}</div>}
@@ -195,7 +205,7 @@ export const PRICE_GROUPS = [
   { id: "rooms", names: ["Hotel rooms", "Travel"], cats: ["stay", "bus"], hours: "24×7", allDay: true,
     rules: ["5 offers a day, day or night", "Up to 24 hours (bus: till it leaves)"], packs: () => BUS_PACKS },
   { id: "ads", names: ["Local ads"], sub: "Events, classes, services · discount offers only", cats: ["ads"], hours: "24×7", allDay: true,
-    rules: ["1 ad a day, day or night", "Up to 24 hours · can't be edited"], packs: () => ADS_PACKS },
+    rules: ["1 ad for your whole plan", "Live every day till the plan ends · can't be edited"], packs: () => ADS_PACKS },
   { id: "rentals", names: ["Home rentals", "Workspace rentals"], sub: "Paid per listing", cats: ["rentals"], hours: "Always on", allDay: true,
     rules: ["Live for the whole pack", "Up to 5 photos and 1 video"], packs: () => RENTALS.packs },
 ];
@@ -254,11 +264,14 @@ export function PlayCard({ partner = IS_OWNER_APP }) {
 // A clear "open all day and night" note for 24x7 partners (rooms, bus travels, local ads)
 export function AllDayNote({ category }) {
   if (!runs24x7(category)) return null;
-  const what = category === "ads" ? "1 ad a day" : `5 ${category === "bus" ? "bus offers" : "room offers"} a day`;
+  if (category === "ads") return (
+    <div className="alldaynote" role="note"><span className="adi" aria-hidden="true">📣</span>
+      <div><b>One ad for your whole plan</b><div className="small">Post it once, any time. It stays live every day till your plan ends. It can't be changed once posted.</div></div></div>);
+  const what = `5 ${category === "bus" ? "bus offers" : "room offers"} a day`;
   return (
     <div className="alldaynote" role="note">
       <span className="adi" aria-hidden="true">🌙☀️</span>
-      <div><b>Open 24×7: post any time, day or night</b><div className="small">{what} · each runs up to 24 hours{category === "bus" ? " (till the bus leaves)" : ""}. Customers see it even at night.</div></div>
+      <div><b>Open 24×7: post any time, day or night</b><div className="small">{what} · each ends by 12 midnight{category === "bus" ? " (or when the last bus leaves)" : ""}. Customers see it even at night.</div></div>
     </div>
   );
 }
@@ -648,7 +661,7 @@ export function planBarState({ sub, trialEnd, freeMode, now = Date.now() }) {
     const left = istDayNo(sub.currentPeriodEnd) - istDayNo(now) + 1;
     const total = sub.periodStart ? istDayNo(sub.currentPeriodEnd) - istDayNo(sub.periodStart) + 1 : null;
     const dayNo = sub.periodStart ? istDayNo(now) - istDayNo(sub.periodStart) + 1 : null;
-    return { kind: "pro", title: sub.packDays === 1 ? "Local ads · 1 day" : `${PLANS.owner.name}${sub.packDays ? ` · ${sub.packDays} days` : ""}`, left, total, dayNo, until: sub.currentPeriodEnd, packDays: sub.packDays || null };
+    return { kind: "pro", title: `${PLANS.owner.name}${sub.packDays ? ` · ${sub.packDays} days` : ""}`, left, total, dayNo, until: sub.currentPeriodEnd, packDays: sub.packDays || null };
   }
   if (trialEnd && trialEnd > now) {
     const left = istDayNo(trialEnd) - istDayNo(now) + 1;

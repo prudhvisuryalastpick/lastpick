@@ -174,6 +174,14 @@ export function RentalForm({ id }) {
           <div className="grid2">{RENTALS.packs.map((p) => (
             <button key={p.days} type="button" className={"packbtn " + (days === p.days ? "on" : "")} aria-pressed={days === p.days} onClick={() => setDays(p.days)}><b>{p.days} days</b><span>{rupee(p.price)}</span></button>))}</div>
           <span className="hint">Counted from today (Day 1); ends at 11:59 PM on the last day. {IS_NATIVE ? "Pay once, securely with Google Play." : "Pay once, securely with Razorpay."}</span></div>
+        {(() => {
+          // the listing's dates, filled in automatically from the pack (a renewal continues from the current end)
+          const day = (ms) => new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+          const from = live && l.endsAt > Date.now() ? l.endsAt + 60000 : Date.now();
+          const to = (live && l.endsAt > Date.now() ? l.endsAt : Date.now() + (days - 1) * 86400000) + (live && l.endsAt > Date.now() ? days * 86400000 : 0);
+          return <div className="fld"><label>Listing live</label><div className="locked-field" aria-label="Listing dates (locked)"><span>📅 {live && l.endsAt > Date.now() ? "Till " + day(l.endsAt) + " → " : day(from) + " → "}{day(to)}, 11:59 PM</span><span aria-hidden="true">🔒</span></div>
+            <span className="hint">Ends early if you mark it Rented out.</span></div>;
+        })()}
         <div className="gap">
           {l.id && <button type="button" className="btn ghost" disabled={busy} onClick={saveOnly}>{saving ? "Saving…" : "Save"}</button>}
           <button type="button" className="btn main" disabled={busy} onClick={post}>{saving ? "Posting…" : live ? `Renew · ${rupee(pack.price)}` : `Post listing · ${rupee(pack.price)}`}</button>

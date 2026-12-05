@@ -309,7 +309,8 @@ export function adminRoutes(r) {
     const note = str(ctx.body.note, 300);
     // the business's free month starts the first time it is verified
     await q(`UPDATE businesses SET status = $2, status_note = $3, reviewed_by = $4, reviewed_at = now(),
-             trial_ends_at = CASE WHEN $2 = 'verified' AND trial_ends_at IS NULL THEN now() + make_interval(days => $5) ELSE trial_ends_at END
+             trial_ends_at = CASE WHEN $2 = 'verified' AND trial_ends_at IS NULL THEN now() + make_interval(days => $5) ELSE trial_ends_at END,
+             trial_started_at = CASE WHEN $2 = 'verified' AND trial_ends_at IS NULL THEN now() ELSE trial_started_at END
              WHERE id = $1`, [id, status, note, me.id, TRIAL_DAYS]);
     clearCache("feed:"); clearCache("cities:");
     audit("admin_business_status", me.id, { businessId: id, status });
@@ -523,7 +524,8 @@ export function adminRoutes(r) {
     } else if (action === "extendTrial") {
       const days = Number(ctx.body.days);
       if (!(Number.isInteger(days) && days >= 1 && days <= 365)) throw bad("Give 1 to 365 free days");
-      const t = await one("UPDATE businesses SET trial_ends_at = greatest(now(), coalesce(trial_ends_at, now())) + make_interval(days => $2) WHERE id = $1 RETURNING trial_ends_at", [id, days]);
+      const t = await one(`UPDATE businesses SET trial_started_at = CASE WHEN trial_ends_at IS NULL OR trial_ends_at <= now() THEN now() ELSE trial_started_at END,
+        trial_ends_at = greatest(now(), coalesce(trial_ends_at, now())) + make_interval(days => $2) WHERE id = $1 RETURNING trial_ends_at`, [id, days]);
       await notify(id, "trial_extended", { until: t.trial_ends_at });
     } else if (action === "end") {
       await q("UPDATE subscriptions SET status = 'expired', current_period_end = now(), updated_at = now() WHERE user_id = $1 AND plan = 'owner'", [id]);

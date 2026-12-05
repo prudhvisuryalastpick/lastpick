@@ -3,6 +3,7 @@
 import { compressPhoto } from "../lib/image.js";
 import { CONSENT_VERSION, cityKey, fixTitlePercent, runs24x7 } from "../lib/config.js";
 import { distanceKm, indianPhone } from "../lib/format.js";
+const REVIEW_TAGS = ["Genuine offer", "Picked up the call", "Same price as shown", "Polite", "Clean place", "Quick service"];
 
 const KEY = "lastpick-demo-v12";
 const H = 3600000, D = 86400000;
@@ -783,7 +784,14 @@ export const api = {
     const db = load(); const u = me(db); const b = db.businesses.find((x) => x.ownerId === u.id);
     return b ? db.reviews.filter((r) => r.businessId === b.id).sort((a, c) => c.createdAt - a.createdAt) : [];
   },
-  async submitReview(businessId, rating, text) {
+  async reviewSummary(businessId) {
+    const rows = load().reviews.filter((r) => r.businessId === businessId && r.status === "published");
+    const counts = {}; for (const r of rows) for (const t of r.tags || []) counts[t] = (counts[t] || 0) + 1;
+    const count = rows.length;
+    return { count, avg: count ? Math.round((rows.reduce((n, r) => n + r.rating, 0) / count) * 10) / 10 : 0, dist: [5, 4, 3, 2, 1].map((n) => rows.filter((r) => r.rating === n).length),
+      tags: Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([tag, n]) => ({ tag, n })), allTags: REVIEW_TAGS };
+  },
+  async submitReview(businessId, rating, text, tags = []) {
     await wait();
     const db = load(); const u = me(db);
     const b = db.businesses.find((x) => x.id === businessId);
@@ -797,8 +805,9 @@ export const api = {
     const id = `${businessId}_${u.id}`;
     const prev = db.reviews.find((r) => r.id === id);
     const offerTitle = db.offers.find((o) => o.id === contacted.offerId)?.title || "";
-    if (prev) Object.assign(prev, { rating, text: text.trim(), edited: true, updatedAt: Date.now() });
-    else db.reviews.unshift({ id, businessId, customerId: u.id, name: (u.name || "Customer").split(" ")[0], rating, text: text.trim(), offerTitle, status: "published", createdAt: Date.now(), reply: null });
+    tags = (tags || []).filter((t) => REVIEW_TAGS.includes(t));
+    if (prev) Object.assign(prev, { rating, text: text.trim(), tags, edited: true, updatedAt: Date.now() });
+    else db.reviews.unshift({ id, businessId, customerId: u.id, name: (u.name || "Customer").split(" ")[0], rating, text: text.trim(), tags, offerTitle, status: "published", createdAt: Date.now(), reply: null });
     rerate(db, businessId); save(db);
     return { ok: true };
   },
