@@ -170,7 +170,11 @@ Local test accounts use the password `LocalTest1234`. Server tests: `cd server &
 ## Not done yet (planned order)
 
 1. **Android apps**: release APK + Play Store bundle are built by GitHub Actions; they use the live API once Supabase is connected.
-2. **Play Store**: permanent signing key, store listing, Data safety form.
+2. **Play Store**: done (both apps live in production). Data safety and account deletion checked 5 Dec 2026:
+   - Account deletion links: LastPick → https://customer.lastpick.in/#/delete-account, LastPick Partner → https://partner.lastpick.in/#/delete-account (the customer one was lastpick.in/#/…, which opened the landing page; lastpick.in now forwards any #/ page to the customer app).
+   - Data safety, customer app: name, e-mail, phone, approximate location, in-app messages, photos, app interactions, other user content (reviews), crash logs; nothing shared with third parties; encrypted in transit; deletion by request.
+   - Data safety, partner app: the same plus address (shop), precise location (shop), purchase history, videos (rentals).
+   - Still to do: the customer app's **Location permissions declaration** (App content → Need attention; deadline 28 Jan 2027, else updates are blocked).
 3. **Login and registration**: one-time codes by SMS and e-mail (the screens exist; the server side is switched off, `VITE_OTP_LOGIN`). Until then, only test accounts can log in (`SIGNUP=closed`).
 4. **Payments in the Android app** (Google Play Billing). The web apps pay with Razorpay.
 5. **Domain**: lastpick.in on Cloudflare; the deploy creates customer./partner./admin. automatically.
