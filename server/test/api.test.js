@@ -583,6 +583,8 @@ test("no combos, automatic % in the title, 24-hour hotel offers", async () => {
   assert.equal((await p.post("/api/owner/offers", { title: "Room + dinner + pickup", category: "combo", comboItems: ["stay", "food"], origPrice: 4000, price: 2800, endsAt: soon(60) })).status, 403);
   assert.equal((await client("customer").get("/api/config")).data.combos, undefined);
   // the % in the title is worked out from the prices: 400 -> 80 is 80% off, not 40%
+  const bait = await p.post("/api/owner/offers", { title: "10% off for a 5 star Google review", category: "food", origPrice: 100, price: 90, endsAt: soon(30) });
+  assert.equal(bait.status, 400); assert.match(bait.data.error, /reviews or ratings/);
   const cut = await p.post("/api/owner/offers", { title: "Cake slices, 40% off", category: "food", origPrice: 400, price: 80, endsAt: soon(30) });
   assert.equal(cut.status, 200, JSON.stringify(cut.data));
   assert.equal((await p.get("/api/offers/" + cut.data.id)).data.title, "Cake slices, 80% off");

@@ -60,7 +60,7 @@ export const TERMS_SECTIONS = [
       `Post only genuine offers you can honour. The "normal price" must be the price you really charge; the offer price is the final price with no hidden charges. The discount shown is worked out from these two prices.`,
       `Hold every licence and registration your business needs (for example FSSAI for food, permits for travel operators, GST where it applies) and follow all laws, including consumer protection, weights and measures, and labour laws.`,
       `Use a customer's details only to reply about the offer they showed interest in. No marketing lists, spam, resale or sharing with anyone else.`,
-      `Do not post, buy or arrange fake reviews, and do not reward customers for reviews. You may reply to reviews but cannot remove them.`,
+      `Do not post, buy or arrange fake reviews, and do not reward customers for reviews or ratings on LastPick, Google Maps or anywhere else: offers must not ask for a review or rating in return for a discount, gift or payment. You may reply to reviews but cannot remove them.`,
       `You are fully responsible for your offers, your service and your dealings with customers.`,
     ],
   ]],
@@ -238,10 +238,11 @@ export function partnerTermsText(category) {
 
 // The pop-up a partner reads and accepts before every post (scroll to the end, then "I understand, post my offer").
 // The acceptance is recorded with the offer (rulesVersion).
-export const POSTING_RULES_VERSION = "2026-11-26";
+export const POSTING_RULES_VERSION = "2026-12-05";
 export const POSTING_RULES = {
   common: [
     "Post only genuine offers for your own business. Do not post anything that breaks Indian law, harms public order or national security, promotes hatred or violence, or is obscene, false or misleading.",
+    "Do not ask for reviews or ratings (on LastPick, Google or anywhere else) in return for a discount, gift or payment.",
     "If you do, we will remove the offer at once. Depending on how serious it is, we may suspend or cancel your partnership, and report it to the police or the right authority for legal action. Your account details and posts may be shared with them as the law requires.",
   ],
   byCategory: {

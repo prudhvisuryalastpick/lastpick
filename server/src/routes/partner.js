@@ -19,6 +19,7 @@ const SALE_TYPES = { flat: {}, upto: {}, b1g1: { fixed: 50 }, b2g1: { fixed: 33 
 // Keep in sync with CATEGORIES in web/src/lib/config.js. A business posts offers ONLY in the categories it
 // registered (a bakery posts only bakery offers). Job openings ("jobs") are no longer allowed.
 // Keep in sync with CATEGORIES in web/src/lib/config.js (and migration 010).
+const REVIEW_BAIT = /\b(reviews?|ratings?|rate us|5[ -]?stars?|five[ -]?stars?|google review)\b/i;
 const HALF_HOUR = 30 * 60000; // every time a partner picks is on :00 or :30 (India is UTC+5:30, so the same marks)
 export const CATEGORY_IDS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus", "rentals", "ads"];
 const DAY = 86400000; // everything posted ends the same day (before midnight, India time)
@@ -204,6 +205,9 @@ export function partnerRoutes(r) {
     // An older app may send a length of time ("6 hours"): it is rounded up to the half hour and kept within today.
     let endsAt = Number(d.endsAt);
     if (title.length < 3) throw bad("Title is too short");
+    // no offers that trade a discount for a review or rating (on LastPick, Google Maps or anywhere else: Google bans it)
+    const said = [title, str(d.description, 1000), ...items.map((it) => `${it.n || ""} ${it.b || ""}`)].join(" ");
+    if (REVIEW_BAIT.test(said)) throw bad("Offers can't ask for reviews or ratings (on LastPick, Google or anywhere else) in return for a discount or gift. Remove that and post again.");
     const allowed = b.categories?.length ? b.categories : [b.category || "ads"];
     // job openings (hiring) are not offered any more
     if (d.category === "jobs") throw bad("Job openings can't be posted on LastPick any more. Post an offer in your category.");
