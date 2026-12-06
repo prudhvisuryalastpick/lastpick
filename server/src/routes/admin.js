@@ -8,6 +8,7 @@ import { clearCache } from "../cache.js";
 import { many, one, q, rmany, rone, tx } from "../db.js";
 import { customerPassOn, freeMode, setFreeMode, subActive } from "../plans.js";
 import { maintenanceSetting, setMaintenance } from "../maintenance.js";
+import { noticesSetting, setNotices } from "../notices.js";
 import { moveOldHistory, storageStats } from "../history.js";
 import { addPlanDays, audit, mapChangeRequest } from "../shared.js";
 import { CATEGORY_PHOTO_IDS, R2_ON, deleteFile, fileUrl, newKey, saveFile, storageCheck } from "../storage.js";
@@ -476,7 +477,7 @@ export function adminRoutes(r) {
   });
 
   // Super admins: app switches (one device at a time for customers).
-  const settingsNow = async () => ({ singleDevice: await singleDeviceOn(), freeMode: await freeMode(), customerPass: await customerPassOn(), maintenance: await maintenanceSetting(),
+  const settingsNow = async () => ({ singleDevice: await singleDeviceOn(), freeMode: await freeMode(), customerPass: await customerPassOn(), maintenance: await maintenanceSetting(), notices: await noticesSetting(),
     partnerAppSignup: await partnerAppSignupOn(), playBilling: await playBillingOn(), playBillingReady: googlePlayOn(),
     plans: (await loadPacks(), packGroups()), planDefaults: defaultPackGroups() });
   r.get("/api/admin/settings", async (ctx) => { staff(ctx); return settingsNow(); });
@@ -496,7 +497,13 @@ export function adminRoutes(r) {
 
   r.post("/api/admin/settings", async (ctx) => {
     const me = superAdmin(ctx);
-    const { singleDevice, freeMode: free, customerPass, maintenance, offerLists, partnerAppSignup, playBilling, plans } = ctx.body || {};
+    const { singleDevice, freeMode: free, customerPass, maintenance, offerLists, partnerAppSignup, playBilling, plans, notices } = ctx.body || {};
+    // Admin → Settings → App notices: "update available" per app, and a message strip at the top of the apps
+    if (notices && typeof notices === "object") {
+      await setNotices(notices, me.id);
+      audit("notices_changed", me.id, notices);
+      return settingsNow();
+    }
     // Admin → Plans: packs per group (shops, rooms = hotels and bus, ads, rentals). null resets to the defaults.
     if (plans !== undefined) {
       if (plans === null) await setSetting("plan_packs", null, me.id);

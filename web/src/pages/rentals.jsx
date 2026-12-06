@@ -193,7 +193,11 @@ export function RentalForm({ id }) {
 }
 
 // ------------------------------------------------------------------ customers: Rentals near me
+// Rentals need a login, like offers.
 export function RentalsPage() {
+  return <NeedLogin why="Log in to see rentals near you"><RentalsInner /></NeedLogin>;
+}
+function RentalsInner() {
   const { location, place } = useApp();
   const [kind, setKind] = useState("home");
   const [type, setType] = useState("");
@@ -252,6 +256,9 @@ function RentalCard({ l }) {
 
 // ------------------------------------------------------------------ customers: one listing
 export function RentalDetail({ id }) {
+  return <NeedLogin why="Log in to see this rental"><RentalDetailInner id={id} /></NeedLogin>;
+}
+function RentalDetailInner({ id }) {
   const [l, setL] = useState(null);
   const [err, setErr] = useState("");
   const [i, setI] = useState(0);

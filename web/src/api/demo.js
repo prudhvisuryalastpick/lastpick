@@ -201,7 +201,10 @@ const DEMO_PACKS = { shops: [{ days: 5, price: 119 }, { days: 15, price: 299 }, 
   ads: [{ days: 5, price: 149 }, { days: 15, price: 349 }, { days: 30, price: 599 }], rentals: [{ days: 15, price: 249 }, { days: 30, price: 499 }] };
 const demoPlans = (db) => ({ ...DEMO_PACKS, ...(db?.settings?.plans || {}) });
 const settingsOut = (db) => ({ plans: demoPlans(db), planDefaults: DEMO_PACKS, singleDevice: db.settings?.singleDevice !== false, freeMode: !!db.settings?.freeMode, customerPass: !!db.settings?.customerPass,
-  maintenance: db.settings?.maintenance || { on: false, from: null, until: null, apps: ["customer", "partner"], message: "" } });
+  maintenance: db.settings?.maintenance || { on: false, from: null, until: null, apps: ["customer", "partner"], message: "" }, notices: demoNotices(db) });
+const NO_NOTICES = { update: { customer: { latest: null, at: null }, partner: { latest: null, at: null } }, messages: [] };
+const demoNotices = (db) => ({ ...NO_NOTICES, ...(db.settings?.notices || {}), messages: db.settings?.notices?.messages || [] });
+const noticesState = (n, now = Date.now()) => ({ update: n.update, messages: n.messages.filter((m) => (m.from == null || now >= m.from) && (m.until == null || now < m.until)).sort((a, b) => (b.at || 0) - (a.at || 0)) });
 // admin filter: { state, city, pincode, category, q, plan } over the businesses this staff member can see
 function demoBizFilter(db, s, f = {}) {
   const q = String(f.q || "").toLowerCase(), digits = q.replace(/\D/g, "");
@@ -386,6 +389,12 @@ export const api = {
         && distanceKm({ lat, lng }, o.business) <= (LOCAL_ONLY.includes(o.category) ? Math.min(radiusKm, 10) : radiusKm))
       .sort((a, b) => a.endsAt - b.endsAt);
   },
+  async liveCount(where) {
+    const list = where.pincode ? await this.listByPincode(where.pincode) : where.city ? await this.listLive(where.city) : await this.listNearby(where.lat, where.lng, where.radius);
+    const byCategory = {};
+    for (const o of list) if (o.category !== "jobs") byCategory[o.category] = (byCategory[o.category] || 0) + 1;
+    return { total: Object.values(byCategory).reduce((a, b) => a + b, 0), byCategory };
+  },
   async listByPincode(pin) {
     await wait(80);
     const db = load(), now = Date.now();
@@ -393,7 +402,7 @@ export const api = {
       .filter((o) => o.business?.pincode === String(pin) && bizVisible(db, db.businesses.find((b) => b.id === o.businessId)))
       .sort((a, b) => a.endsAt - b.endsAt);
   },
-  async getConfig() { return { freeMode: false, night: night(), hours: { open: 4, close: 23 }, alwaysOpen: ALWAYS_OPEN, packs: demoPlans(load()) }; },
+  async getConfig() { const db = load(); return { freeMode: false, night: night(), hours: { open: 4, close: 23 }, alwaysOpen: ALWAYS_OPEN, packs: demoPlans(db), notices: noticesState(demoNotices(db)) }; },
   async adminSettings() { const db = load(); staff(db); return settingsOut(db); },
   async adminOfferNames() { return []; },
   async signUpAvailable(email, phone) { const db = load(); return { emailTaken: db.users.some((u) => u.email.toLowerCase() === String(email).toLowerCase()), phoneTaken: !!phone && db.users.some((u) => u.phone && u.phone.slice(-10) === String(phone).replace(/\D/g, "").slice(-10)) }; },
@@ -405,6 +414,19 @@ export const api = {
       const m = { ...(s.maintenance || { on: false, from: null, until: null, apps: ["customer", "partner"], message: "" }), ...v.maintenance };
       if (v.maintenance.endNow) { m.on = false; m.from = null; m.until = null; }
       delete m.endNow; s.maintenance = m;
+    }
+    if (v.notices && typeof v.notices === "object") {
+      const cur = JSON.parse(JSON.stringify(demoNotices(db))), u = v.notices.update;
+      const versionOf = (x) => { const t = String(x ?? "").trim().replace(/^v/i, ""); return /^\d+(\.\d+){0,3}$/.test(t) ? t : null; };
+      if (u) for (const a of ["customer", "partner"]) if (u[a]) {
+        if ("latest" in u[a]) { cur.update[a].latest = u[a].latest === null || u[a].latest === "" ? null : versionOf(u[a].latest); cur.update[a].at = Date.now(); }
+      }
+      if (v.notices.addMessage) {
+        const m = v.notices.addMessage; if (!String(m.text || "").trim()) throw new Error("Type the message first");
+        cur.messages.push({ id: Date.now().toString(36), text: String(m.text).trim(), apps: m.apps?.length ? m.apps : ["customer", "partner"], from: m.from ?? null, until: m.until ?? null, at: Date.now() });
+      }
+      if (v.notices.removeMessage) cur.messages = cur.messages.filter((x) => x.id !== v.notices.removeMessage);
+      s.notices = cur;
     }
     db.settings = s; save(db); return settingsOut(db);
   },

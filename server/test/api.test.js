@@ -33,7 +33,7 @@ const GP_PORT = 18092;
 const gpKeys = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const GP_ACCOUNT = JSON.stringify({ client_email: "lastpick@test.iam.gserviceaccount.com", private_key: gpKeys.privateKey.export({ type: "pkcs8", format: "pem" }) });
 const gpPurchases = new Map(), gpConsumed = [];
-const WA_ENV = { NO_GEOCODE: "1", GOOGLE_PLAY_SERVICE_ACCOUNT: Buffer.from(GP_ACCOUNT).toString("base64"), GOOGLE_PLAY_API_BASE: `http://localhost:${GP_PORT}`, GOOGLE_OAUTH_URL: `http://localhost:${GP_PORT}/token`,
+const WA_ENV = { NO_GEOCODE: "1", RELEASE_TOKEN: "test-release-token", GOOGLE_PLAY_SERVICE_ACCOUNT: Buffer.from(GP_ACCOUNT).toString("base64"), GOOGLE_PLAY_API_BASE: `http://localhost:${GP_PORT}`, GOOGLE_OAUTH_URL: `http://localhost:${GP_PORT}/token`,
   RAZORPAY_KEY_ID: "rzp_test_key", RAZORPAY_KEY_SECRET: RZ_SECRET, RAZORPAY_API_BASE: `http://localhost:${RZ_PORT}`, WA_LOGIN: "on", WA_PHONE_NUMBER_ID: "123456", WA_ACCESS_TOKEN: "test-token", WA_UPDATE_TEMPLATE: "lastpick_update", WA_API_BASE: `http://localhost:${WA_PORT}` };
 
 async function sh(cmd, args, env = {}) {
@@ -78,6 +78,17 @@ function client(service) {
   };
 }
 
+// A logged-in customer for just looking at offers (its own account, so it never logs out the test customer:
+// one device at a time)
+// (a copy of the seeded test customer, made in before())
+let viewerToken = null;
+async function viewer(service = "customer") {
+  const v = client(service);
+  if (!viewerToken) viewerToken = (await v.login("viewer@test.lastpick.in")).data.token;
+  v.token = viewerToken;
+  return v;
+}
+
 before(async () => {
   // wipe the test database
   const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
@@ -85,6 +96,12 @@ before(async () => {
   await pool.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
   await pool.end();
   await sh(process.execPath, ["scripts/seed.js"], { SEED_PASSWORD: PASSWORD });
+  {
+    const p2 = new Pool({ connectionString: DB });
+    await p2.query(`INSERT INTO users SELECT (jsonb_populate_record(NULL::users, to_jsonb(u) || jsonb_build_object('id', gen_random_uuid(),
+      'email', 'viewer@test.lastpick.in', 'phone', '+919999900005', 'name', 'Offer Viewer'))).* FROM users u WHERE email = 'customer@test.lastpick.in'`);
+    await p2.end();
+  }
   const http = await import("node:http");
   const wa = http.createServer((req, res) => {
     let b = ""; req.on("data", (d) => (b += d));
@@ -236,7 +253,8 @@ test("partner: business, verification, offers, daily limit", async () => {
   offerId = o.data.id;
   assert.equal((await p.post("/api/owner/offers", { title: "Too cheap?", category: "food", foodType: "veg", origPrice: 100, price: 120, endsAt: ends })).status, 400);
   const c = client("customer");
-  assert.equal((await c.get(`/api/offers/${offerId}`)).status, 200);
+  assert.equal((await c.get(`/api/offers/${offerId}`)).status, 401, "offers need a login");
+  assert.equal((await (await viewer()).get(`/api/offers/${offerId}`)).status, 200);
 
   // a business posts only in its registered categories (food, stay here), 3 posts a day
   assert.equal((await p.post("/api/owner/offers", { title: "Phone accessories sale", category: "appliances", origPrice: 100, price: 50, endsAt: ends })).status, 403);
@@ -257,6 +275,19 @@ test("partner: business, verification, offers, daily limit", async () => {
   const fourth = await p.post("/api/owner/offers", { title: "Fourth", category: "food", foodType: "veg", origPrice: 100, price: 50, endsAt: ends });
   assert.equal(fourth.status, 409);
   assert.match(fourth.data.error, /3 offers a day/);
+});
+
+test("logged out: only the live count, no offers", async () => {
+  const anon = client("customer");
+  for (const p of ["/api/offers?lat=12.97&lng=77.60&radius=5", "/api/offers?pincode=560001", "/api/offers?city=bengaluru", "/api/offers/" + offerId]) {
+    assert.equal((await anon.get(p)).status, 401, p);
+  }
+  const n = (await anon.get("/api/live-count?lat=12.97&lng=77.60&radius=5")).data;
+  assert.ok(n.total >= 1, JSON.stringify(n));
+  assert.equal(Object.values(n.byCategory).reduce((a, b) => a + b, 0), n.total);
+  assert.deepEqual(Object.keys(n).sort(), ["byCategory", "total"], "numbers only");
+  assert.ok((await anon.get("/api/live-count?pincode=560001")).data.total >= 1);
+  assert.equal((await anon.get("/api/live-count?pincode=12")).status, 400);
 });
 
 test("customer: feeds, number reveal, share, contacts, review", async () => {
@@ -305,7 +336,7 @@ test("partner: leads, reply, end offer", async () => {
   const rv = (await p.get("/api/owner/reviews")).data[0];
   assert.equal((await p.post(`/api/reviews/${rv.id}/reply`, { text: "Thank you!" })).status, 200);
   assert.equal((await p.post(`/api/owner/offers/${offerId}/end`)).status, 200);
-  assert.equal((await client("customer").get(`/api/offers/${offerId}`)).status, 404);
+  assert.equal((await (await viewer()).get(`/api/offers/${offerId}`)).status, 404);
   assert.equal((await p.get(`/api/offers/${offerId}`)).data.status, "ended"); // owner still sees it
 });
 
@@ -551,12 +582,13 @@ test("working hours: after 11 PM only hotels and local ads", async () => {
   assert.equal(cfg.data.night, false); // test servers run with OPEN_HOUR=0, CLOSE_HOUR=24
   // the night server: hotels and travel still listed, the food offers hidden, and their numbers can't be revealed
   const n = client("night");
+  await n.login("customer@test.lastpick.in");
   const feed = (await n.get("/api/offers?lat=12.97&lng=77.60&radius=5")).data;
   assert.ok(feed.length > 0 && feed.every((o) => ["stay", "ads", "bus"].includes(o.category)), JSON.stringify(feed.map((o) => o.category)));
   assert.equal((await n.get("/api/config")).data.night, true);
-  await n.login("customer@test.lastpick.in");
   // radius 6: a fresh (uncached) list, so no offer removed by an earlier test is picked
-  const day = (await client("customer").get("/api/offers?lat=12.97&lng=77.60&radius=6")).data.find((o) => o.category === "food");
+  const dayC = await viewer();
+  const day = (await dayC.get("/api/offers?lat=12.97&lng=77.60&radius=6")).data.find((o) => o.category === "food");
   if (day) {
     const r = await n.post(`/api/offers/${day.id}/reveal`);
     assert.equal(r.data.code, "closed_for_night");
@@ -628,7 +660,7 @@ test("revenue: boosted offers, sponsored banners, revenue page", async () => {
   assert.equal(ok.status, 200, JSON.stringify(ok.data));
   assert.equal(ok.data.live, true);
   // customers see it as featured
-  const c = client("customer");
+  const c = await viewer();
   assert.equal((await c.get(`/api/offers/${mine.id}`)).data.featured, true);
   // a sponsored banner for Bengaluru
   const ban = await a.post("/api/admin/banners", { title: "Grand opening: 30% off all week", advertiser: "Chai Point", city: "Bengaluru", days: 7, price: 2000, offerId: mine.id });
@@ -701,10 +733,11 @@ test("privacy: export and delete account", async () => {
 
 test("rate limits and safety", async () => {
   const c = client("customer");
+  const me = await viewer();
   let last;
   for (let i = 0; i < 12; i++) last = await c.call("POST", "/api/auth/login", { email: "ratelimit@test.lastpick.in", password: "wrong" });
   assert.equal(last.status, 429);
-  assert.equal((await c.get("/api/offers/not-a-uuid")).status, 404);
+  assert.equal((await me.get("/api/offers/not-a-uuid")).status, 404);
   const big = await c.call("POST", "/api/grievances", { details: "x".repeat(700 * 1024) });
   assert.equal(big.status, 413);
   const res = await fetch(`http://localhost:${PORTS.customer}/api/config`);
@@ -1193,12 +1226,15 @@ test("rentals: draft, photo, publish 15/30 days, near me, contact, rented out, r
   assert.equal(pub.live, true);
   assert.ok(pub.listing.endsAt > Date.now() + 13 * 86400000 && pub.listing.endsAt < Date.now() + 16 * 86400000);
   // customers near the owner see it (homes, not workspaces)
-  const cust = client("customer");
+  const anon = client("customer");
+  assert.equal((await anon.get(`/api/rentals?lat=${biz.lat}&lng=${biz.lng}&kind=home`)).status, 401, "rentals need a login");
+  assert.equal((await anon.get(`/api/rentals/${l.id}`)).status, 401);
+  const cust = await viewer();
   const near = (await cust.get(`/api/rentals?lat=${biz.lat}&lng=${biz.lng}&kind=home`)).data;
   assert.ok(near.some((x) => x.id === l.id && x.cover));
   assert.equal((await cust.get(`/api/rentals?lat=${biz.lat}&lng=${biz.lng}&kind=work`)).data.some((x) => x.id === l.id), false);
   assert.equal((await cust.get(`/api/rentals/${l.id}`)).data.photos.length, 1);
-  assert.equal((await cust.post(`/api/rentals/${l.id}/contact`)).status, 401);
+  assert.equal((await anon.post(`/api/rentals/${l.id}/contact`)).status, 401);
   // rented out: hidden at once; reopen within 7 days
   const closed = (await o.post(`/api/owner/rentals/${l.id}/close`)).data;
   assert.deepEqual([closed.status, closed.closedReason], ["closed", "rented"]);
@@ -1531,4 +1567,50 @@ test("food offers: sweets, cakes and ice cream go under Bakery or Ice cream", as
   assert.equal(v.status, 400); assert.match(v.data.error, /looks non-veg/);
   const none = await o.post("/api/owner/offers", { title: "Lunch offer", category: "food", items: [{ n: "Veg meals", a: 300, p: 200 }], endsAt: Date.now() + 3600000 });
   assert.equal(none.status, 400); assert.match(none.data.error, /Veg or Non-veg/);
+});
+
+test("app notices: new version (admin, or the Android workflow after an upload) and several admin messages", async () => {
+  const a = client("admin"); await a.login("admin@test.lastpick.in");
+  const wait = () => new Promise((res) => setTimeout(res, 5200)); // each server keeps the config for 5 seconds
+  const before = (await client("customer").get("/api/config")).data.notices;
+  assert.deepEqual(before.update.customer, { latest: null, at: null });
+  assert.deepEqual(before.messages, []);
+  // the workflow: needs the release secret, only ever moves forward
+  const anon = client("customer");
+  assert.equal((await anon.post("/api/release", { app: "customer", version: "1.0.60" })).status, 403);
+  const rel = (b, t = "test-release-token") => fetch(`http://localhost:${PORTS.customer}/api/release`, { method: "POST", headers: { "Content-Type": "application/json", "x-release-token": t }, body: JSON.stringify(b) }).then(async (r) => ({ status: r.status, data: await r.json().catch(() => null) }));
+  assert.equal((await rel({ app: "customer", version: "1.0.60" }, "wrong-token-value!!")).status, 403);
+  assert.deepEqual((await rel({ app: "customer", version: "1.0.60" })).data, { app: "customer", latest: "1.0.60", changed: true });
+  assert.equal((await rel({ app: "customer", version: "1.0.59" })).data.changed, false, "an older build changes nothing");
+  assert.equal((await rel({ app: "customer", version: "1.0.9" })).data.changed, false, "1.0.9 is older than 1.0.60");
+  assert.deepEqual((await rel({ app: "customer", version: "2.0.0" })).data, { app: "customer", latest: "2.0.0", changed: true }, "2.0.0 is newer than 1.0.60");
+  assert.equal((await rel({ app: "customer", version: "1.0.99" })).data.changed, false, "1.0.99 is older than 2.0.0");
+  assert.equal((await rel({ app: "customer", version: "2.0" })).data.changed, false, "2.0 = 2.0.0");
+  assert.equal((await rel({ app: "customer", version: "2.0.1" })).data.latest, "2.0.1");
+  assert.equal((await rel({ app: "shop", version: "1.0.61" })).status, 400);
+  assert.equal((await rel({ app: "partner", version: "abc" })).status, 400);
+  // only super admins change notices
+  const m = client("admin"); await m.login("moderator@test.lastpick.in");
+  assert.equal((await m.post("/api/admin/settings", { notices: { addMessage: { text: "Hi" } } })).status, 403);
+  assert.equal((await a.post("/api/admin/settings", { notices: { update: { partner: { latest: "abc" } } } })).status, 400);
+  const up = await a.post("/api/admin/settings", { notices: { update: { partner: { latest: "1.0.58" } } } });
+  assert.equal(up.status, 200, JSON.stringify(up.data));
+  assert.equal(up.data.notices.update.customer.latest, "2.0.1");
+  assert.equal((await a.post("/api/admin/settings", { notices: { update: { customer: { latest: "1.0.60" } } } })).data.notices.update.customer.latest, "1.0.60", "an admin can set any version");
+  // several messages; one scheduled for later
+  assert.equal((await a.post("/api/admin/settings", { notices: { addMessage: { text: "  " } } })).status, 400);
+  await a.post("/api/admin/settings", { notices: { addMessage: { text: "Diwali week: festival offers every day", apps: ["customer"] } } });
+  await a.post("/api/admin/settings", { notices: { addMessage: { text: "Post before 10:30 PM", apps: ["partner"] } } });
+  const soon = Date.now() + 3600000;
+  const s3 = (await a.post("/api/admin/settings", { notices: { addMessage: { text: "Tomorrow: app maintenance", from: soon, until: soon + 3600000 } } })).data.notices;
+  assert.equal(s3.messages.length, 3);
+  await wait();
+  const cfg = (await client("partner").get("/api/config")).data.notices;
+  assert.deepEqual(cfg.update.partner, { latest: "1.0.58", at: cfg.update.partner.at });
+  assert.deepEqual(cfg.messages.map((x) => [x.text, x.apps]), [["Post before 10:30 PM", ["partner"]], ["Diwali week: festival offers every day", ["customer"]]], "newest first; the scheduled one not yet");
+  // remove one
+  const id = s3.messages.find((x) => x.text.startsWith("Diwali")).id;
+  assert.equal((await a.post("/api/admin/settings", { notices: { removeMessage: id } })).data.notices.messages.length, 2);
+  for (const x of (await a.get("/api/admin/settings")).data.notices.messages) await a.post("/api/admin/settings", { notices: { removeMessage: x.id } });
+  await a.post("/api/admin/settings", { notices: { update: { customer: { latest: null }, partner: { latest: null } } } });
 });

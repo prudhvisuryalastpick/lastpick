@@ -51,36 +51,52 @@ const notEnded = (list) => list.filter((o) => o.endsAt > Date.now());
 export const LOCAL_KM = 10;
 const LOCAL_SQL = `o.category <> 'jobs'`;
 
+// The live offers in the area the customer chose: near a point, in a pincode, or a whole city.
+async function areaFeed(query) {
+  if (query.lat != null && query.lng != null) {
+    // ~1 km grid, so small GPS jitter reuses the cached result
+    const lat = Math.round(Number(query.lat) * 100) / 100, lng = Math.round(Number(query.lng) * 100) / 100;
+    const km = Math.min(50, Math.max(1, Number(query.radius) || 30));
+    if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) throw bad("Bad location");
+    const dLat = km / 111.2, dLng = km / (111.2 * Math.max(0.1, Math.cos((lat * Math.PI) / 180)));
+    const dist = "2 * 6371 * asin(sqrt(power(sin(radians(b.lat - $5) / 2), 2) + cos(radians($5)) * cos(radians(b.lat)) * power(sin(radians(b.lng - $6) / 2), 2)))";
+    return notEnded(await feed(
+      `b.lat BETWEEN $1 AND $2 AND b.lng BETWEEN $3 AND $4 AND ${dist} <= $7 AND (${LOCAL_SQL} OR ${dist} <= $8)`,
+      [lat - dLat, lat + dLat, lng - dLng, lng + dLng, lat, lng, km, LOCAL_KM], `near:${lat},${lng},${km}`));
+  }
+  if (query.pincode) {
+    const pin = String(query.pincode).replace(/\D/g, "");
+    if (pin.length !== 6) throw bad("Enter a 6-digit pincode");
+    return notEnded(await feed("b.pincode = $1", [pin], `pin:${pin}`));
+  }
+  const city = str(query.city, 80);
+  if (!city) throw bad("Pick a city");
+  return notEnded(await feed(`b.city_key = $1 AND ${LOCAL_SQL}`, [city], `city:${city}`));
+}
+
 // Read-only offer pages, used by all three apps.
 export function offerViewRoutes(r) {
-  r.get("/api/offers/:id", async (ctx) => offerFor(ctx, ctx.params.id));
+  // logged in only (customers, partners and staff); a shared link asks the person to log in first
+  r.get("/api/offers/:id", async (ctx) => { needUser(ctx); return offerFor(ctx, ctx.params.id); });
   // photos are switched off (no uploads); kept so older app versions get an empty answer
   r.get("/api/offers/:id/photo", async () => ({ photo: null }));
 }
 
 export function offerRoutes(r) {
   // ?lat=&lng=&radius=  |  ?pincode=  |  ?city=
-  r.get("/api/offers", async ({ query }) => {
-    if (query.lat != null && query.lng != null) {
-      // ~1 km grid, so small GPS jitter reuses the cached result
-      const lat = Math.round(Number(query.lat) * 100) / 100, lng = Math.round(Number(query.lng) * 100) / 100;
-      const km = Math.min(50, Math.max(1, Number(query.radius) || 30));
-      if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) throw bad("Bad location");
-      const dLat = km / 111.2, dLng = km / (111.2 * Math.max(0.1, Math.cos((lat * Math.PI) / 180)));
-      const dist = "2 * 6371 * asin(sqrt(power(sin(radians(b.lat - $5) / 2), 2) + cos(radians($5)) * cos(radians(b.lat)) * power(sin(radians(b.lng - $6) / 2), 2)))";
-      return notEnded(await feed(
-        `b.lat BETWEEN $1 AND $2 AND b.lng BETWEEN $3 AND $4 AND ${dist} <= $7 AND (${LOCAL_SQL} OR ${dist} <= $8)`,
-        [lat - dLat, lat + dLat, lng - dLng, lng + dLng, lat, lng, km, LOCAL_KM], `near:${lat},${lng},${km}`));
-    }
-    if (query.pincode) {
-      const pin = String(query.pincode).replace(/\D/g, "");
-      if (pin.length !== 6) throw bad("Enter a 6-digit pincode");
-      return notEnded(await feed("b.pincode = $1", [pin], `pin:${pin}`));
-    }
-    const city = str(query.city, 80);
-    if (!city) throw bad("Pick a city");
-    return notEnded(await feed(`b.city_key = $1 AND ${LOCAL_SQL}`, [city], `city:${city}`));
-  }, { cache: "public, max-age=30, s-maxage=60" }); // same for everyone: Cloudflare keeps a copy for 60 s
+  // Offers are for logged-in customers only. Anyone can see how many are live (Home: "12 live near you · Log in to see").
+  r.get("/api/offers", async (ctx) => {
+    needUser(ctx);
+    return areaFeed(ctx.query);
+  }, { cache: "private, max-age=30" }); // per person now: never kept in a shared cache
+
+  // Logged out: only the numbers, no offer details. { total, byCategory: { food: 3, … } }
+  r.get("/api/live-count", async ({ query }) => {
+    const list = (await areaFeed(query)).filter((o) => o.category !== "jobs");
+    const byCategory = {};
+    for (const o of list) byCategory[o.category] = (byCategory[o.category] || 0) + 1;
+    return { total: list.length, byCategory };
+  }, { cache: "public, max-age=30, s-maxage=60" });
 
   r.get("/api/cities", async () => {
     const free = await freeMode();

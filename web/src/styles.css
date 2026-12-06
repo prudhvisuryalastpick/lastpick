@@ -547,6 +547,10 @@ h1, h2, .title, .shead h2, .sect h3, .phead h1 { font-family: var(--font-h); let
 .pill.sm { padding: 8px 14px; font-size: 13px; }
 .pill.dark { background: var(--deep); color: #fff; }
 .pill.light { background: rgba(255,255,255,.78); color: var(--deep); }
+/* logged out: "20 live near you" with "Log in to see" under it, so it fits beside the button */
+.pill.locked { flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 14px; line-height: 1.15; min-width: 0; text-decoration: none; }
+.pill.locked b { font-size: 13px; white-space: nowrap; }
+.pill.locked small { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 600; opacity: .8; }
 .shero-badge { position: absolute; right: 14px; top: 64px; width: 86px; height: 86px; border-radius: 50%; background: #D9F99D; color: #14532D; border: 3px solid #fff; display: grid; place-items: center; box-shadow: 0 8px 20px rgba(0,0,0,.2); z-index: 2; }
 .shero-badge svg { position: absolute; inset: 0; width: 100%; height: 100%; animation: sspin 14s linear infinite; }
 .shero-badge text { font: 800 10.5px Inter, sans-serif; letter-spacing: 2.4px; fill: #14532D; }
@@ -1443,3 +1447,18 @@ input.op.bad { border-color: #C0392B !important; background: #FDECEC !important;
 .foodtype-opt.nv.on { border-color: #8a2b0e; background: #fbefea; }
 .foodtype-pics { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 10px 0 4px; }
 .foodtype-pics span { aspect-ratio: 1; border-radius: 10px; background-size: cover; background-position: center; }
+
+/* the logged-out live count in the hero: two lines, centred, kept inside the card */
+.shero-card .row2 .pill.locked { padding: 7px 12px; align-items: center; white-space: normal; }
+
+/* App notices: the bell beside the Instagram icon (same round glass style), its red dot and the Messages popup */
+.bellbtn { position: relative; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; padding: 0; cursor: pointer; color: #fff; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.bellbtn .belldot { position: absolute; top: 1px; right: 1px; width: 11px; height: 11px; border-radius: 50%; background: #EF4444; border: 2px solid #fff; }
+.belldim { position: fixed; inset: 0; z-index: 40; }
+.belldrop { position: fixed; background: #fff; color: var(--ink); border-radius: 16px; border: 1px solid var(--line); box-shadow: 0 14px 34px rgba(11, 36, 64, .18); padding: 6px 0; transform-origin: top right; animation: belldrop .16s ease-out both; }
+.belldrop::before { content: ""; position: absolute; top: -7px; right: calc(var(--arrow) - 6px); width: 12px; height: 12px; background: #fff; border-left: 1px solid var(--line); border-top: 1px solid var(--line); transform: rotate(45deg); }
+.belldrop .bdtitle { display: block; padding: 8px 14px 6px; font-size: 13px; color: var(--muted, #5B6B6C); }
+@keyframes belldrop { from { opacity: 0; transform: translateY(-6px) scale(.97); } to { opacity: 1; transform: none; } }
+.bellrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; font-size: 14px; line-height: 1.35; border-top: 1px solid var(--line); }
+.bellupd { flex: none; padding: 7px 16px; border-radius: 99px; background: var(--deep); color: #fff; font-size: 13px; font-weight: 700; text-decoration: none; }
+.belldrop.partner .bellupd { background: #3B1606; } /* partner app: its own brown, not green */

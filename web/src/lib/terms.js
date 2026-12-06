@@ -34,7 +34,7 @@ export const TERMS_SECTIONS = [
   ]],
   ["4. Your account and security", [
     [
-      `You log in with your e-mail or mobile number and a password. Your e-mail is checked with a one-time code when you sign up. Keep your password secret and never share a code with anyone, including people who say they are from ${APP_NAME} or a business. Only one device can be logged in at a time. You are responsible for everything done through your account.`,
+      `You log in with your e-mail or mobile number and a password. Your e-mail is checked with a one-time code when you sign up. Keep your password secret and never share a code with anyone, including people who say they are from ${APP_NAME} or a business. Only one device can be logged in at a time. You must be logged in to see offers and rentals; without logging in you only see how many offers are live near you. You are responsible for everything done through your account.`,
       `For security, an account may be logged in on only one device at a time: logging in on a new device logs out the old one. Partner and admin accounts are always limited to one device.`,
       `You are logged out automatically after 15 minutes without activity, and must log in again.`,
       `If you think someone else used your account, tell us at once at ${SUPPORT_EMAIL}; we will log out every device on the account.`,

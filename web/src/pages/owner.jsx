@@ -1,4 +1,5 @@
 import { Plans } from "./account.jsx";
+import { NoticeBell } from "./notices.jsx";
 import { BIZ_TYPE_KEY } from "./auth.jsx";
 import { ContactCard } from "./contactus.jsx";
 import { TermsBox } from "./privacy.jsx";
@@ -131,7 +132,8 @@ function OfferDashboard() {
             <div><div className="small" style={{ color: "var(--hero-muted)", fontWeight: 600 }}>{hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening"}</div>
               <div style={{ fontWeight: 800, fontSize: 18 }}>{business.name}</div></div>
           </div>
-          <div className="gap" style={{ flexWrap: "wrap", justifyContent: "flex-end" }}>
+          <div className="gap" style={{ flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center" }}>
+            <NoticeBell />
             <a className="pill" style={{ background: "rgba(255,255,255,.16)", color: "#fff" }} href="#/owner/business">{business.status === "verified" ? "✔ Verified" : business.status === "pending" ? "● KYC in progress" : "Profile"}</a>
           </div>
         </div>

@@ -224,8 +224,8 @@ export const api = {
   async closeRental(id) { return post(`/api/owner/rentals/${enc(id)}/close`); },
   async reopenRental(id) { return post(`/api/owner/rentals/${enc(id)}/reopen`); },
   async removeRental(id) { return post(`/api/owner/rentals/${enc(id)}/remove`); },
-  async rentalsNear(lat, lng, kind) { return publicGet(`/api/rentals?lat=${lat.toFixed(2)}&lng=${lng.toFixed(2)}&kind=${kind}`); },
-  async rental(id) { return publicGet(`/api/rentals/${enc(id)}`); },
+  async rentalsNear(lat, lng, kind) { return get(`/api/rentals?lat=${lat.toFixed(2)}&lng=${lng.toFixed(2)}&kind=${kind}`); },
+  async rental(id) { return get(`/api/rentals/${enc(id)}`); },
   async rentalContact(id) { return post(`/api/rentals/${enc(id)}/contact`); },
 
   async cancelPlan(plan) { await post("/api/billing", { action: "cancel", plan }); },
@@ -235,12 +235,19 @@ export const api = {
   async saveBusiness(b) { const r = await call("PUT", "/api/business", b); clearCache(); return r.id; },
 
   // ---------- offers ----------
-  async listLive(city) { return live(await cached("city:" + city, 60000, () => publicGet(`/api/offers?city=${enc(city)}`))); },
+  // offer lists need a login; logged out the apps show only the counts (liveCount)
+  async listLive(city) { return live(await cached("city:" + city, 60000, () => get(`/api/offers?city=${enc(city)}`))); },
   async listNearby(lat, lng, radiusKm) {
     const key = `near:${lat.toFixed(2)},${lng.toFixed(2)},${radiusKm}`;
-    return live(await cached(key, 60000, () => publicGet(`/api/offers?lat=${lat.toFixed(2)}&lng=${lng.toFixed(2)}&radius=${radiusKm}`)));
+    return live(await cached(key, 60000, () => get(`/api/offers?lat=${lat.toFixed(2)}&lng=${lng.toFixed(2)}&radius=${radiusKm}`)));
   },
-  async listByPincode(pincode) { return live(await cached("pin:" + pincode, 60000, () => publicGet(`/api/offers?pincode=${enc(pincode)}`))); },
+  async listByPincode(pincode) { return live(await cached("pin:" + pincode, 60000, () => get(`/api/offers?pincode=${enc(pincode)}`))); },
+  // { total, byCategory } for the area: near a point ({lat, lng, radius}), a pincode or a city
+  async liveCount(where) {
+    const qs = where.pincode ? `pincode=${enc(where.pincode)}` : where.city ? `city=${enc(where.city)}`
+      : `lat=${where.lat.toFixed(2)}&lng=${where.lng.toFixed(2)}&radius=${where.radius}`;
+    return cached("count:" + qs, 60000, () => publicGet(`/api/live-count?${qs}`));
+  },
   // fresh: skip the 60-second memo (used by the 3-minute refresh). If the server can't be reached the result says so,
   // and the apps show the "We'll be right back" page.
   async getConfig(fresh = false) {

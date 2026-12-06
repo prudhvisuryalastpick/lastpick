@@ -20,6 +20,8 @@ import { many, one, q, tx } from "../db.js";
 import { log } from "../log.js";
 import { freeMode, customersFree } from "../plans.js";
 import { maintenanceNow } from "../maintenance.js";
+import { noticesNow, releaseUploaded } from "../notices.js";
+import { RELEASE_TOKEN } from "../config.js";
 import { paymentsOn } from "./payments.js";
 import { googlePlayOn } from "../googleplay.js";
 import { enqueue } from "../queue.js";
@@ -510,8 +512,16 @@ export function accountRoutes(r) {
     needUser(ctx);
     throw precondition("Please update the app to pay online.");
   });
+  // The Android workflow calls this right after uploading a new AAB to the Play Store, with the RELEASE_TOKEN secret:
+  // the bell then shows "New version available" on phones with an older version.
+  r.post("/api/release", async (ctx) => {
+    const got = Buffer.from(String(ctx.req?.headers?.["x-release-token"] || ""));
+    const want = Buffer.from(RELEASE_TOKEN);
+    if (!RELEASE_TOKEN || got.length !== want.length || !crypto.timingSafeEqual(got, want)) throw denied("Not allowed");
+    return releaseUploaded(String(ctx.body?.app || ""), ctx.body?.version);
+  });
   r.get("/api/config", async () => ({
-    freeMode: await freeMode(), customersFree: await customersFree(), maintenance: await maintenanceNow(),
+    freeMode: await freeMode(), customersFree: await customersFree(), maintenance: await maintenanceNow(), notices: await noticesNow(),
     categoryPhotos: categoryPhotoUrls(await getSetting("category_photos", {})), offerPhotos: offerPhotoUrls(await getSetting("category_photos", {})), offerLists: await getSetting("offer_lists", null), night: isNight(), hours: BUSINESS_HOURS, alwaysOpen: ALWAYS_OPEN, emailCodes: !!(MAIL_FROM && mailProvider()), phoneCodes: !!phoneChannel(), phoneChannel: phoneChannel(), phoneMode: phoneMode(), whatsappLogin: waLogin(), payments: paymentsOn(), googlePlay: googlePlayOn() && await playBillingOn(), partnerAppSignup: await partnerAppSignupOn(), packs: (await loadPacks(), packGroups()),
   }), { cache: "public, max-age=5" }); // short: a maintenance switch must reach the apps quickly
 

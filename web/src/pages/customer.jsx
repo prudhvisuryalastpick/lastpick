@@ -12,6 +12,7 @@ import { ago, clockIST, day, daysLeft, discount, hoursText, distanceKm, errText,
 import { navigate, useApp, useNow } from "../state.jsx";
 import { placeLabel } from "../lib/address.js";
 import { saleTypeOf } from "../lib/offerlists.js";
+import { NoticeBell } from "./notices.jsx";
 
 function useLiveOffers(city) {
   const [offers, setOffers] = useState(null);
@@ -30,28 +31,34 @@ function useLiveOffers(city) {
 }
 
 // Offers for the area the customer chose: within N km of them, in a pincode, or a whole city.
+// Logged out there are no offers, only how many are live (counts: { total, byCategory }).
 function useAreaOffers() {
-  const { area, location, locationStatus, city } = useApp();
+  const { area, location, locationStatus, city, session } = useApp();
   const [offers, setOffers] = useState(null);
+  const [counts, setCounts] = useState(null);
   const [error, setError] = useState("");
   const needGps = area.mode === "near" && !location.exact;
-  const key = area.mode === "near" ? `near:${area.radius}:${location.lat.toFixed(3)},${location.lng.toFixed(3)}:${location.exact}`
-    : area.mode === "pincode" ? `pin:${area.pincode}` : `city:${city.key}`;
+  const loggedIn = !!session;
+  const key = (area.mode === "near" ? `near:${area.radius}:${location.lat.toFixed(3)},${location.lng.toFixed(3)}:${location.exact}`
+    : area.mode === "pincode" ? `pin:${area.pincode}` : `city:${city.key}`) + (loggedIn ? ":in" : ":out");
   useEffect(() => {
-    if (needGps) { setOffers(null); return; }
+    if (needGps) { setOffers(null); setCounts(null); return; }
     let alive = true;
-    setOffers(null); setError("");
+    setOffers(null); setCounts(null); setError("");
     let again = null;
+    const where = area.mode === "near" ? { lat: location.lat, lng: location.lng, radius: area.radius }
+      : area.mode === "pincode" ? { pincode: area.pincode } : { city: city.key };
     // no connection: keep what's on screen and try again quietly every 10 seconds (the "Reconnecting…" strip shows)
-    const load = () => (area.mode === "near" ? api.listNearby(location.lat, location.lng, area.radius)
+    const load = () => (!loggedIn ? api.liveCount(where).then((n) => { if (alive) { setCounts(n); setError(""); } })
+      : (area.mode === "near" ? api.listNearby(location.lat, location.lng, area.radius)
       : area.mode === "pincode" ? api.listByPincode(area.pincode) : api.listLive(city.key))
-      .then((o) => { if (alive) { setOffers(o); setError(""); } })
+      .then((o) => { if (alive) { setOffers(o); setError(""); } }))
       .catch((e) => { if (!alive) return; if (e?.offline) { again = setTimeout(load, 10000); return; } setError(errText(e)); });
     load();
     const i = setInterval(load, 120000);
     return () => { alive = false; clearInterval(i); clearTimeout(again); };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { offers, error, needGps, locationStatus };
+  return { offers, counts, error, needGps, locationStatus };
 }
 
 export function areaLabel(area, city) {
@@ -105,8 +112,8 @@ function ComingSoonBanner({ place }) {
 }
 
 export function Home() {
-  const { location, isCustomer, session, profile, config, place, retryLocation, toast } = useApp();
-  const { offers, error, needGps, locationStatus } = useAreaOffers();
+  const { location, isCustomer, session, loading, profile, config, place, retryLocation, toast } = useApp();
+  const { offers, counts, error, needGps, locationStatus } = useAreaOffers();
   const [allCats, setAllCats] = useState(false);
   const [q, setQ] = useState("");
   const now = useNow(30000);
@@ -117,6 +124,10 @@ export function Home() {
   const featured = useMemo(() => live.filter((o) => o.featured).slice(0, 4), [live]);
   const results = useMemo(() => { const n = q.trim().toLowerCase(); return n ? live.filter((o) => `${o.title} ${o.description} ${o.business?.name} ${categoryOf(o.category)?.label || ""}`.toLowerCase().includes(n)) : []; }, [live, q]);
   const open = (id) => navigate(id === "rentals" ? "/rentals" : "/c/" + id);
+  // logged out: the numbers only (offers need a login)
+  const liveTotal = session ? (offers ? live.length : null) : counts ? counts.total : null;
+  const catCount = (id) => (session ? live.filter((o) => o.category === id).length : counts?.byCategory?.[id] || 0);
+  const known = session ? !!offers : !!counts;
   const noLocation = needGps && locationStatus !== "asking";
   const hours = config?.hours || { open: 4, close: 23 };
   // always the live location (GPS): the area name, e.g. "Chikkadpally"
@@ -129,6 +140,7 @@ export function Home() {
       <span className="gap" style={{ gap: 8 }}>
       <InstallTopButton />
       <SocialLinks className="glassy-icons" />
+      <NoticeBell />
       {session
         ? <a className="cround glassy" href="#/account" aria-label="Your account">{initialsOf(profile?.name) || <Icon d="user" size={18} stroke={2} />}</a>
         : <a className="pill light sm" href="#/login">Log in</a>}
@@ -137,12 +149,13 @@ export function Home() {
   );
   return (
     <>
-      <StickerHero top={top} liveCount={offers ? live.length : null} onOpen={open}
+      <StickerHero top={top} liveCount={liveTotal} onOpen={open}
+        pill={!session && !loading ? <a className="pill light locked" href="#/login"><b>{liveTotal != null ? `${liveTotal} live near you` : "Live near you"}</b><small><Icon d="lock" size={11} stroke={2.4} /> Log in to see</small></a> : null}
         counts={stats ? [
           stats.partners.area != null ? { icon: "store", n: stats.partners.area, label: `partners in ${place?.region || place?.city || "your area"}` } : { icon: "store", n: stats.partners.total, label: "partners" },
           { icon: "user", n: stats.customers.total, label: "customers" },
         ] : null} />
-      {offers && live.length === 0 && !noLocation && stats?.partners?.area === 0 && <ComingSoonBanner place={place} />}
+      {known && liveTotal === 0 && !noLocation && stats?.partners?.area === 0 && <ComingSoonBanner place={place} />}
       <QuoteStrip variant="inline" />
       <ContactCard style={{ margin: "10px 14px 0" }} />
       <label className="csearch glassbar">
@@ -150,7 +163,9 @@ export function Home() {
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search cakes, rooms, salons, bus seats" aria-label="Search offers" />
         {q && <button type="button" className="clear" aria-label="Clear search" onClick={() => setQ("")}><Icon d="M6 6l12 12M18 6L6 18" size={14} stroke={2.4} /></button>}
       </label>
-      {noLocation ? <LocationScreen status={locationStatus} onRetry={retryLocation} /> : q.trim() ? (
+      {noLocation ? <LocationScreen status={locationStatus} onRetry={retryLocation} /> : q.trim() && !session ? (
+        <NeedLogin why="Log in to search offers" />
+      ) : q.trim() ? (
         <>
           <div className="shead"><h2>Results for "{q.trim()}"</h2></div>
           {results.length === 0 ? <Empty icon={<span className="emptyic"><Icon d="search" size={30} /></span>} title="Nothing matches right now">Try another word, or check back this evening.</Empty> : results.map((o) => <OfferCard key={o.id} offer={o} />)}
@@ -164,15 +179,15 @@ export function Home() {
         {stats?.joined?.length > 0 && <JoinedTicker joined={stats.joined} />}
         <SectionHead title="Shop by category" action="All" onAction={() => setAllCats(true)} />
         <div className="catgrid">
-          {HOME_TILES.map((t, k) => { const st = catStyle(t.id); const n = live.filter((o) => o.category === t.id).length; return (
+          {HOME_TILES.map((t, k) => { const st = catStyle(t.id); const n = catCount(t.id); return (
             <button key={t.id} className="cattile" onClick={() => open(t.id)}>
               <PhotoSticker photos={config?.categoryPhotos?.[t.id]} icon={st.icon} bg={st.tint} fg={st.ink} size={54} rot={[-6, 4, -3, 6][k % 4]} offset={k} />
-              <b>{st.short}</b><span>{offers ? (n ? `${n} live` : "None yet") : " "}</span>
+              <b>{st.short}</b><span>{known ? (n ? `${n} live` : "None yet") : " "}</span>
             </button>); })}
         </div>
         <PlayCard />
         <SponsoredBanner />
-        {!offers && !error && !needGps && <Spinner />}
+        {!known && !error && !needGps && <Spinner />}
         <div className="bigbanners">
           <button className="bigban dark" onClick={() => open("stay")}><span><small>OPEN 24×7</small><b>Rooms for tonight</b><em>Hotels drop prices for empty rooms</em></span><IconSticker icon="bed" bg="#DBEAFE" fg="#1D4ED8" size={70} rot={8} /></button>
           <button className="bigban light" onClick={() => open("farm")}><span><small>PICKED TODAY</small><b>Fresh from the farm</b><em>Farmers near you, today's prices</em></span><IconSticker icon="leaf" bg="#DCFCE7" fg="#15803D" size={70} rot={-6} /></button>
@@ -219,7 +234,11 @@ export function BusRoutes({ items }) {
   );
 }
 
+// Offers need a login: logged out, the category, map and offer pages ask to log in first.
 export function CategoryPage({ id }) {
+  return <NeedLogin why={`Log in to see ${categoryOf(id)?.label || "offers"} near you`}><CategoryInner id={id} /></NeedLogin>;
+}
+function CategoryInner({ id }) {
   const { offers, error, needGps } = useAreaOffers();
   const { location } = useApp();
   const [sort, setSort] = useState("ending");
@@ -400,6 +419,9 @@ function LocationScreen({ status, onRetry }) {
 
 // ------------------------------------------------------------------ Map
 export function MapPage() {
+  return <NeedLogin why="Log in to see offers on the map"><MapInner /></NeedLogin>;
+}
+function MapInner() {
   const { location, place, locationStatus, retryLocation } = useApp();
   const { offers, needGps } = useAreaOffers();
   const here = placeLabel(place) || "your location";
@@ -416,6 +438,9 @@ export function MapPage() {
 
 // ------------------------------------------------------------------ Offer detail
 export function OfferPage({ id }) {
+  return <NeedLogin why="Log in to see this offer"><OfferInner id={id} /></NeedLogin>;
+}
+function OfferInner({ id }) {
   const { session, profile, isCustomer, location, toast, business } = useApp();
   const [offer, setOffer] = useState(undefined);
   const [contact, setContact] = useState(null);

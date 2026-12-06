@@ -424,6 +424,7 @@ function Settings({ toast }) {
         <div className="muted small" style={{ marginTop: 6 }}>{qv.until ? `Apps and lastpick.in show "Back by ${toLocal(qv.until).replace("T", " ")}", and maintenance switches off by itself then.` : "No time set: apps and lastpick.in show \"We'll be back soon\"."} Set it before switching Maintenance on, or change it while it's on.</div>
       </div>
       {sched && <MaintenanceSchedule m={m} busy={busy} save={save} />}
+      <AppNotices n={s.notices} busy={busy} save={save} toast={toast} />
       <StorageCard toast={toast} />
       <CategoryPhotos toast={toast} />
     </>
@@ -490,6 +491,66 @@ function StorageCard({ toast }) {
         {tiles.map(([k, v, s]) => <div key={k} className="panel" style={{ padding: 12 }}><div className="muted small">{k}</div><b style={{ fontSize: 20 }}>{v}</b><div className="muted small">{s}</div></div>)}</div>
       {lm?.failed ? <div className="banner warn">Last move had {lm.failed} problem{lm.failed > 1 ? "s" : ""}: {lm.lastError}. Nothing was deleted for those; it tries again tonight.</div>
         : <div className="muted small">{lm ? `Last move ${new Date(lm.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })}: ${lm.moved} records moved to R2, ${lm.filesDeleted} old files deleted.` : "History moves every night at 2:30 AM. Nothing moved yet."}</div>}
+    </div>
+  );
+}
+
+// App notices (the bell beside the Instagram icon, for logged-in people): after uploading a new AAB, the admin types its
+// version here and phones with an older version see "New version available on Play Store"; plus the admin's messages.
+const NO_NOTICES = { update: { customer: { latest: null }, partner: { latest: null } }, messages: [] };
+const appsText = (a = []) => (a.includes("customer") && a.includes("partner") ? "Customers and partners" : a.includes("partner") ? "Partners" : "Customers");
+const whenText = (ms) => new Date(ms).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+function AppNotices({ n = NO_NOTICES, busy, save, toast }) {
+  const [u, setU] = useState(() => ({ customer: n.update.customer.latest || "", partner: n.update.partner.latest || "" }));
+  const [msg, setMsg] = useState({ text: "", apps: ["customer", "partner"], from: null, until: null });
+  const versionOf = (v) => { const s = String(v ?? "").trim().replace(/^v/i, ""); return /^\d+(\.\d+){0,3}$/.test(s) ? s : null; };
+  const saveUpdate = () => {
+    const c = u.customer.trim() ? versionOf(u.customer) : null, p = u.partner.trim() ? versionOf(u.partner) : null;
+    if ((u.customer.trim() && !c) || (u.partner.trim() && !p)) return toast("Type the version as on the Play Console, e.g. 1.0.57 or 2.0.0");
+    save({ notices: { update: { customer: { latest: c }, partner: { latest: p } } } }, "Saved: phones with an older version now see \"New version available on Play Store\"");
+  };
+  const add = async () => {
+    if (!msg.text.trim()) return toast("Type the message first");
+    await save({ notices: { addMessage: msg } }, msg.from && msg.from > Date.now() ? "Message scheduled" : "Message sent to the apps");
+    setMsg({ text: "", apps: ["customer", "partner"], from: null, until: null });
+  };
+  const now = Date.now();
+  const app = (k, l) => (
+    <div className="panel" style={{ padding: 12, flex: "1 1 240px" }}>
+      <b>{l}</b>
+      <div className="muted small" style={{ marginTop: 4 }}>{n.update[k].latest ? `On the Play Store: ${n.update[k].latest}${n.update[k].at ? ` · since ${whenText(n.update[k].at)}` : ""}` : "No version saved yet"}</div>
+      <label className="small" style={{ display: "block", marginTop: 8 }}>Latest version on the Play Store
+        <input value={u[k]} placeholder="1.0.57" onChange={(e) => setU({ ...u, [k]: e.target.value })} /></label>
+    </div>);
+  return (
+    <div className="panel" style={{ marginTop: 22, maxWidth: 760 }}>
+      <b>App notices (the bell beside Instagram)</b>
+      <div className="muted small" style={{ margin: "4px 0 10px" }}>Logged-in customers and partners see a bell with a red dot when there's something new. After you upload a new AAB to the Play Store, type its version here (as on the Play Console, e.g. 1.0.60): phones with an older version see "New version available on Play Store" with an Update button, until they update.</div>
+      <div className="gap" style={{ flexWrap: "wrap", alignItems: "stretch" }}>
+        {app("customer", "Customer app (LastPick)")}
+        {app("partner", "Partner app (LastPick Partner)")}
+      </div>
+      <button type="button" className="btn ghost sm" style={{ marginTop: 10, width: "auto" }} disabled={busy} onClick={saveUpdate}>Save versions</button>
+
+      <div style={{ marginTop: 24 }}><b>Messages in the bell</b></div>
+      {n.messages.length === 0 ? <div className="muted small" style={{ margin: "6px 0 10px" }}>No messages yet.</div> : (
+        <div style={{ margin: "8px 0 14px" }}>{n.messages.map((m) => {
+          const state = m.until && m.until <= now ? "Ended" : m.from && m.from > now ? `From ${whenText(m.from)}` : "Showing";
+          return (
+            <div key={m.id} className="row" style={{ gap: 10, padding: "10px 0", borderTop: "1px solid var(--line)", alignItems: "flex-start" }}>
+              <div style={{ minWidth: 0 }}><div>{m.text}</div>
+                <div className="muted small">{appsText(m.apps)} · {state}{m.until && m.until > now ? ` · until ${whenText(m.until)}` : ""}</div></div>
+              <button type="button" className="btn ghost sm" style={{ width: "auto" }} disabled={busy} onClick={() => save({ notices: { removeMessage: m.id } }, "Message removed")}>Remove</button>
+            </div>);
+        })}</div>)}
+      <div className="gap" style={{ flexWrap: "wrap", margin: "4px 0 8px" }}>{[["customer", "Customer app"], ["partner", "Partner app"]].map(([a, l]) => (
+        <button key={a} type="button" className={"chip small " + (msg.apps.includes(a) ? "on" : "")} aria-pressed={msg.apps.includes(a)} onClick={() => setMsg({ ...msg, apps: msg.apps.includes(a) ? msg.apps.filter((x) => x !== a) : [...msg.apps, a] })}>{l}</button>))}</div>
+      <div className="adm-filters" style={{ border: 0, padding: 0, margin: 0 }}>
+        <label className="wide">New message<input maxLength={300} value={msg.text} placeholder="Diwali week: post your festival offers early!" onChange={(e) => setMsg({ ...msg, text: e.target.value })} /></label>
+        <label>From (optional, India time)<input type="datetime-local" value={toLocal(msg.from)} onChange={(e) => setMsg({ ...msg, from: fromLocal(e.target.value) })} /></label>
+        <label>Until (optional)<input type="datetime-local" value={toLocal(msg.until)} onChange={(e) => setMsg({ ...msg, until: fromLocal(e.target.value) })} /></label>
+      </div>
+      <button type="button" className="btn dark sm" style={{ marginTop: 10, width: "auto" }} disabled={busy} onClick={add}>Add message</button>
     </div>
   );
 }

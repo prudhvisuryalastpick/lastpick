@@ -50,8 +50,9 @@ export default {
     }
 
     if (url.pathname.startsWith("/api/")) {
-      // Public offer lists are the same for everyone nearby: keep a copy in Cloudflare's cache for 60 seconds (free).
-      const cacheable = request.method === "GET" && url.pathname === "/api/offers" && !request.headers.get("authorization") && typeof caches !== "undefined";
+      // The public live counts are the same for everyone nearby: keep a copy in Cloudflare's cache for 60 seconds (free).
+      // (Offer lists need a login, so they are never cached here.)
+      const cacheable = request.method === "GET" && url.pathname === "/api/live-count" && !request.headers.get("authorization") && typeof caches !== "undefined";
       if (cacheable) {
         const hit = await caches.default.match(request.url);
         if (hit) return hit;

@@ -239,8 +239,10 @@ export function rentalOwnerRoutes(r) {
 }
 
 export function rentalCustomerRoutes(r) {
-  // live listings within 30 km: ?lat=&lng=&kind=home|work&type=&max=
-  r.get("/api/rentals", async ({ query }) => {
+  // live listings within 30 km: ?lat=&lng=&kind=home|work&type=&max=  (logged in only, like offers)
+  r.get("/api/rentals", async (ctx) => {
+    needUser(ctx);
+    const { query } = ctx;
     const lat = Math.round(Number(query.lat) * 100) / 100, lng = Math.round(Number(query.lng) * 100) / 100;
     if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180) || query.lat == null) throw bad("Bad location");
     const km = 30, kind = query.kind === "work" ? "work" : "home";
@@ -263,6 +265,7 @@ export function rentalCustomerRoutes(r) {
   });
 
   r.get("/api/rentals/:id", async (ctx) => {
+    needUser(ctx);
     const id = needUuid(ctx.params.id, "listing");
     const l = await one("SELECT * FROM rental_listings WHERE id = $1 AND status = 'live' AND ends_at > now()", [id]);
     if (!l) throw notFound("This listing has ended");
