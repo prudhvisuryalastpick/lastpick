@@ -5,7 +5,7 @@ import { Icon } from "../lib/icons.jsx";
 import { TRADEMARK } from "../lib/brand.jsx";
 import { useState } from "react";
 
-// Wording chosen by the founder (Prudhvi Surya). No photos: everyone shows coloured initials ([background, text]).
+// Wording chosen by the founder (Puluri Prudhvi Surya). No photos: everyone shows coloured initials ([background, text]).
 const P = (name, bg, fg) => ({ name, bg, fg });
 // "Thank you, always": one card each, scrolling right to left, in a new random order on every visit
 export const LIFTED = [

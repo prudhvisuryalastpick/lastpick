@@ -8,7 +8,7 @@ export const SOCIAL = {
 };
 // Shown in the footer of the apps and lastpick.in (lower case on purpose, as the owner asked).
 // From the Udyam Registration Certificate (Ministry of MSME). Shown on the About page.
-export const COMPANY = { owner: "Prudhvi Surya", enterprise: "DOORMATE ONLINE", unit: "LastPick", type: "Micro enterprise · Services", udyam: "UDYAM-TS-20-0228036", registered: "17 Nov 2026", address: "Villa 9, Thiru Sankalp Villas, beside Aditya Lagoon, Nizampet, Hyderabad, Medchal-Malkajgiri, Telangana 500090" };
+export const COMPANY = { owner: "Puluri Prudhvi Surya", enterprise: "DOORMATE ONLINE", unit: "LastPick", type: "Micro enterprise · Services", udyam: "UDYAM-TS-20-0228036", registered: "17 Nov 2026", address: "Villa 9, Thiru Sankalp Villas, beside Aditya Lagoon, Nizampet, Hyderabad, Medchal-Malkajgiri, Telangana 500090" };
 // Optional support phone / WhatsApp (shown in Help & support when set at build time).
 export const SUPPORT_PHONE = import.meta.env?.VITE_SUPPORT_PHONE || "";
 export const SUPPORT_WHATSAPP = import.meta.env?.VITE_SUPPORT_WHATSAPP || "";
