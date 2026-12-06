@@ -117,7 +117,9 @@ export function VegMark({ type, label }) {
 export function offerPicture(set, offer) {
   if (!set) return null;
   if (typeof set === "string") return set;
-  const text = [offer.title, offer.description, ...(offer.items || []).map((it) => it.n || it.name || it)].join(" ");
+  // items: a list on live offers, one line of text ("Kaju katli 400>200; Samosa 60>40") on past offers (History)
+  const items = Array.isArray(offer.items) ? offer.items.map((it) => it?.n || it?.name || it) : typeof offer.items === "string" ? [offer.items] : [];
+  const text = [offer.title, offer.description, ...items].join(" ");
   const nonveg = offer.foodType ? offer.foodType === "nonveg" : isNonVeg(text); // the partner's Veg / Non-veg choice
   const list = Array.isArray(set) ? set : nonveg ? set.nonveg : set.veg;
   const key = String(offer.id || offer.title || "");
