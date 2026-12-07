@@ -15,7 +15,7 @@ import { ago, clockIST, day, daysLeft, errText, hoursText, istDayStart, prettyPh
 import { navigate, useApp, useNow } from "../state.jsx";
 import { validPincode } from "../lib/geo.js";
 import { lookupPincode } from "../lib/address.js";
-import { ShopLocation } from "./shoplocation.jsx";
+import { MiniMap, PinPlace, ShopLocation } from "./shoplocation.jsx";
 import { FREE_TEXT_CATEGORIES, SALE_CATEGORIES, SALE_TYPES, festivalsNow, saleTypeOf, useOfferLists } from "../lib/offerlists.js";
 
 // Every owner page goes through this gate: login -> business profile -> Owner Pro -> page.
@@ -1060,6 +1060,8 @@ function LockedProfile({ business, needsConsent, termsDoc, setTermsDoc, agree, s
           <LockedRow label="State" value={business.state} />
         </div>
         <LockedRow label="Pincode" value={business.pincode} />
+        {business.lat != null && <div className="shoploc"><b className="sl-h">Your shop on the map 🔒</b><MiniMap lat={business.lat} lng={business.lng} /><PinPlace lat={business.lat} lng={business.lng} />
+          <span className="small muted" style={{ marginTop: 6 }}>Customers within 30 km of this pin see your offers. If the pin is wrong, send a change request.</span></div>}
         {business.lat == null && <div className="banner warn" style={{ margin: 0, alignItems: "flex-start" }}><span aria-hidden="true">📍</span><span><b>Your shop isn't on the map yet.</b> The LastPick team will set it and let you know. Until then, customers searching your pincode can still find your offers.</span></div>}
         <button type="button" className="btn main" onClick={() => setAsking(true)}>Request a change</button>
         {mine.length > 0 && (

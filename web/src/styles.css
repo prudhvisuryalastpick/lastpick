@@ -1471,3 +1471,4 @@ input.op.bad { border-color: #C0392B !important; background: #FDECEC !important;
 .howto { margin: 6px 0 0; padding-left: 18px; font-weight: 500; font-size: 13px; line-height: 1.45; }
 .howto li { margin: 3px 0; }
 .spin-sm { width: 18px; height: 18px; border: 2.5px solid var(--line); border-top-color: var(--brand); border-radius: 50%; animation: spin .8s linear infinite; flex: none; }
+.pinplace { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; font-size: 13.5px; line-height: 1.4; }

@@ -4,7 +4,7 @@
 // pincode and accurate enough; if not, the partner fixes their phone's location and taps Try again.
 // Any later change is made by the LastPick team in the admin panel. The typed address is kept for records only.
 import { useEffect, useRef, useState } from "react";
-import { pincodeCenter } from "../lib/address.js";
+import { addressFromLocation, pincodeCenter } from "../lib/address.js";
 import { IS_NATIVE } from "../lib/config.js";
 
 const IOS = typeof navigator !== "undefined" && /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
@@ -57,8 +57,9 @@ export async function phonePosition() {
   });
 }
 
-// A small map with the shop's pin (OpenStreetMap, like the customers' map)
-export function MiniMap({ lat, lng, height = 170 }) {
+// A small map with the shop's pin (OpenStreetMap, like the customers' map). The partner can move around and zoom
+// in or out to see where the pin is; the pin itself stays where the phone's GPS put it.
+export function MiniMap({ lat, lng, height = 220 }) {
   const ref = useRef(null);
   const m = useRef(null);
   useEffect(() => {
@@ -69,13 +70,13 @@ export function MiniMap({ lat, lng, height = 170 }) {
         await import("leaflet/dist/leaflet.css");
         if (gone || !ref.current) return;
         if (!m.current) {
-          const map = L.map(ref.current, { zoomControl: false, attributionControl: true, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, touchZoom: false, keyboard: false });
+          const map = L.map(ref.current, { zoomControl: true, attributionControl: true, scrollWheelZoom: false });
           L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
           const pin = L.marker([lat, lng], { icon: L.divIcon({ className: "", html: '<div class="shoppin">📍</div>', iconSize: [30, 30], iconAnchor: [15, 28] }) }).addTo(map);
           m.current = { map, pin };
           setTimeout(() => map.invalidateSize(), 300);
         }
-        m.current.map.setView([lat, lng], 17);
+        m.current.map.setView([lat, lng], 16);
         m.current.pin.setLatLng([lat, lng]);
       } catch { /* the text below still says where the shop is */ }
     })();
@@ -83,6 +84,25 @@ export function MiniMap({ lat, lng, height = 170 }) {
   }, [lat, lng]);
   useEffect(() => () => { if (m.current) { m.current.map.remove(); m.current = null; } }, []);
   return <div ref={ref} className="minimap" style={{ height }} role="img" aria-label="Map with your shop's pin" />;
+}
+
+// "Near Gandhi Road, Srinivasa Nagar, Nandyal": the place around the pin, so the partner can see it's their shop
+// (only shown; never saved). With a link to see the pin in Google Maps.
+export function PinPlace({ lat, lng }) {
+  const [near, setNear] = useState(null);
+  useEffect(() => {
+    let live = true;
+    setNear(null);
+    addressFromLocation(lat, lng).then((a) => { if (live) setNear(a && !a.outsideIndia ? [a.address, a.area, a.city].filter(Boolean).filter((x, i, all) => all.indexOf(x) === i).join(", ") : ""); }).catch(() => live && setNear(""));
+    return () => { live = false; };
+  }, [lat, lng]);
+  return (
+    <div className="pinplace">
+      <span aria-hidden="true">📍</span>
+      <span>{near == null ? "Finding the place…" : near ? <>Near <b>{near}</b></> : <>At {lat.toFixed(5)}, {lng.toFixed(5)}</>}
+        <br /><a className="link" href={`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`} target="_blank" rel="noreferrer">View in Google Maps</a></span>
+    </div>
+  );
 }
 
 // How to switch location on, for the phone in hand
@@ -139,6 +159,7 @@ export function ShopLocation({ pincode, value, onChange }) {
       {value ? (
         <>
           <MiniMap lat={value.lat} lng={value.lng} />
+          <PinPlace lat={value.lat} lng={value.lng} />
           <div className="banner ok" style={{ margin: "8px 0 0" }}><span aria-hidden="true">✓</span><span>
             <b>Shop location saved</b>{value.via === "gps" ? ` from your phone${value.accuracy ? ` (accurate to about ${value.accuracy} m)` : ""}.` : " from your Google Maps link."}
             {value.accuracy > GOOD_ACCURACY_M && <><br /><span className="small">Not very precise. If the pin isn't on your shop, the LastPick team will correct it when verifying your shop.</span></>}
