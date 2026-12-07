@@ -152,8 +152,8 @@ jobs:
           V="1.0.${{ github.run_number }}"; TAG="android-v$V"
           NAME=$([ "${{ matrix.variant }}" = owner ] && echo partner || echo customer)
           mkdir -p out
-          cp web/android/app/build/outputs/apk/release/*.apk "out/lastpick-$NAME-$V.apk"
-          cp web/android/app/build/outputs/bundle/release/*.aab "out/lastpick-$NAME-$V.aab"
+          cp android/app/build/outputs/apk/release/*.apk "out/lastpick-$NAME-$V.apk"
+          cp android/app/build/outputs/bundle/release/*.aab "out/lastpick-$NAME-$V.aab"
           gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Android apps $V" \
               --notes "Customer and partner apps, version $V. Upload the .aab files to Play Console; the .apk files install directly on a phone." 2>/dev/null || true

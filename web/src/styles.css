@@ -1506,3 +1506,7 @@ input.op.bad { border-color: #C0392B !important; background: #FDECEC !important;
 .shero.with-totals { height: 610px; }
 .shero.with-totals .shero-card { bottom: 96px; }
 @media (min-width: 760px) { .shero.with-totals { height: 570px; } .shero.with-totals .shero-card { bottom: 96px; } .shero-totals { width: 400px; } }
+/* the totals card lines up exactly with the slide card above it (same left/right edges, same height on every page) */
+.shero-totals .indiatotals { min-height: 80px; display: flex; flex-direction: column; justify-content: center; }
+.shero.with-totals .shero-card { bottom: 102px; }
+@media (min-width: 760px) { .shero-totals { left: 24px; right: auto; width: 420px; } }
