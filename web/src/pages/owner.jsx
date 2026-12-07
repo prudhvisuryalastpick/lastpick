@@ -1026,27 +1026,6 @@ const CHANGE_HINTS = { address: "New shop number, street, area, city, pincode", 
 function LockedRow({ label, value }) {
   return <div className="fld"><label>{label}</label><div className="locked-field" aria-label={`${label} (locked)`}><span>{value || "–"}</span><span aria-hidden="true">🔒</span></div></div>;
 }
-// A registered shop with no map point yet (registered before GPS locations, or the address wasn't found): customers
-// near it can't see its offers. The partner sets it once from the shop; after that it's locked like the rest.
-function NoMapPoint({ business }) {
-  const { refresh, toast } = useApp();
-  const [spot, setSpot] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const save = async () => {
-    setBusy(true);
-    try { await api.saveBusiness({ ...business, lat: spot.lat, lng: spot.lng, locationVia: spot.via, locationAccuracy: spot.accuracy ?? null }); await refresh(); toast("Shop location saved. Customers near you can now see your offers."); }
-    catch (e) { toast(errText(e)); }
-    setBusy(false);
-  };
-  return (
-    <div className="panel" style={{ margin: 0, border: "2px solid var(--bad)" }}>
-      <div className="banner bad" style={{ margin: "0 0 10px", alignItems: "flex-start" }}><span aria-hidden="true">📍</span><span><b>Your shop isn't on the map yet</b>, so customers near you can't see your offers. Go to your shop and set its location (one time).</span></div>
-      <ShopLocation pincode={business.pincode} value={spot} onChange={setSpot} />
-      {spot && <button type="button" className="btn main" style={{ marginTop: 10 }} disabled={busy} onClick={save}>{busy ? "Saving…" : "Save shop location"}</button>}
-    </div>
-  );
-}
-
 function LockedProfile({ business, needsConsent, termsDoc, setTermsDoc, agree, setAgree }) {
   const { profile, refresh, toast } = useApp();
   const [asking, setAsking] = useState(false);
@@ -1082,7 +1061,7 @@ function LockedProfile({ business, needsConsent, termsDoc, setTermsDoc, agree, s
           <LockedRow label="State" value={business.state} />
         </div>
         <LockedRow label="Pincode" value={business.pincode} />
-        {business.lat == null && <NoMapPoint business={business} />}
+        {business.lat == null && <div className="banner warn" style={{ margin: 0, alignItems: "flex-start" }}><span aria-hidden="true">📍</span><span><b>Your shop isn't on the map yet.</b> The LastPick team will set it and let you know. Until then, customers searching your pincode can still find your offers.</span></div>}
         <button type="button" className="btn main" onClick={() => setAsking(true)}>Request a change</button>
         {mine.length > 0 && (
           <div style={{ background: "#fff", borderRadius: 16, padding: "4px 14px" }}>
