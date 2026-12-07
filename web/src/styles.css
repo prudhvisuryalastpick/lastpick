@@ -1495,3 +1495,14 @@ input.op.bad { border-color: #C0392B !important; background: #FDECEC !important;
 .indiatotals.glass .it-col + .it-col { border-left-color: rgba(0,0,0,.12); }
 @media (min-width: 760px) { .shero.with-totals { height: 610px; } .shero.with-totals .shero-card { bottom: 134px; } .shero-totals { left: 24px; right: auto; width: 460px; } }
 .indiatotals .it-km { font-size: 10.5px; font-weight: 600; color: var(--muted, #5b6b6c); opacity: .85; }
+/* compact totals card */
+.indiatotals { padding: 7px 8px 8px; border-radius: 16px; }
+.indiatotals .it-head { font-size: 11px; gap: 4px; }
+.indiatotals .it-n { font-size: 19px; margin-top: 1px; }
+.indiatotals .it-l { font-size: 10.5px; margin-top: 0; }
+.indiatotals .it-km { font-size: 9.5px; }
+.indiatotals .it-pair > div { justify-content: flex-start; }
+.indiatotals .it-flag { width: 14px; height: 10px; border-radius: 2px; box-shadow: 0 0 0 .5px rgba(0,0,0,.2); }
+.shero.with-totals { height: 610px; }
+.shero.with-totals .shero-card { bottom: 96px; }
+@media (min-width: 760px) { .shero.with-totals { height: 570px; } .shero.with-totals .shero-card { bottom: 96px; } .shero-totals { width: 400px; } }

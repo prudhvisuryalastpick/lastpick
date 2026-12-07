@@ -86,7 +86,7 @@ export function IndiaTotals({ stats, areaName, top, glass }) {
           {stats.partners.areaKm && <span className="it-km">within {stats.partners.areaKm} km</span>}
         </div>}
         <div className="it-col">
-          <div className="it-head">🇮🇳 India</div>
+          <div className="it-head"><svg className="it-flag" viewBox="0 0 9 6" aria-hidden="true"><rect width="9" height="2" fill="#FF9933"/><rect y="2" width="9" height="2" fill="#fff"/><rect y="4" width="9" height="2" fill="#138808"/><circle cx="4.5" cy="3" r=".8" fill="none" stroke="#000080" strokeWidth=".3"/></svg> India</div>
           <div className="it-pair">
             <div><span className="it-n" title={Number(stats.partners.total).toLocaleString("en-IN")}><CountUp n={stats.partners.total} short /></span><span className="it-l">Verified partners</span></div>
             <div><span className="it-n" title={Number(stats.customers.total).toLocaleString("en-IN")}><CountUp n={stats.customers.total} short /></span><span className="it-l">Registered customers</span></div>
