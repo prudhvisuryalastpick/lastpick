@@ -1472,3 +1472,26 @@ input.op.bad { border-color: #C0392B !important; background: #FDECEC !important;
 .howto li { margin: 3px 0; }
 .spin-sm { width: 18px; height: 18px; border: 2.5px solid var(--line); border-top-color: var(--brand); border-radius: 50%; animation: spin .8s linear infinite; flex: none; }
 .pinplace { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; font-size: 13.5px; line-height: 1.4; }
+
+/* Area + India totals: centred card in the middle of the home screen */
+.indiatotals { margin: 12px 16px 0; padding: 12px 10px 14px; border-radius: 18px; background: var(--card, #fff); box-shadow: 0 2px 10px rgba(0,0,0,.06); text-align: center; }
+.indiatotals .it-cols { display: grid; grid-template-columns: 1fr 2fr; }
+.indiatotals .it-cols.one { grid-template-columns: 1fr; }
+.indiatotals .it-col { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.indiatotals .it-col + .it-col { border-left: 1px solid rgba(0,0,0,.08); }
+.indiatotals .it-head { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; color: var(--muted, #5b6b6c); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.indiatotals .it-pair { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+.indiatotals .it-pair > div, .indiatotals .it-col { display: flex; flex-direction: column; align-items: center; }
+.indiatotals .it-n { font-size: 26px; font-weight: 800; line-height: 1.1; color: var(--ink, #06373A); margin-top: 6px; }
+.indiatotals .it-l { font-size: 11.5px; font-weight: 600; color: var(--muted, #5b6b6c); margin-top: 2px; line-height: 1.2; }
+.indiatotals.top { margin: 10px 16px 10px; }
+/* the totals card inside the top banner (customer home, partner welcome page) */
+.shero.with-totals { height: 650px; }
+.shero.with-totals .shero-card { bottom: 134px; }
+.shero-totals { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 2; }
+.shero-totals .indiatotals { margin: 0; }
+.indiatotals.glass { background: rgba(255,255,255,.62); border: 1px solid rgba(255,255,255,.7); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: none; }
+.indiatotals.glass .it-head, .indiatotals.glass .it-l { color: #2b3d3c; }
+.indiatotals.glass .it-col + .it-col { border-left-color: rgba(0,0,0,.12); }
+@media (min-width: 760px) { .shero.with-totals { height: 610px; } .shero.with-totals .shero-card { bottom: 134px; } .shero-totals { left: 24px; right: auto; width: 460px; } }
+.indiatotals .it-km { font-size: 10.5px; font-weight: 600; color: var(--muted, #5b6b6c); opacity: .85; }

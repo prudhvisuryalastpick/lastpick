@@ -5,7 +5,7 @@ import { BIZ_TYPE_KEY } from "./auth.jsx";
 import { ContactCard } from "./contactus.jsx";
 import { SectionHead } from "./customer.jsx";
 import { IconSticker, PhotoSticker, StickerHero } from "./hero.jsx";
-import { InstallTopButton, JoinedTicker, PlayCard, PRICE_GROUPS, QuoteStrip, Sheet, SocialLinks, useStats, priceGroupOf } from "../components.jsx";
+import { InstallTopButton, JoinedTicker, IndiaTotals, PlayCard, PRICE_GROUPS, QuoteStrip, Sheet, SocialLinks, useStats, priceGroupOf } from "../components.jsx";
 import { IS_NATIVE, PLANS, PLAY_URLS, packCompare, perDay } from "../lib/config.js";
 import { rupee } from "../lib/format.js";
 import { HOME_TILES, Icon, catStyle } from "../lib/icons.jsx";
@@ -60,10 +60,7 @@ export function PartnerLanding() {
     <>
       <StickerHero top={top} variant="partner" slides={closed ? SLIDES.map((x) => ({ ...x, cta: "Log in" })) : SLIDES} badge="NO · COMMISSION · VERIFIED · " badgeIcon="check" onOpen={(type) => join(type)}
         pill={<a className="pill light" href="#/guide">Watch 1-min guide</a>}
-        counts={stats ? [
-          { icon: "store", n: stats.partners.total, label: "partners" },
-          { icon: "user", n: stats.customers.total, label: "customers" },
-        ] : null} />
+        totals={stats ? <IndiaTotals stats={stats} glass /> : null} />
       <QuoteStrip variant="inline" partner />
       {stats?.joined?.length > 0 && <JoinedTicker joined={stats.joined} />}
       <SectionHead title={noPay ? "Who it's for" : "Who it's for · tap to see the plan"} />

@@ -996,6 +996,13 @@ test("public counts: partners in a pincode and in total, customers, newly joined
   assert.ok(Number.isInteger(pin.data.partners.area) && pin.data.partners.area <= pin.data.partners.total, JSON.stringify(pin.data));
   assert.equal((await c.get("/api/stats?pincode=999999")).data.partners.area, 0);
   assert.equal((await c.get("/api/stats?pincode=12ab")).status, 400);
+  // area by location: verified partners within 30 km of the point
+  const near = await c.get("/api/stats?lat=12.97&lng=77.64");
+  assert.equal(near.status, 200, JSON.stringify(near.data));
+  assert.ok(Number.isInteger(near.data.partners.area) && near.data.partners.area <= near.data.partners.total, JSON.stringify(near.data));
+  assert.equal(near.data.partners.areaKm, 30);
+  assert.equal((await c.get("/api/stats?lat=8.0&lng=93.0")).data.partners.area, 0, "nobody in the sea");
+  assert.equal((await c.get("/api/stats?lat=999&lng=1")).status, 400);
   for (const j of all.data.joined) assert.deepEqual(Object.keys(j).sort(), ["area", "at", "name"], "name, area and time only");
   assert.equal((await client("partner").get("/api/stats")).status, 200);
 });

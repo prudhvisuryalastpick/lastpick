@@ -7,7 +7,7 @@ import { POSTING_RULES, POSTING_RULES_VERSION, partnerTermsSections, partnerTerm
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/index.js";
 import { OwnerRentals } from "./rentals.jsx";
-import { BackButton, ShareCustomerApp, JoinedTicker, StatPair, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp, VegMark, isNonVeg } from "../components.jsx";
+import { BackButton, ShareCustomerApp, JoinedTicker, IndiaTotals, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp, VegMark, isNonVeg } from "../components.jsx";
 import { postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
 import { RatingBadge } from "./reviews.jsx";
 import { Icon } from "../lib/icons.jsx";
@@ -122,10 +122,11 @@ function OfferDashboard() {
   const cheapest = PLANS.owner.packs[0];
   const hour = new Date().getHours();
   const [photo] = useMyPhoto();
-  const stats = useStats(business.pincode || "");
+  const stats = useStats(""); // partner app: India totals only
 
   return (
     <>
+      <IndiaTotals top stats={stats} />
       <div className="bizhero">
         <div className="row">
           <div className="owner-row">
@@ -155,8 +156,6 @@ function OfferDashboard() {
       {business.status === "verified" && <PlanBar />}
       <StatusBanner />
       {stats && <>
-        <StatPair left={business.pincode ? { label: "Partners in your pincode", n: stats.partners.area, sub: `pincode ${business.pincode}` } : null}
-          right={{ label: "Partners on LastPick", n: stats.partners.total, sub: stats.joinedWeek ? `${stats.joinedWeek} joined this week` : "verified businesses" }} />
         <JoinedTicker joined={stats.joined} />
       </>}
       {business.status === "verified" && offers && business.category === "ads" && (

@@ -85,7 +85,7 @@ const EVERY = 3500;
 
 // counts: [{ icon, n, label }] shown in the bar at the bottom of the banner (exact numbers, counted up from 1)
 // slides: the lines the banner moves through (customer lines by default; the partner app passes its own)
-export function StickerHero({ top, liveCount, onOpen, counts, slides = CUSTOMER_SLIDES, badge = "DEALS · BEFORE · MIDNIGHT · ", badgeIcon = "clock", variant = "", pill }) {
+export function StickerHero({ top, liveCount, onOpen, counts, slides = CUSTOMER_SLIDES, badge = "DEALS · BEFORE · MIDNIGHT · ", badgeIcon = "clock", variant = "", pill, totals }) {
   const order = useMemo(() => shuffle(slides.length), [slides]);
   const [k, setK] = useState(0);
   useEffect(() => {
@@ -96,7 +96,7 @@ export function StickerHero({ top, liveCount, onOpen, counts, slides = CUSTOMER_
   const s = slides[order[k]];
   const partner = variant === "partner";
   return (
-    <section className={"shero" + (variant ? " " + variant : "")} aria-label={partner ? "LastPick Partner" : "Today's deals"}>
+    <section className={"shero" + (variant ? " " + variant : "") + (totals ? " with-totals" : "")} aria-label={partner ? "LastPick Partner" : "Today's deals"}>
       <div className="rays" aria-hidden="true">{[18, 28, 40, 55, 66].map((x, i) => <span key={i} style={{ left: x + "%", width: [60, 26, 90, 30, 70][i] }} />)}</div>
       <div className="bubbles" aria-hidden="true">{Array.from({ length: 14 }, (_, i) => <span key={i} style={{ left: (i * 37) % 100 + "%", top: 40 + ((i * 53) % 60) + "%", width: [8, 12, 18, 10, 24, 14][i % 6], height: [8, 12, 18, 10, 24, 14][i % 6], animationDelay: (i * 0.8) % 9 + "s" }} />)}</div>
       {top}
@@ -122,7 +122,8 @@ export function StickerHero({ top, liveCount, onOpen, counts, slides = CUSTOMER_
           {pill || <span className="pill light">{liveCount != null ? `${liveCount} live near you` : "Live near you"}</span>}
         </div>
       </div>
-      {counts?.length > 0 && (
+      {totals && <div className="shero-totals">{totals}</div>}
+      {!totals && counts?.length > 0 && (
         <div className="shero-switch counts" aria-label="LastPick in numbers">
           {counts.map((c) => (
             <span key={c.label} className="cnt">

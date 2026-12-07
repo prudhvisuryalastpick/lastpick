@@ -4,7 +4,7 @@ import { SponsoredBanner } from "./revenue.jsx";
 import { StickerHero, IconSticker, PhotoSticker } from "./hero.jsx";
 import { ContactCard } from "./contactus.jsx";
 import { Logo } from "../lib/brand.jsx";
-import { LocationHelp, copyText, shareAnywhere, useNoPayApp, InstallTopButton, useCanInstall, useInstall, JoinedTicker, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, daysAfterToday, Disclaimer, Empty, MapView, NeedLogin, WaReplyBox, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip, PlayCard } from "../components.jsx";
+import { LocationHelp, copyText, shareAnywhere, useNoPayApp, InstallTopButton, useCanInstall, useInstall, JoinedTicker, IndiaTotals, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, daysAfterToday, Disclaimer, Empty, MapView, NeedLogin, WaReplyBox, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip, PlayCard } from "../components.jsx";
 import { APP_NAME, CATEGORIES, IS_CUSTOMER_APP, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, PARTNER_URL, PLANS, PLAY_URLS, REPORT_REASONS, categoryOf, cityKey } from "../lib/config.js";
 import { HOME_TILES, Icon, catStyle } from "../lib/icons.jsx";
 import { RatingBadge, ReviewSheet, ReviewsBlock } from "./reviews.jsx";
@@ -117,7 +117,8 @@ export function Home() {
   const [allCats, setAllCats] = useState(false);
   const [q, setQ] = useState("");
   const now = useNow(30000);
-  const stats = useStats(place?.pincode || "");
+  // area = verified partners within 30 km of the phone (the same 30 km the offers come from)
+  const stats = useStats(location.exact ? { lat: location.lat, lng: location.lng } : place?.pincode || "");
   const all = useMemo(() => (offers || []).filter((o) => o.endsAt > now), [offers, now]);
   const live = useMemo(() => all.filter((o) => !isJob(o)), [all]);
   const ending = useMemo(() => live.filter((o) => o.endsAt - now <= 3600000).sort((a, b) => a.endsAt - b.endsAt).slice(0, 8), [live, now]);
@@ -151,10 +152,7 @@ export function Home() {
     <>
       <StickerHero top={top} liveCount={liveTotal} onOpen={open}
         pill={!session && !loading ? <a className="pill light locked" href="#/login"><b>{liveTotal != null ? `${liveTotal} live near you` : "Live near you"}</b><small><Icon d="lock" size={11} stroke={2.4} /> Log in to see</small></a> : null}
-        counts={stats ? [
-          stats.partners.area != null ? { icon: "store", n: stats.partners.area, label: `partners in ${place?.region || place?.city || "your area"}` } : { icon: "store", n: stats.partners.total, label: "partners" },
-          { icon: "user", n: stats.customers.total, label: "customers" },
-        ] : null} />
+        totals={stats ? <IndiaTotals stats={stats} areaName={place?.region || place?.city || "Near you"} glass /> : null} />
       {known && liveTotal === 0 && !noLocation && stats?.partners?.area === 0 && <ComingSoonBanner place={place} />}
       <QuoteStrip variant="inline" />
       <ContactCard style={{ margin: "10px 14px 0" }} />

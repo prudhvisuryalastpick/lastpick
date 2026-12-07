@@ -21,18 +21,30 @@ export function TicketHint({ style, payment = false }) {
 }
 
 // ---- live counts (real numbers from /api/stats, refreshed every minute) ----
-export function useStats(pincode) {
+// where = a 6-digit pincode, or { lat, lng }: "area" then counts verified partners within 30 km of that point
+export function useStats(where) {
   const [s, setS] = useState(null);
+  const key = where && typeof where === "object" ? (where.lat != null ? `${(+where.lat).toFixed(2)},${(+where.lng).toFixed(2)}` : "") : where || "";
   useEffect(() => {
     let alive = true;
-    const load = () => api.stats(pincode).then((r) => alive && setS(r)).catch(() => {});
+    const load = () => api.stats(where).then((r) => alive && setS(r)).catch(() => {});
     load(); const t = setInterval(load, 60000);
     return () => { alive = false; clearInterval(t); };
-  }, [pincode]);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   return s;
 }
 // counts up from 0 when shown (or from the old number when it changes), then shows "+"
-export function CountUp({ n }) {
+// short Indian form for big counts: 999 · 4.5K · 12.5L · 140Cr (rounded down, so it never shows more than the real number)
+export function shortCount(n) {
+  const v = Math.max(0, Math.floor(Number(n) || 0));
+  const cut = (x) => { const r = Math.floor(x * 10) / 10; return r % 1 === 0 ? String(r) : r.toFixed(1); };
+  if (v >= 1e12) return "1L Cr+"; // beyond anything real (India is about 140 Cr people): never breaks the layout
+  if (v >= 1e7) return cut(v / 1e7) + "Cr";
+  if (v >= 1e5) return cut(v / 1e5) + "L";
+  if (v >= 1e3) return cut(v / 1e3) + "K";
+  return String(v);
+}
+export function CountUp({ n, short = false }) {
   const [v, setV] = useState(0);
   const from = useRef(0);
   useEffect(() => {
@@ -43,7 +55,7 @@ export function CountUp({ n }) {
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
   }, [n]);
-  return <>{v.toLocaleString("en-IN")}</>;
+  return <>{short ? shortCount(v) : v.toLocaleString("en-IN")}</>;
 }
 // two boxes side by side: [area count] [LastPick total]
 export function StatPair({ left, right }) {
@@ -56,6 +68,31 @@ export function StatPair({ left, right }) {
           {b.sub && <div className="ss">{b.sub}</div>}
         </div>
       ))}
+    </div>
+  );
+}
+// Area and India totals, centred in the middle of the home screen (customer and partner apps).
+// Real counts from /api/stats: verified partners in this pincode and across India, registered customers across India.
+// (Customers aren't counted by area: LastPick doesn't store where a customer lives.)
+export function IndiaTotals({ stats, areaName, top, glass }) {
+  if (!stats) return null;
+  const hasArea = stats.partners.area != null;
+  return (
+    <div className={"indiatotals" + (top ? " top" : "") + (glass ? " glass" : "")} aria-live="polite">
+      <div className={"it-cols" + (hasArea ? "" : " one")}>
+        {hasArea && <div className="it-col">
+          <div className="it-head"><Icon d="place" size={12} stroke={2.4} /> {areaName || "Your area"}</div>
+          <span className="it-n" title={Number(stats.partners.area).toLocaleString("en-IN")}><CountUp n={stats.partners.area} short /></span><span className="it-l">Verified partners</span>
+          {stats.partners.areaKm && <span className="it-km">within {stats.partners.areaKm} km</span>}
+        </div>}
+        <div className="it-col">
+          <div className="it-head">🇮🇳 India</div>
+          <div className="it-pair">
+            <div><span className="it-n" title={Number(stats.partners.total).toLocaleString("en-IN")}><CountUp n={stats.partners.total} short /></span><span className="it-l">Verified partners</span></div>
+            <div><span className="it-n" title={Number(stats.customers.total).toLocaleString("en-IN")}><CountUp n={stats.customers.total} short /></span><span className="it-l">Registered customers</span></div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
