@@ -1,6 +1,7 @@
 // Demo backend: same interface as firebase.js, data kept in this browser's localStorage.
 // Used automatically when VITE_FIREBASE_API_KEY is not set. No real payments happen here.
 import { compressPhoto } from "../lib/image.js";
+import { loginClock } from "../lib/activity.js";
 import { CONSENT_VERSION, cityKey, fixTitlePercent, runs24x7 } from "../lib/config.js";
 import { distanceKm, indianPhone } from "../lib/format.js";
 const REVIEW_TAGS = ["Genuine offer", "Picked up the call", "Same price as shown", "Polite", "Clean place", "Quick service"];
@@ -175,7 +176,8 @@ const bizVisible = (db, b) => b && b.status === "verified" && hasPlan(db, b.owne
 const pub = (b) => b && ({ id: b.id, name: b.name, category: b.category, rating: b.rating?.count ? b.rating : null, about: b.about, area: b.area, city: b.city, state: b.state, cityKey: b.cityKey, pincode: b.pincode, address: b.address, lat: b.lat, lng: b.lng, status: b.status });
 const boostLive = (db, id) => (db.boosts || []).some((x) => x.offerId === id && x.status === "active" && x.endsAt > Date.now());
 const withBiz = (db, o) => ({ ...o, featured: boostLive(db, o.id), business: pub(db.businesses.find((b) => b.id === o.businessId)) });
-const emit = () => listeners.forEach((cb) => cb());
+let lastSession = (() => { try { return JSON.parse(localStorage.getItem(KEY) || "null")?.session || null; } catch { return null; } })(); // the clock restarts only when the login changes
+const emit = () => { const s = load().session || null; if (s !== lastSession) { lastSession = s; loginClock(!!s); } listeners.forEach((cb) => cb()); };
 // working hours 6 AM - 11 PM India time; hotels stay open 24x7; hiring ads and local sales only within 10 km
 const ALWAYS_OPEN = ["stay", "travel"];
 const LOCAL_ONLY = ["jobs"];

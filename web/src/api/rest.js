@@ -4,6 +4,7 @@
 import { CONSENT_VERSION, IS_ADMIN_APP, IS_CUSTOMER_APP, IS_NATIVE, RENTALS } from "../lib/config.js";
 import { compressPhoto, dataUrlToBlob, putWithProgress, videoSeconds } from "../lib/image.js";
 import { startRequest } from "../lib/busy.js";
+import { loginClock } from "../lib/activity.js";
 
 const BASE = (import.meta.env?.VITE_API_URL || "").replace(/\/$/, "");
 const TOKEN_KEY = "lastpick-token";
@@ -12,6 +13,7 @@ let token = (() => { try { return localStorage.getItem(TOKEN_KEY); } catch { ret
 function setToken(t) {
   token = t;
   try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch { /* private mode */ }
+  loginClock(!!t);
   listeners.forEach((cb) => cb());
 }
 

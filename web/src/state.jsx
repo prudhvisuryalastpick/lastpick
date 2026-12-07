@@ -4,6 +4,7 @@ import { DEFAULT_LOCATION, IS_OWNER_APP, MAJOR_CITIES, cityKey, applyPackGroups 
 import { distanceKm } from "./lib/format.js";
 import { DEFAULT_RADIUS_KM } from "./lib/geo.js";
 import { addressFromLocation } from "./lib/address.js";
+import { LAST_ACTIVE_KEY } from "./lib/activity.js";
 
 // ---------------- tiny hash router ----------------
 const readHash = () => {
@@ -207,7 +208,7 @@ export function AppProvider({ children }) {
   // reopened after more than 15 minutes). The last activity time is shared by all tabs of the app.
   useEffect(() => {
     if (!loggedIn) return undefined;
-    const KEY = "lastpick-last-active";
+    const KEY = LAST_ACTIVE_KEY;
     const IDLE_MS = 15 * 60 * 1000;
     const mark = () => { try { localStorage.setItem(KEY, String(Date.now())); } catch { /* ignore */ } };
     const last = () => { try { return Number(localStorage.getItem(KEY)) || Date.now(); } catch { return Date.now(); } };
