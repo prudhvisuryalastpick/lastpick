@@ -1,7 +1,8 @@
 name: Build Android APKs
 
 # Builds the customer app and the partner app with Capacitor, like a release build: an installable APK and a
-# Play Store bundle (.aab) for each. Download them from the run's "Artifacts" section (Actions tab).
+# Play Store bundle (.aab) for each. Download them from the GitHub Release "Android apps 1.0.<run>" (Releases page);
+# a short-lived copy is also kept in the run's "Artifacts" section (Actions tab).
 # They talk to the live API on Supabase (secret SUPABASE_PROJECT_ID). Signing: secrets ANDROID_KEYSTORE_BASE64,
 # ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS; without them a temporary key is made (fine for testing, not for Play).
 on:
@@ -30,6 +31,8 @@ on:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # to put the built apps on a GitHub Release
     strategy:
       fail-fast: false
       matrix:
@@ -142,13 +145,29 @@ jobs:
         run: |
           echo "App bundle signed by:"; (keytool -printcert -jarfile android/app/build/outputs/bundle/release/*.aab 2>&1 || true) | grep -iE "sha1|sha256|owner" | sed 's/^/  /'
           echo "Keystore:"; (keytool -list -v -keystore android/release.jks -storepass "$KS_PASS" 2>&1 || true) | grep -iE "sha1:|sha256:" | sed 's/^/  /'
+      # The built apps go on a GitHub Release (no storage limit like Artifacts): one release per version, both apps on it.
+      - name: Put the apps on the GitHub Release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          V="1.0.${{ github.run_number }}"; TAG="android-v$V"
+          NAME=$([ "${{ matrix.variant }}" = owner ] && echo partner || echo customer)
+          mkdir -p out
+          cp web/android/app/build/outputs/apk/release/*.apk "out/lastpick-$NAME-$V.apk"
+          cp web/android/app/build/outputs/bundle/release/*.aab "out/lastpick-$NAME-$V.aab"
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Android apps $V" \
+              --notes "Customer and partner apps, version $V. Upload the .aab files to Play Console; the .apk files install directly on a phone." 2>/dev/null || true
+          sleep 3
+          gh release upload "$TAG" out/* -R "$GITHUB_REPOSITORY" --clobber
+          echo "Release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"
       - uses: actions/upload-artifact@v4
+        continue-on-error: true # a full Artifacts store must never fail the build: the Release above has the files
         with:
           name: lastpick-${{ matrix.variant }}-release
           path: |
             web/android/app/build/outputs/apk/release/*.apk
             web/android/app/build/outputs/bundle/release/*.aab
-          retention-days: 30
+          retention-days: 3
 
       - name: Send to Google Play (${{ inputs.track }})
         if: github.event_name == 'workflow_dispatch' && inputs.track != 'none' && !(inputs.track == 'production' && inputs.rollout != '1') && (inputs.apps == 'both' || (inputs.apps == 'customer' && matrix.variant == 'customer') || (inputs.apps == 'partner' && matrix.variant == 'owner'))
