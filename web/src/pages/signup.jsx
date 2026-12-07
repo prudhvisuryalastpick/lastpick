@@ -141,7 +141,7 @@ export function SignUp({ onLogin }) {
       {page === "form" && <form onSubmit={onFormNext} className="su-form">
         <h1>{IS_OWNER_APP ? "Your account" : "Create account"}</h1>
         <p className="lead">{IS_OWNER_APP ? "You log in with these. We check the e-mail and WhatsApp next." : "Today's deals from shops near you. Free, always."}</p>
-        {field("su-name", IS_OWNER_APP ? "Owner name" : "Name", <input id="su-name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder={IS_OWNER_APP ? "Shanthan" : "Priya Sharma"} />)}
+        {field("su-name", IS_OWNER_APP ? "Owner name" : "Name", <input id="su-name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Shanthan" />)}
         {field("su-email", "E-mail", <input id="su-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@gmail.com" />)}
         {field("su-phone", "WhatsApp number", <div className="su-pfx"><b>+91</b><span className="sep" /><input id="su-phone" inputMode="numeric" autoComplete="tel-national" maxLength={14} value={typePhone(mobile)} onChange={(e) => setMobile(typePhone(e.target.value))} placeholder="98765 43210" /><span className="wa" aria-hidden="true">●</span></div>,
           IS_OWNER_APP ? "Customers call you on this number about your offers." : "We'll check it with one WhatsApp message. Shops never see it.")}
