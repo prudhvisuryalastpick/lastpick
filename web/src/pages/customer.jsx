@@ -291,7 +291,7 @@ function Featured({ offers }) {
         <span className="fi" style={{ color: bg }}><Icon d={st.icon} size={26} stroke={2} /></span>
         <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
           <b style={{ fontSize: 16, lineHeight: 1.25 }}>{o.title}</b>
-          <span style={{ fontSize: 12.5, opacity: .9 }}>{o.business?.name}{o.business?.area ? " · " + o.business.area : ""}</span>
+          <span style={{ fontSize: 12.5, opacity: .9 }}>{o.business?.name}{o.business?.city ? " · " + o.business.city : ""}</span>
         </div>
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
@@ -496,7 +496,7 @@ function OfferInner({ id }) {
         {!ended && <Countdown end={offer.endsAt} offer={offer} />}
       </OfferImage>
       <div className="pad">
-        <div className="catline"><span className="catpill" style={{ background: catStyle(offer.category).tint, color: catStyle(offer.category).ink }}><Icon d={catStyle(offer.category).icon} size={14} stroke={2.2} />{categoryOf(offer.category).label}</span><span className="muted small">{offer.business?.area}{km != null && km < 100 ? " · " + kmText(km) : ""}</span></div>
+        <div className="catline"><span className="catpill" style={{ background: catStyle(offer.category).tint, color: catStyle(offer.category).ink }}><Icon d={catStyle(offer.category).icon} size={14} stroke={2.2} />{categoryOf(offer.category).label}</span><span className="muted small">{offer.business?.city}{km != null && km < 100 ? " · " + kmText(km) : ""}</span></div>
         {offer.festival && <span className="festtag">🪔 {offer.festival} offer</span>}
         <h1 className="title" style={{ margin: "6px 0 6px", lineHeight: 1.2 }}>{offer.title}</h1>
         {offer.description && <div className="muted" style={{ whiteSpace: "pre-line" }}>{offer.description}</div>}
@@ -517,8 +517,8 @@ function OfferInner({ id }) {
         <div className="panel" style={{ margin: "14px 0 0" }}>
           <div className="owner-row">
             <div className="avatar">{(offer.business?.name || "?")[0]}</div>
-            <div className="grow"><b>{offer.business?.name}</b> <RatingBadge rating={offer.business?.rating} /><div className="verified" style={{ display: "flex", alignItems: "center", gap: 4 }}><Icon d="shield" size={14} stroke={2.2} />Verified partner · {offer.business?.area}{offer.business?.city ? ", " + offer.business.city : ""}</div>
-              {(offer.business?.address || offer.business?.pincode) && <div className="muted small" style={{ marginTop: 2 }}>📍 {[offer.business.address, offer.business.area, offer.business.city].filter(Boolean).join(", ")}{offer.business.pincode ? " - " + offer.business.pincode : ""}{offer.business.lat != null && <> · <a className="link" href={`https://www.google.com/maps/search/?api=1&query=${offer.business.lat},${offer.business.lng}`} target="_blank" rel="noreferrer">Directions</a></>}</div>}</div>
+            <div className="grow"><b>{offer.business?.name}</b> <RatingBadge rating={offer.business?.rating} /><div className="verified" style={{ display: "flex", alignItems: "center", gap: 4 }}><Icon d="shield" size={14} stroke={2.2} />Verified partner{offer.business?.city ? " · " + offer.business.city : ""}</div>
+              {(offer.business?.address || offer.business?.pincode) && <div className="muted small" style={{ marginTop: 2 }}>📍 {[offer.business.address, offer.business.city].filter(Boolean).join(", ")}{offer.business.pincode ? " - " + offer.business.pincode : ""}{offer.business.lat != null && <> · <a className="link" href={`https://www.google.com/maps/search/?api=1&query=${offer.business.lat},${offer.business.lng}`} target="_blank" rel="noreferrer">Directions</a></>}</div>}</div>
           </div>
 
           {own ? (
@@ -538,7 +538,7 @@ function OfferInner({ id }) {
             </>
           ) : contactErr ? (
             /no(t added a)? contact number/i.test(contactErr)
-              ? <div className="walkin"><b>Walk in to get this deal</b><span>This business hasn't shared a phone number. Visit them at {[offer.business?.area, offer.business?.city].filter(Boolean).join(", ")}.</span></div>
+              ? <div className="walkin"><b>Walk in to get this deal</b><span>This business hasn't shared a phone number. Visit them at {[offer.business?.address, offer.business?.city].filter(Boolean).join(", ")}.</span></div>
               : <><div className="error" style={{ marginTop: 12 }}>{contactErr}</div><TicketHint /></>
           ) : !contact ? <Spinner /> : (
             <>

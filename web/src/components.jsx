@@ -156,7 +156,7 @@ export function OfferCard({ offer, preview = false }) {
       <div className="body">
         {offer.festival && <span className="festtag">🪔 {offer.festival} offer</span>}
         <div className="t">{offer.featured && <span className="featpill">Featured</span>}{offer.title}</div>
-        <div className="s">{offer.business?.name}{r?.count ? <> · <span className="star">★ {Number(r.avg).toFixed(1)}</span></> : null} · {offer.business?.area}{km != null && km < 100 ? " · " + kmText(km) : ""}</div>
+        <div className="s">{offer.business?.name}{r?.count ? <> · <span className="star">★ {Number(r.avg).toFixed(1)}</span></> : null} · {offer.business?.city}{km != null && km < 100 ? " · " + kmText(km) : ""}</div>
         <div className="foot">
           <div className="price">{offer.category === "bus" && offer.items?.length ? <><b>{offer.items.length} route{offer.items.length > 1 ? "s" : ""} · from {rupee(Math.min(...offer.items.map((x) => x.p)))}</b><span className="pct">Up to {discount(offer)}% off</span></> : offer.items?.some((x) => x.t) ? <><b>{offer.items.length > 1 ? `${offer.items.length} sale lines` : offer.items[0].n}</b><span className="pct">Up to {discount(offer)}% off</span></> : offer.items?.length > 1 ? <><b>{offer.items.length} items</b><span className="pct">Up to {discount(offer)}% off</span></> : isJob(offer) ? <b>Pay {rupee(offer.price)}</b> : <><b>{offer.price == null ? "₹ –" : offer.price === 0 ? "Free" : rupee(offer.price)}</b>{offer.price != null && offer.origPrice > offer.price && <><s>{rupee(offer.origPrice)}</s><span className="pct">{discount(offer)}% off</span></>}</>}</div>
           <Countdown end={offer.endsAt} offer={offer} />
@@ -551,7 +551,7 @@ export function MapView({ offers, center }) {
       // tap a pin: the deal, with a link to open it and one to see the shop in Google Maps
       const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       m.L.marker([o.business.lat, o.business.lng], { icon }).addTo(m.layer).bindPopup(
-        `<div class="mpop"><b>${esc(o.title)}</b><div>${esc(o.business?.name)}${o.business?.area ? " · " + esc(o.business.area) : ""}</div>`
+        `<div class="mpop"><b>${esc(o.title)}</b><div>${esc(o.business?.name)}${o.business?.city ? " · " + esc(o.business.city) : ""}</div>`
         + `<a href="#/offer/${encodeURIComponent(o.id)}">View offer</a><a href="${gmapsUrl(o.business.lat, o.business.lng)}" target="_blank" rel="noreferrer">Open in Google Maps</a></div>`);
       pts.push([o.business.lat, o.business.lng]);
     });

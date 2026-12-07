@@ -155,7 +155,7 @@ function OfferDashboard() {
       {business.status === "verified" && <PlanBar />}
       <StatusBanner />
       {stats && <>
-        <StatPair left={business.pincode ? { label: `Partners in ${business.area || business.pincode}`, n: stats.partners.area, sub: `pincode ${business.pincode}` } : null}
+        <StatPair left={business.pincode ? { label: "Partners in your pincode", n: stats.partners.area, sub: `pincode ${business.pincode}` } : null}
           right={{ label: "Partners on LastPick", n: stats.partners.total, sub: stats.joinedWeek ? `${stats.joinedWeek} joined this week` : "verified businesses" }} />
         <JoinedTicker joined={stats.joined} />
       </>}
@@ -635,7 +635,7 @@ export function PostOffer() {
   const realPct = best ? Math.round((1 - best.p / best.a) * 100) : null;
 
   const preview = {
-    id: "preview", businessId: business.id, business: { name: business.name, area: business.area, lat: business.lat, lng: business.lng },
+    id: "preview", businessId: business.id, business: { name: business.name, city: business.city, lat: business.lat, lng: business.lng },
     title: f.title || "Your offer name", description: "", category: f.category, emoji: f.emoji, photoUrl: null, festival: f.festival || null,
     items: isBus || isSale ? good : good.map(({ n, a, p, q }) => (q ? { n, a, p, q } : { n, a, p })),
     origPrice: orig || 0, price, quantity: "", endsAt: isBus ? (lastBus || now + 3600000) : isAds && adEnd ? adEnd : endsAtOf(f.hours) - Date.now() + now, status: "live",
@@ -1055,7 +1055,6 @@ function LockedProfile({ business, needsConsent, termsDoc, setTermsDoc, agree, s
           <span className="hint">Picked once when you joined. To change it, e-mail <a className="link" href={"mailto:" + SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a>.</span></div>
         <LockedRow label="Contact number for customers" value={phone ? prettyPhone(phone) : ""} />
         <LockedRow label="Shop address" value={business.address} />
-        <LockedRow label="Area" value={business.area} />
         <div className="two">
           <LockedRow label="City / district" value={business.city} />
           <LockedRow label="State" value={business.state} />
@@ -1150,11 +1149,11 @@ function BusinessForm({ first = false }) {
       if (!r) { setAreas([]); setPinState("unknown"); return; }
       setAreas(r.areas);
       setF((p) => ({ ...p, state: r.state || p.state, city: keep.city || r.city || p.city,
-        area: keep.area || p.area || (r.areas.length === 1 ? r.areas[0] : "") }));
+        area: "" })); // no Area: a pincode's post office names can be far from the shop
       setPinState("found");
     } catch { setPinState("offline"); }
   };
-  useEffect(() => { if (validPincode(f.pincode)) fillFromPincode(f.pincode, { city: f.city, area: f.area }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (validPincode(f.pincode)) fillFromPincode(f.pincode, { city: f.city }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const missing = [];
   if (f.name.trim().length < 2) missing.push("business name");
@@ -1173,7 +1172,7 @@ function BusinessForm({ first = false }) {
       const city = f.city.trim().replace(/\s+/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
       // the category is fixed after registration (only the LastPick team can change it)
       const categories = business ? (business.categories?.length ? business.categories : [business.category]) : [f.category];
-      await api.saveBusiness({ ...business, ...f, ...(spot ? { lat: spot.lat, lng: spot.lng, locationVia: spot.via, locationAccuracy: spot.accuracy ?? null } : {}), category: business ? business.category : f.category, whatsapp: false, categories, name: f.name.trim(), area: f.area.trim(), city, phone: f.phone.trim(), ...(first && IS_NATIVE ? { viaApp: true } : {}) });
+      await api.saveBusiness({ ...business, ...f, ...(spot ? { lat: spot.lat, lng: spot.lng, locationVia: spot.via, locationAccuracy: spot.accuracy ?? null } : {}), category: business ? business.category : f.category, whatsapp: false, categories, name: f.name.trim(), area: "", city, phone: f.phone.trim(), ...(first && IS_NATIVE ? { viaApp: true } : {}) });
       if (needsConsent) await api.recordConsent("partner", { items: ["genuine-offers", "categories", "licences", "number-visible", "customer-data-use"], readFull: true, docText: termsDoc.text, docHash: termsDoc.hash });
       await refresh();
       toast(first ? (noPay ? "Thank you for registering! Our team will contact you soon." : "Business created. Next: choose your plan.") : "Business details saved");
