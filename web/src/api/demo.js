@@ -331,6 +331,7 @@ export const api = {
     const b = db.businesses.find((x) => x.ownerId === u.id);
     return b ? { ...b, trialEndsAt: b.trialEndsAt || null } : null;
   },
+  async resolveMapLink() { return { lat: 17.4935, lng: 78.3918 }; },
   async saveBusiness(b) {
     await wait();
     const db = load(); const u = me(db);

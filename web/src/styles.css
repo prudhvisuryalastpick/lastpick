@@ -1462,3 +1462,11 @@ input.op.bad { border-color: #C0392B !important; background: #FDECEC !important;
 .bellrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 14px; font-size: 14px; line-height: 1.35; border-top: 1px solid var(--line); }
 .bellupd { flex: none; padding: 7px 16px; border-radius: 99px; background: var(--deep); color: #fff; font-size: 13px; font-weight: 700; text-decoration: none; }
 .belldrop.partner .bellupd { background: #3B1606; } /* partner app: its own brown, not green */
+
+/* Shop location (registration from the shop: phone GPS, or the shop's Google Maps link) */
+.shoploc { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: flex; flex-direction: column; }
+.shoploc .sl-h { font-size: 14px; margin-bottom: 10px; }
+.minimap { width: 100%; border-radius: 14px; overflow: hidden; background: #E9EEF3; }
+.shoppin { font-size: 28px; line-height: 30px; text-align: center; filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
+.howto { margin: 6px 0 0; padding-left: 18px; font-weight: 500; font-size: 13px; line-height: 1.45; }
+.howto li { margin: 3px 0; }

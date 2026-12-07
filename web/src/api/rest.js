@@ -232,6 +232,8 @@ export const api = {
 
   // ---------- business (partner server) ----------
   async myBusiness() { return IS_CUSTOMER_APP || IS_ADMIN_APP ? null : get("/api/business"); }, // partner server only
+  // a short Google Maps link (maps.app.goo.gl/…) → { lat, lng }: opened by our server
+  async resolveMapLink(url) { return post("/api/map-link", { url }); },
   async saveBusiness(b) { const r = await call("PUT", "/api/business", b); clearCache(); return r.id; },
 
   // ---------- offers ----------

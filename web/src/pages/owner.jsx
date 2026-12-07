@@ -14,7 +14,8 @@ import { Icon } from "../lib/icons.jsx";
 import { ago, clockIST, day, daysLeft, errText, hoursText, istDayStart, prettyPhone, rupee, telLink, timeLeft, typePhone, validPhone, waLink } from "../lib/format.js";
 import { navigate, useApp, useNow } from "../state.jsx";
 import { validPincode } from "../lib/geo.js";
-import { locateShop, lookupPincode } from "../lib/address.js";
+import { lookupPincode } from "../lib/address.js";
+import { ShopLocation } from "./shoplocation.jsx";
 import { FREE_TEXT_CATEGORIES, SALE_CATEGORIES, SALE_TYPES, festivalsNow, saleTypeOf, useOfferLists } from "../lib/offerlists.js";
 
 // Every owner page goes through this gate: login -> business profile -> Owner Pro -> page.
@@ -1025,6 +1026,27 @@ const CHANGE_HINTS = { address: "New shop number, street, area, city, pincode", 
 function LockedRow({ label, value }) {
   return <div className="fld"><label>{label}</label><div className="locked-field" aria-label={`${label} (locked)`}><span>{value || "–"}</span><span aria-hidden="true">🔒</span></div></div>;
 }
+// A registered shop with no map point yet (registered before GPS locations, or the address wasn't found): customers
+// near it can't see its offers. The partner sets it once from the shop; after that it's locked like the rest.
+function NoMapPoint({ business }) {
+  const { refresh, toast } = useApp();
+  const [spot, setSpot] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try { await api.saveBusiness({ ...business, lat: spot.lat, lng: spot.lng, locationVia: spot.via, locationAccuracy: spot.accuracy ?? null }); await refresh(); toast("Shop location saved. Customers near you can now see your offers."); }
+    catch (e) { toast(errText(e)); }
+    setBusy(false);
+  };
+  return (
+    <div className="panel" style={{ margin: 0, border: "2px solid var(--bad)" }}>
+      <div className="banner bad" style={{ margin: "0 0 10px", alignItems: "flex-start" }}><span aria-hidden="true">📍</span><span><b>Your shop isn't on the map yet</b>, so customers near you can't see your offers. Go to your shop and set its location (one time).</span></div>
+      <ShopLocation pincode={business.pincode} value={spot} onChange={setSpot} />
+      {spot && <button type="button" className="btn main" style={{ marginTop: 10 }} disabled={busy} onClick={save}>{busy ? "Saving…" : "Save shop location"}</button>}
+    </div>
+  );
+}
+
 function LockedProfile({ business, needsConsent, termsDoc, setTermsDoc, agree, setAgree }) {
   const { profile, refresh, toast } = useApp();
   const [asking, setAsking] = useState(false);
@@ -1060,6 +1082,7 @@ function LockedProfile({ business, needsConsent, termsDoc, setTermsDoc, agree, s
           <LockedRow label="State" value={business.state} />
         </div>
         <LockedRow label="Pincode" value={business.pincode} />
+        {business.lat == null && <NoMapPoint business={business} />}
         <button type="button" className="btn main" onClick={() => setAsking(true)}>Request a change</button>
         {mine.length > 0 && (
           <div style={{ background: "#fff", borderRadius: 16, padding: "4px 14px" }}>
@@ -1129,12 +1152,12 @@ function BusinessForm({ first = false }) {
     phone: business?.phone || profile?.phone || "", agree: false,
   }));
   const [busy, setBusy] = useState(false);
-  const [locating, setLocating] = useState(false);
   const [termsDoc, setTermsDoc] = useState(null); // set once the partner has scrolled through the whole Terms
   // the shop location (pincode, map point, state, city) is typed once at registration; after that only LastPick support changes it
   const placeLocked = !first && validPincode(business?.pincode || "") && business?.lat != null;
   const pinEditable = !placeLocked;
-  const [found, setFound] = useState(null); // { exact } once the shop is placed on the map from the typed address
+  // the shop's map point: from the partner's phone GPS at the shop (or its Google Maps link), never from the address
+  const [spot, setSpot] = useState(null);
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
 
   // Pincode first: a valid pincode fills state, city and the list of areas (post offices) for that pincode.
@@ -1154,29 +1177,12 @@ function BusinessForm({ first = false }) {
   };
   useEffect(() => { if (validPincode(f.pincode)) fillFromPincode(f.pincode, { city: f.city, area: f.area }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The shop is placed on the map from the typed pincode and address (no GPS, so a partner can register from home):
-  // the street when it's found inside the pincode area, else the pincode area itself.
-  useEffect(() => {
-    if (placeLocked || !validPincode(f.pincode)) return undefined;
-    let live = true;
-    const t = setTimeout(async () => {
-      setLocating(true);
-      const r = await locateShop({ address: f.address, area: f.area, city: f.city, state: f.state, pincode: f.pincode });
-      if (!live) return;
-      setLocating(false);
-      setFound(r);
-      setF((x) => ({ ...x, lat: r ? r.lat : null, lng: r ? r.lng : null }));
-    }, 900);
-    return () => { live = false; clearTimeout(t); };
-  }, [f.pincode, f.address, f.area, f.city]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const missing = [];
   if (f.name.trim().length < 2) missing.push("business name");
-  if (!f.area.trim()) missing.push("area");
   if (!f.city.trim()) missing.push("city");
   if (!f.state) missing.push("state");
   if (!validPincode(f.pincode)) missing.push("your shop's 6-digit pincode");
-  else if (locating) missing.push("a moment while we find your shop on the map");
+  else if (!placeLocked && !spot) missing.push("your shop's location (tap Get my shop's location)");
   if (!validPhone(f.phone)) missing.push("a valid Indian contact number");
   if (needsConsent && (!termsDoc || termsDoc.category !== f.category)) missing.push("reading your whole Partner Agreement (scroll to the end)");
   else if (needsConsent && !f.agree) missing.push("agreement to the Terms and Conditions");
@@ -1188,7 +1194,7 @@ function BusinessForm({ first = false }) {
       const city = f.city.trim().replace(/\s+/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
       // the category is fixed after registration (only the LastPick team can change it)
       const categories = business ? (business.categories?.length ? business.categories : [business.category]) : [f.category];
-      await api.saveBusiness({ ...business, ...f, category: business ? business.category : f.category, whatsapp: false, categories, name: f.name.trim(), area: f.area.trim(), city, phone: f.phone.trim(), ...(first && IS_NATIVE ? { viaApp: true } : {}) });
+      await api.saveBusiness({ ...business, ...f, ...(spot ? { lat: spot.lat, lng: spot.lng, locationVia: spot.via, locationAccuracy: spot.accuracy ?? null } : {}), category: business ? business.category : f.category, whatsapp: false, categories, name: f.name.trim(), area: f.area.trim(), city, phone: f.phone.trim(), ...(first && IS_NATIVE ? { viaApp: true } : {}) });
       if (needsConsent) await api.recordConsent("partner", { items: ["genuine-offers", "categories", "licences", "number-visible", "customer-data-use"], readFull: true, docText: termsDoc.text, docHash: termsDoc.hash });
       await refresh();
       toast(first ? (noPay ? "Thank you for registering! Our team will contact you soon." : "Business created. Next: choose your plan.") : "Business details saved");
@@ -1207,6 +1213,7 @@ function BusinessForm({ first = false }) {
       {!first && <div style={{ position: "relative", height: 54 }}><BackButton to="/account" /></div>}
       <div className="page-h" style={first ? undefined : { paddingTop: 0 }}><h1 className="title">{first ? "Set up your business" : "Business profile"}</h1>
         <div className="muted">{first ? "Tell customers who you are. We verify every business before its offers go live." : "Customers see these details on your offers"}</div></div>
+      {!placeLocked && <div className="banner warn" style={{ alignItems: "flex-start" }}><span aria-hidden="true">📍</span><span><b>Please register while you are at your shop.</b> We put your shop on the map using your phone's location, so customers near you see your offers.</span></div>}
       {!first && <StatusBanner />}
       <div className="form" style={{ paddingTop: 12 }}>
         <div className="fld"><label>Business name</label><input maxLength={120} value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Sunrise Bakery" /></div>
@@ -1221,7 +1228,7 @@ function BusinessForm({ first = false }) {
         <div className="fld"><label>Shop pincode</label>
           {pinEditable
             ? <input inputMode="numeric" maxLength={6} value={f.pincode} placeholder="6-digit pincode of your shop"
-                onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 6); setF((x) => ({ ...x, pincode: v, lat: null, lng: null })); setFound(null); if (v.length === 6) fillFromPincode(v); else { setAreas([]); setPinState(""); } }} />
+                onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 6); setF((x) => ({ ...x, pincode: v, lat: null, lng: null, area: "" })); setSpot(null); if (v.length === 6) fillFromPincode(v); else { setAreas([]); setPinState(""); } }} />
             : <input inputMode="numeric" value={f.pincode} readOnly style={{ background: "var(--soft)" }} />}
           <span className="hint">{pinState === "looking" ? "Finding your area…"
             : pinEditable && pinState === "unknown" ? "We couldn't find this pincode. Please check the 6 digits."
@@ -1233,19 +1240,9 @@ function BusinessForm({ first = false }) {
             <input value={f.state} readOnly placeholder="Filled from pincode" style={{ background: "var(--soft)" }} /></div>
           <div className="fld"><label>City / district</label><input value={f.city} readOnly={placeLocked} style={placeLocked ? { background: "var(--soft)" } : undefined} onChange={(e) => set("city", e.target.value)} placeholder="Filled from pincode" /></div>
         </div>
-        <div className="fld"><label>Area</label>
-          {areas.length
-            ? <PickOrType key={f.pincode} value={f.area} options={areas} onChange={(v) => set("area", v)} placeholder="Your colony or locality" pickLabel="Pick your area" />
-            : <input value={f.area} onChange={(e) => set("area", e.target.value)} placeholder="Your colony or locality, e.g. Srinivasa Nagar" />}
-          {areas.length > 0 && <span className="hint">Areas in pincode {f.pincode}. Choose Other if yours isn't listed.</span>}</div>
-        <div className="fld"><label>Shop address</label><input value={f.address} onChange={(e) => set("address", e.target.value)} placeholder="Shop number, building, street" /></div>
-        {!placeLocked && validPincode(f.pincode) && (
-          <div className={"banner " + (locating ? "" : found?.exact ? "ok" : found ? "warn" : "warn")} style={{ margin: "0 0 8px" }}>📍<span>
-            {locating ? "Finding your shop on the map…"
-              : found ? <><b>Your shop: {[f.area, f.city].filter(Boolean).join(", ")} - {f.pincode}</b><br />{found.exact
-                ? "Found your address on the map. Customers within 30 km will see your offers."
-                : "We couldn't find the exact street, so we placed your shop in your pincode area. That's fine for customers within 30 km."}</>
-              : "We couldn't place this pincode on the map. Please check the pincode, area and city."}</span></div>)}
+        {!placeLocked && <ShopLocation pincode={f.pincode} value={spot} onChange={setSpot} />}
+        <div className="fld"><label>Shop address</label><input value={f.address} onChange={(e) => set("address", e.target.value)} placeholder="Shop number, building, street" />
+          <span className="hint">For our records. Your shop's place on the map comes from the location above.</span></div>
         {needsConsent && <div className="muted small" style={{ marginTop: 4 }}>Please read your Partner Agreement for <b>{categoryOf(f.category)?.label}</b> businesses to the end. It changes with the category you pick.</div>}
         {needsConsent && <TermsBox key={f.category} title={partnerTermsTitle(f.category)} sections={partnerTermsSections(f.category)} getText={() => partnerTermsText(f.category)} read={!!termsDoc && termsDoc.category === f.category} onRead={(doc) => setTermsDoc({ ...doc, category: f.category })} />}
         {needsConsent && (

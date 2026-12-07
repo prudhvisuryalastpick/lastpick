@@ -21,6 +21,7 @@ import { log } from "../log.js";
 import { freeMode, customersFree } from "../plans.js";
 import { maintenanceNow } from "../maintenance.js";
 import { noticesNow, releaseUploaded } from "../notices.js";
+import { resolveMapLink } from "../maplink.js";
 import { RELEASE_TOKEN } from "../config.js";
 import { paymentsOn } from "./payments.js";
 import { googlePlayOn } from "../googleplay.js";
@@ -595,6 +596,13 @@ export function accountRoutes(r) {
     const u = needUser(ctx);
     const rows = await many("SELECT * FROM grievances WHERE user_id = $1 ORDER BY created_at DESC LIMIT 50", [u.id]);
     return rows.map((g) => ({ ticket: g.ticket, type: g.type, subject: g.subject, details: g.details, status: g.status, reply: g.reply, createdAt: ms(g.created_at), updatedAt: ms(g.updated_at) }));
+  });
+
+  // A short Google Maps link → { lat, lng } (partners setting their shop's location; admins fixing one)
+  r.post("/api/map-link", async (ctx) => {
+    const u = needUser(ctx);
+    await limit("user:" + u.id, "mapLink", 30, 3600);
+    return resolveMapLink(ctx.body?.url);
   });
 
   // ---------- crash reports from the apps ----------

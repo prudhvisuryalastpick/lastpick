@@ -172,6 +172,8 @@ const kmBetween = (a, b) => {
   const x = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(x));
 };
+// The middle of a pincode area: { lat, lng } or null (used to check a shop's GPS point is in its pincode)
+export async function pincodeCenter(pin) { return /^\d{6}$/.test(pin || "") ? osm(`postalcode=${pin}`) : null; }
 export async function locateShop({ address, area, city, state, pincode }) {
   const pin = /^\d{6}$/.test(pincode || "") ? await osm(`postalcode=${pincode}`) : null;
   for (const q of [[address, area, city, state, pincode], [area, city, pincode]]) {

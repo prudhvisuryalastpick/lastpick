@@ -1614,3 +1614,37 @@ test("app notices: new version (admin, or the Android workflow after an upload) 
   for (const x of (await a.get("/api/admin/settings")).data.notices.messages) await a.post("/api/admin/settings", { notices: { removeMessage: x.id } });
   await a.post("/api/admin/settings", { notices: { update: { customer: { latest: null }, partner: { latest: null } } } });
 });
+
+test("shop location: Google Maps links (long links read directly, short links followed only on Google)", async () => {
+  const { pointIn, resolveMapLink } = await import("../src/maplink.js");
+  assert.deepEqual(pointIn("https://www.google.com/maps/place/Shop/@17.4935,78.3918,17z"), { lat: 17.4935, lng: 78.3918 });
+  assert.deepEqual(pointIn("https://www.google.com/maps/place/X/data=!3d15.4789!4d78.4836"), { lat: 15.4789, lng: 78.4836 });
+  assert.deepEqual(pointIn("https://maps.google.com/?q=15.48,78.48"), { lat: 15.48, lng: 78.48 });
+  // a short link: followed by hand, each step on Google
+  const hops = { "https://maps.app.goo.gl/abc": "https://www.google.com/maps/place/Bakery/@15.4789,78.4836,17z" };
+  const fake = async (u) => ({ status: hops[u] ? 302 : 200, ok: !hops[u], headers: { get: (h) => (h === "location" ? hops[u] : null) }, text: async () => "" });
+  assert.deepEqual(await resolveMapLink("https://maps.app.goo.gl/abc", fake), { lat: 15.4789, lng: 78.4836 });
+  // never anything but Google
+  await assert.rejects(resolveMapLink("https://evil.example/@17.4,78.3", fake), /Google Maps link/);
+  await assert.rejects(resolveMapLink("http://maps.app.goo.gl/abc", fake), /Google Maps link/);
+  const away = { "https://maps.app.goo.gl/x": "https://evil.example/@17.4,78.3" };
+  const fake2 = async (u) => ({ status: away[u] ? 302 : 200, ok: !away[u], headers: { get: () => away[u] }, text: async () => "" });
+  await assert.rejects(resolveMapLink("https://maps.app.goo.gl/x", fake2), /couldn't read a location/);
+  await assert.rejects(resolveMapLink("https://www.google.com/maps/@40.71,-74.0,15z", fake), /not in India/);
+  // the endpoint needs a login
+  assert.equal((await client("partner").post("/api/map-link", { url: "https://www.google.com/maps/@17.49,78.39,15z" })).status, 401);
+  const v = await viewer("partner");
+  assert.deepEqual((await v.post("/api/map-link", { url: "https://www.google.com/maps/@17.49,78.39,15z" })).data, { lat: 17.49, lng: 78.39 });
+});
+
+test("shop location: a GPS point sent at registration is kept as it is", async () => {
+  const p = client("partner");
+  const email = "gpsshop@test.lastpick.in";
+  const s = await p.post("/api/auth/signup", { email, password: "longpassword", name: "Gps Shop", phone: "9811177733", consent: fullConsent(), photo: "data:image/jpeg;base64," + "A".repeat(400) });
+  assert.equal(s.status, 200, JSON.stringify(s.data));
+  p.token = s.data.token;
+  const r = await p.put("/api/business", { name: "GPS Bakery", category: "bakery", phone: "9811177733", address: "Shop 4, Main Road", city: "Nandyal", state: "Andhra Pradesh", pincode: "518501", lat: 15.478912, lng: 78.483601, locationVia: "gps" });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const b = (await p.get("/api/business")).data;
+  assert.equal(b.lat, 15.478912); assert.equal(b.lng, 78.483601);
+});

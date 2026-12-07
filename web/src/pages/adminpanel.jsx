@@ -1,5 +1,6 @@
 // LastPick admin panel: a side menu, one filter bar (state → city → pincode, category, search) shared by Overview,
 // Partners and Areas, simple tables, and the app switches as square boxes in Settings.
+import { readMapPoint } from "./shoplocation.jsx";
 import { Logo } from "../lib/brand.jsx";
 import { useEffect, useState } from "react";
 import { api } from "../api/index.js";
@@ -244,17 +245,12 @@ function ChangeRequests({ toast, isAdmin, onCount }) {
 // One partner: status (verify / reject / suspend, with a note) and, for super admins, Business Pro days.
 // A shop's map point: customers within 30 km of it see its offers. Without one, nobody near it does. Nothing here
 // runs by itself: the team presses Find location again, or pastes the shop's Google Maps link (or the two numbers).
-export function readMapPoint(text) {
-  const t = decodeURIComponent(String(text || "")).trim();
-  const pats = [/@(-?\d+\.\d+),\s*(-?\d+\.\d+)/, /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/, /[?&](?:q|query|ll|destination|center)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/, /^(-?\d+\.\d+)\s*[, ]\s*(-?\d+\.\d+)$/];
-  for (const re of pats) { const m = t.match(re); if (m) return { lat: Number(m[1]), lng: Number(m[2]) }; }
-  return null;
-}
 function MapPointBox({ b, toast, onDone }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const pt = readMapPoint(text);
-  const short = /goo\.gl|maps\.app/i.test(text) && !pt;
+  const [shortPt, setShortPt] = useState(null); // a short maps.app.goo.gl link, opened by our server
+  const pt = readMapPoint(text) || shortPt;
+  const short = /goo\.gl|maps\.app/i.test(text) && !readMapPoint(text);
   const go = async (fn, msg) => { setBusy(true); try { await fn(); toast(msg); onDone(); } catch (e) { toast(errText(e)); setBusy(false); } };
   return (
     <div className="panel mappoint" style={{ marginTop: 12, padding: 12, ...(b.noMapPoint ? { border: "2px solid var(--bad)", background: "var(--bad-soft)" } : {}) }}>
@@ -266,8 +262,8 @@ function MapPointBox({ b, toast, onDone }) {
         <button type="button" className="btn ghost sm" disabled={busy} onClick={() => go(() => api.adminLocateBusiness(b.id), "Map point found from the address")}>Find location again</button>
       </div>
       <div className="fld" style={{ marginTop: 8 }}><label>Or paste the shop's Google Maps link, or latitude, longitude</label>
-        <input value={text} placeholder="https://www.google.com/maps/place/…/@17.5366,78.3644,17z   or   17.5366, 78.3644" onChange={(e) => setText(e.target.value)} /></div>
-      {short && <div className="muted small">Short links (maps.app.goo.gl) can't be read here. Open the link, then copy the long address from the browser, or long-press the pin in Google Maps and copy the two numbers.</div>}
+        <input value={text} placeholder="https://www.google.com/maps/place/…/@17.5366,78.3644,17z   or   17.5366, 78.3644" onChange={(e) => { setText(e.target.value); setShortPt(null); }} /></div>
+      {short && !shortPt && <button type="button" className="btn ghost sm" style={{ marginTop: 6 }} disabled={busy} onClick={async () => { setBusy(true); try { setShortPt(await api.resolveMapLink(text.trim())); } catch (e) { toast(errText(e)); } setBusy(false); }}>Read this short link</button>}
       {pt && <div className="muted small">Found {pt.lat.toFixed(5)}, {pt.lng.toFixed(5)} · <a className="link" href={`https://www.google.com/maps?q=${pt.lat},${pt.lng}`} target="_blank" rel="noopener noreferrer">check it</a></div>}
       <button type="button" className="btn main sm" style={{ marginTop: 8 }} disabled={busy || !pt} onClick={() => go(() => api.adminSetMapPoint(b.id, pt.lat, pt.lng), "Map point saved")}>Save map point</button>
     </div>
