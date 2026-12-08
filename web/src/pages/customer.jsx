@@ -8,7 +8,7 @@ import { LocationHelp, copyText, shareAnywhere, useNoPayApp, InstallTopButton, u
 import { APP_NAME, CATEGORIES, IS_CUSTOMER_APP, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, PARTNER_URL, PLANS, PLAY_URLS, REPORT_REASONS, categoryOf, cityKey } from "../lib/config.js";
 import { HOME_TILES, Icon, catStyle } from "../lib/icons.jsx";
 import { RatingBadge, ReviewSheet, ReviewsBlock } from "./reviews.jsx";
-import { ago, clockIST, day, daysLeft, discount, hoursText, distanceKm, errText, isJob, kmText, prettyPhone, rupee, telLink, timeLeft, typePhone, validPhone, waLink } from "../lib/format.js";
+import { ago, clockIST, day, daysLeft, discount, itemsSummary, multiItem, hoursText, distanceKm, errText, isJob, kmText, prettyPhone, rupee, telLink, timeLeft, typePhone, validPhone, waLink } from "../lib/format.js";
 import { navigate, useApp, useNow } from "../state.jsx";
 import { placeLabel } from "../lib/address.js";
 import { saleTypeOf } from "../lib/offerlists.js";
@@ -293,7 +293,7 @@ function Featured({ offers }) {
         </div>
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-        <span style={{ fontSize: 13, opacity: .95 }}><b style={{ fontSize: 16 }}>{o.price === 0 ? "Free" : rupee(o.price)}</b> {o.origPrice > o.price && <s style={{ opacity: .7 }}>{rupee(o.origPrice)}</s>} · ends in <LiveTimer end={o.endsAt} /></span>
+        <span style={{ fontSize: 13, opacity: .95 }}>{multiItem(o) ? <b style={{ fontSize: 15 }}>{itemsSummary(o)}</b> : <><b style={{ fontSize: 16 }}>{o.price === 0 ? "Free" : rupee(o.price)}</b> {o.origPrice > o.price && <s style={{ opacity: .7 }}>{rupee(o.origPrice)}</s>}</>} · ends in <LiveTimer end={o.endsAt} /></span>
         <span className="go" style={{ color: bg }}>See deal</span>
       </div>
       {offers.length > 1 && <div className="dots" onClick={(e) => e.preventDefault()}>{offers.map((x, k) => <button key={x.id} className={k === i % offers.length ? "on" : ""} aria-label={`Banner ${k + 1}`} onClick={(e) => { e.preventDefault(); setI(k); }} />)}</div>}
@@ -327,7 +327,7 @@ function MiniRail({ title, icon, color, items, action, onAction }) {
             <span className="mb">
               <b className="tt">{o.title}</b>
               <span className="w">{o.business?.name}{km != null && km < 100 ? " · " + kmText(km) : ""}</span>
-              <span className="pr"><b>{o.price === 0 ? "Free" : rupee(o.price)}</b> {o.origPrice > o.price && <s>{rupee(o.origPrice)}</s>}</span>
+              <span className="pr">{multiItem(o) ? <b>{itemsSummary(o)}</b> : <><b>{o.price === 0 ? "Free" : rupee(o.price)}</b> {o.origPrice > o.price && <s>{rupee(o.origPrice)}</s>}</>}</span>
             </span>
           </a>
         );
@@ -513,11 +513,13 @@ function OfferInner({ id }) {
         <OfferQuote offer={offer} big />
 
         <div className="box row" style={{ marginTop: 14 }}>
-          {/* sale lines ("Flat 50% off", "Buy 1 get 1") have no real prices: the ₹100 base is only for working out the %, so show the best % alone */}
-          {offer.items?.some((x) => x.t)
-            ? <div className="price"><b style={{ fontSize: 26 }}>Up to {discount(offer)}% off</b></div>
+          {/* Offers with items show every item's own prices in the list above, so no separate "best price" here (it
+              confused customers: one item's price looked like the price of the whole offer). Only job openings
+              (pay) and old single-price offers without items show a price here. */}
+          {offer.items?.length && !isJob(offer)
+            ? null
             : <div className="price">{isJob(offer) && <span className="muted small" style={{ marginRight: 6 }}>Pay</span>}<b style={{ fontSize: 26 }}>{offer.price === 0 ? "Free" : rupee(offer.price)}</b>{!isJob(offer) && offer.origPrice > offer.price && <><s>{rupee(offer.origPrice)}</s><span className="pill p-ok">{discount(offer)}% off</span></>}</div>}
-          <div style={{ textAlign: "right" }}><div className="muted small">{ended ? "Status" : "Offer ends in"}</div><b style={{ color: rem < 3600000 ? "var(--bad)" : "var(--ink)" }}>{ended ? "Ended" : <LiveTimer end={offer.endsAt} />}</b>{!ended && <div className="muted small">at {clockIST(offer.endsAt)} {daysAfterToday(offer.endsAt) === 0 ? "today" : daysAfterToday(offer.endsAt) === 1 ? "tomorrow" : `on ${new Date(offer.endsAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}`}</div>}</div>
+          <div style={{ textAlign: offer.items?.length && !isJob(offer) ? "left" : "right" }}><div className="muted small">{ended ? "Status" : "Offer ends in"}</div><b style={{ color: rem < 3600000 ? "var(--bad)" : "var(--ink)" }}>{ended ? "Ended" : <LiveTimer end={offer.endsAt} />}</b>{!ended && <div className="muted small">at {clockIST(offer.endsAt)} {daysAfterToday(offer.endsAt) === 0 ? "today" : daysAfterToday(offer.endsAt) === 1 ? "tomorrow" : `on ${new Date(offer.endsAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}`}</div>}</div>
         </div>
         {offer.quantity && <div className="row" style={{ marginTop: 10 }}><span className="muted">Available</span><b>{offer.quantity}</b></div>}
 

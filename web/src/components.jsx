@@ -3,7 +3,7 @@ import { APP_NAME, IS_ADMIN_APP, IS_NATIVE, IS_OWNER_APP, PLANS, PLAY_URLS, SOCI
 import { install, isInstalled, onInstallChange } from "./lib/install.js";
 import { api } from "./api/index.js";
 import { Icon, catStyle } from "./lib/icons.jsx";
-import { clockIST, discount, distanceKm, hoursText, timerText, kmText, rupee, timeLeft, isJob } from "./lib/format.js";
+import { clockIST, discount, multiItem, distanceKm, hoursText, timerText, kmText, rupee, timeLeft, isJob } from "./lib/format.js";
 import { goBack, navigate, useApp, useNow } from "./state.jsx";
 import { msToNextSlot, quoteForOffer, stripQuotes } from "./lib/quotes.js";
 import { PhotoSticker } from "./pages/hero.jsx";
@@ -584,7 +584,7 @@ export function MapView({ offers, center }) {
     m.me.setLatLng([center.lat, center.lng]);
     const pts = [];
     (offers || []).filter((o) => o.business?.lat != null).forEach((o) => {
-      const icon = m.L.divIcon({ className: "", html: `<div class="price-pin">${rupee(o.price)}</div>`, iconSize: null });
+      const icon = m.L.divIcon({ className: "", html: `<div class="price-pin">${multiItem(o) ? `Up to ${discount(o)}%` : rupee(o.price)}</div>`, iconSize: null });
       // tap a pin: the deal, with a link to open it and one to see the shop in Google Maps
       const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       m.L.marker([o.business.lat, o.business.lng], { icon }).addTo(m.layer).bindPopup(

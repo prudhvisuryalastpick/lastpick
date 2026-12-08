@@ -110,3 +110,8 @@ export function hoursText(ms) {
   if (h === 0) return `${Math.max(1, m)} min`;
   return `${h} hour${h > 1 ? "s" : ""}${m ? ` ${m} min` : ""}`;
 }
+
+// An offer with several items has no single price: show "3 items · Up to 50% off" instead of the best item's price
+// (which looked like the price of the whole offer). One item: its own price.
+export const multiItem = (o) => (o?.items?.length || 0) > 1 && o.category !== "bus" && o.category !== "jobs";
+export const itemsSummary = (o) => `${o.items.length} items · Up to ${discount(o)}% off`;
