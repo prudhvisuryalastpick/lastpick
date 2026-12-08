@@ -97,6 +97,19 @@ export async function saveFile(key, dataUrl) {
   return "db:" + key;
 }
 
+// Offer photo links. Signed from the start of the UTC day for 2 days, so a photo's link stays the same all day and
+// phones/CDN can cache it. Without R2 (tests, local) there's no link: the offer shows its category picture.
+export function offerPhotoUrl(ref) {
+  if (!ref) return null;
+  if (ref.startsWith("data:")) return ref;
+  if (ref.startsWith("r2:")) {
+    if (!R2_ON) return null;
+    const now = new Date();
+    return signedUrl(ref.slice(3), 2 * 86400, new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())));
+  }
+  return null;
+}
+
 // What the apps can show for a stored reference: a signed R2 link, or the data URL itself.
 export async function fileUrl(ref, seconds = 3600) {
   if (!ref) return null;

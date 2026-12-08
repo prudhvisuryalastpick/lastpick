@@ -451,6 +451,7 @@ function OfferInner({ id }) {
   const own = !!business && offer?.businessId === business.id;
 
   const [photo, setPhoto] = useState(null);
+  const [big, setBig] = useState(null); // item photo opened full screen
   useEffect(() => {
     let alive = true;
     api.getOffer(id).then((o) => {
@@ -502,12 +503,20 @@ function OfferInner({ id }) {
         {offer.category !== "bus" && offer.items?.length > 0 && <div className="olist" aria-label="Items in this offer">{offer.items.map((it, i) => (
           it.t
             ? <div className="oi" key={i}><span>{it.n}{it.b && <em className="qleft">{it.b}</em>}</span><span><b>{saleTypeOf(it.t).text(it.d)}</b></span></div>
-            : <div className="oi" key={i}><span>{it.n}{it.q && <em className="qleft">{it.q} left</em>}</span><span><s>{rupee(it.a)}</s><b>{rupee(it.p)}</b><small>{Math.round((1 - it.p / it.a) * 100)}% off</small></span></div>
+            : <div className={"oi" + (it.img ? " withimg" : "")} key={i}>
+                {it.img && <button type="button" className="oimg" onClick={() => setBig(it)} aria-label={`See photo of ${it.n}`}><img src={it.img} alt="" loading="lazy" /></button>}
+                <span>{it.n}{it.q && <em className="qleft">{it.q} left</em>}</span><span><s>{rupee(it.a)}</s><b>{rupee(it.p)}</b><small>{Math.round((1 - it.p / it.a) * 100)}% off</small></span></div>
         ))}</div>}
+        {big && <div className="photoview" role="dialog" aria-label={`Photo of ${big.n}`} onClick={() => setBig(null)}>
+          <img src={big.imgFull || big.img} alt={big.n} /><div className="pv-cap">{big.n} · <s>{rupee(big.a)}</s> <b>{rupee(big.p)}</b></div>
+          <button type="button" className="pv-x" aria-label="Close">✕</button></div>}
         <OfferQuote offer={offer} big />
 
         <div className="box row" style={{ marginTop: 14 }}>
-          <div className="price">{isJob(offer) && <span className="muted small" style={{ marginRight: 6 }}>Pay</span>}<b style={{ fontSize: 26 }}>{offer.price === 0 ? "Free" : rupee(offer.price)}</b>{!isJob(offer) && offer.origPrice > offer.price && <><s>{rupee(offer.origPrice)}</s><span className="pill p-ok">{discount(offer)}% off</span></>}</div>
+          {/* sale lines ("Flat 50% off", "Buy 1 get 1") have no real prices: the ₹100 base is only for working out the %, so show the best % alone */}
+          {offer.items?.some((x) => x.t)
+            ? <div className="price"><b style={{ fontSize: 26 }}>Up to {discount(offer)}% off</b></div>
+            : <div className="price">{isJob(offer) && <span className="muted small" style={{ marginRight: 6 }}>Pay</span>}<b style={{ fontSize: 26 }}>{offer.price === 0 ? "Free" : rupee(offer.price)}</b>{!isJob(offer) && offer.origPrice > offer.price && <><s>{rupee(offer.origPrice)}</s><span className="pill p-ok">{discount(offer)}% off</span></>}</div>}
           <div style={{ textAlign: "right" }}><div className="muted small">{ended ? "Status" : "Offer ends in"}</div><b style={{ color: rem < 3600000 ? "var(--bad)" : "var(--ink)" }}>{ended ? "Ended" : <LiveTimer end={offer.endsAt} />}</b>{!ended && <div className="muted small">at {clockIST(offer.endsAt)} {daysAfterToday(offer.endsAt) === 0 ? "today" : daysAfterToday(offer.endsAt) === 1 ? "tomorrow" : `on ${new Date(offer.endsAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}`}</div>}</div>
         </div>
         {offer.quantity && <div className="row" style={{ marginTop: 10 }}><span className="muted">Available</span><b>{offer.quantity}</b></div>}

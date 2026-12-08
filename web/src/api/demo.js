@@ -485,6 +485,12 @@ export const api = {
     const b = db.businesses.find((x) => x.ownerId === u.id);
     return b ? db.offers.filter((o) => o.businessId === b.id).sort((a, c) => c.createdAt - a.createdAt).map((o) => withBiz(db, o)) : [];
   },
+  async uploadOfferPhoto(p) {
+    await new Promise((r) => setTimeout(r, 900)); // like a real upload
+    const id = Math.random().toString(16).slice(2, 14).padEnd(12, "0"), t = Date.now().toString(36), ext = p.card.startsWith("data:image/webp") ? "webp" : "jpg";
+    window.__demoPhotos = { ...(window.__demoPhotos || {}), [`db:offers/demo/card-${t}-${id}.${ext}`]: p.card, [`db:offers/demo/full-${t}-${id}.${ext}`]: p.full };
+    return { photo: { card: `db:offers/demo/card-${t}-${id}.${ext}`, full: `db:offers/demo/full-${t}-${id}.${ext}` }, cardUrl: p.card, fullUrl: p.full };
+  },
   async createOffer(o) {
     await wait();
     const db = load(); const u = me(db);
@@ -518,10 +524,13 @@ export const api = {
     const dayStart = Math.floor((Date.now() + 5.5 * H) / D) * D - 5.5 * H;
     if (db.offers.filter((x) => x.businessId === b.id && x.createdAt >= dayStart).length >= 3) throw new Error("You can post 3 offers a day. You can post again after midnight.");
     const id = rid();
-    db.offers.push({ id, businessId: b.id, foodType: o.foodType || null, title: o.title, description: o.description, category: o.category, emoji: o.emoji, photoUrl: o.photoThumb || null,
-      hasPhoto: !!o.photo, origPrice: o.origPrice, price: o.price, quantity: o.quantity, endsAt: o.endsAt, status: "live", views: 0, createdAt: Date.now(),
+    // item photos (demo): the uploaded pictures are kept in memory; the offer stores their data URLs
+    const demoItems = (o.items || []).map((it) => { if (!it.ph) return it; const { ph, ...rest } = it; return { ...rest, img: window.__demoPhotos?.[ph.card], imgFull: window.__demoPhotos?.[ph.full], ph: { ...ph, cardUrl: window.__demoPhotos?.[ph.card] } }; });
+    const firstPh = (o.items || []).find((it) => it.ph)?.ph;
+    db.offers.push({ id, businessId: b.id, foodType: o.foodType || null, title: o.title, description: o.description, category: o.category, emoji: o.emoji, photoUrl: firstPh ? window.__demoPhotos?.[firstPh.card] || null : null,
+      hasPhoto: !!firstPh, items: demoItems, origPrice: o.origPrice, price: o.price, quantity: o.quantity, endsAt: o.endsAt, status: "live", views: 0, createdAt: Date.now(),
       flags: o.category !== "jobs" && 1 - o.price / o.origPrice >= 0.9 ? ["very-high-discount"] : [] });
-    if (o.photo) { db.photos = db.photos || {}; db.photos[id] = o.photo; }
+    if (firstPh && window.__demoPhotos?.[firstPh.full]) { db.photos = db.photos || {}; db.photos[id] = window.__demoPhotos[firstPh.full]; }
     save(db);
   },
   async endOffer(id) { const db = load(); const o = db.offers.find((x) => x.id === id); if (o && o.status === "live") o.status = "ended"; save(db); },

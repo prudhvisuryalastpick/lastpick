@@ -1510,3 +1510,30 @@ input.op.bad { border-color: #C0392B !important; background: #FDECEC !important;
 .shero-totals .indiatotals { min-height: 80px; display: flex; flex-direction: column; justify-content: center; }
 .shero.with-totals .shero-card { bottom: 102px; }
 @media (min-width: 760px) { .shero-totals { left: 24px; right: auto; width: 420px; } }
+/* offer photo picker (post form) */
+.ophoto { display: flex; align-items: center; gap: 12px; }
+.ophoto.empty { flex-direction: column; align-items: stretch; gap: 6px; }
+.ophoto.empty .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.ophoto.busy { padding: 12px; border: 1.5px dashed var(--line, #d6e2e1); border-radius: 14px; }
+.ophoto.busy > div { flex: 1; min-width: 0; }
+.ophoto-bar { height: 6px; border-radius: 99px; background: rgba(0,0,0,.08); overflow: hidden; margin-top: 8px; }
+.ophoto-bar i { display: block; height: 100%; border-radius: 99px; background: var(--deep, #06373A); }
+.ophoto-bar i.shrinking { width: 45%; animation: ophotoPulse 1s ease-in-out infinite alternate; }
+.ophoto-bar i.uploading { width: 85%; transition: width 1s; }
+@keyframes ophotoPulse { from { opacity: .55; } to { opacity: 1; } }
+.ophoto.done img { width: 96px; height: 72px; object-fit: cover; border-radius: 12px; flex: none; box-shadow: 0 1px 6px rgba(0,0,0,.12); }
+.ophoto-acts { display: flex; gap: 14px; margin-top: 4px; }
+.ophoto-acts .link { cursor: pointer; }
+.biz .ophoto-bar i { background: #3D1A0C; }
+/* item photos: small picture beside each item on the offer page, tap for full screen */
+.olist .oi.withimg { align-items: center; gap: 10px; }
+.olist .oi .oimg { flex: none; width: 52px; height: 52px; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: #eef3f2; cursor: zoom-in; }
+.olist .oi .oimg img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.olist .oi.withimg > span:first-of-type { flex: 1; min-width: 0; }
+.photoview { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,.88); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; }
+.photoview img { max-width: 100%; max-height: 78vh; border-radius: 12px; object-fit: contain; }
+.photoview .pv-cap { color: #fff; margin-top: 12px; font-weight: 600; }
+.photoview .pv-cap s { opacity: .7; }
+.photoview .pv-x { position: absolute; top: 14px; right: 14px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(255,255,255,.15); color: #fff; font-size: 18px; }
+.iphoto { margin-top: 8px; }
+.iphoto .ophoto.done img { width: 72px; height: 56px; }

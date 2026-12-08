@@ -238,7 +238,7 @@ export function partnerTermsText(category) {
 
 // The pop-up a partner reads and accepts before every post (scroll to the end, then "I understand, post my offer").
 // The acceptance is recorded with the offer (rulesVersion).
-export const POSTING_RULES_VERSION = "2026-12-05b";
+export const POSTING_RULES_VERSION = "2026-12-08";
 export const POSTING_RULES = {
   // the "Before you post" pop-up: what the partner promises, then the warning (shown before every post)
   promises: [
@@ -260,10 +260,10 @@ export const POSTING_RULES = {
     bakery: "Bakery: no stale, expired or unhygienic items, and nothing you aren't licensed (FSSAI) to sell.",
     icecream: "Ice cream: nothing melted and re-frozen or past its date, and frozen desserts not sold as ice cream.",
     farm: "Farm fresh: no spoiled produce, banned pesticides or short weights.",
-    fashion: "Fashion: no fake branded goods or copied labels.",
-    appliances: "Home appliances: no stolen, smuggled or fake-warranty goods, and nothing sold above MRP.",
+    fashion: "Fashion: no fake branded goods or copied labels. Item photos must be real photos of the item on offer, with no people's faces.",
+    appliances: "Home appliances: no stolen, smuggled or fake-warranty goods, and nothing sold above MRP. Item photos must be real photos of the item on offer, with no people's faces.",
     rentals: "Rentals: only places you own or may rent out, true photos and rent, no discrimination against tenants, and \"Rented out\" as soon as it's taken.",
-    ads: "Local ads: discount offers only, one ad for your whole plan, and it can't be changed once posted. No political, religious, adult, betting or gambling ads, and no ads for anyone else's business.",
+    ads: "Local ads: discount offers only, one ad for your whole plan, and it can't be changed once posted. Item photos must be real photos of what's on discount, with no people's faces. No political, religious, adult, betting or gambling ads, and no ads for anyone else's business.",
     bus: "Bus tickets: only real seats on buses you are licensed to sell, with the real departure time and price; update seats left and end the offer if the trip is cancelled.",
     other: "Nothing that needs a licence you don't have.",
   },

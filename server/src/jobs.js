@@ -8,7 +8,8 @@ import { deleteHistoryFiles, moveOldHistory } from "./history.js";
 import { sendTestAlert, watchLoad } from "./loadwatch.js";
 import { clearCache } from "./cache.js";
 import { PLAN_END_SQL } from "./plans.js";
-import { cleanOrphanFiles, deleteUserFiles } from "./userfiles.js";
+import { cleanOrphanFiles, deleteUserFiles, offerPhotoInUse } from "./userfiles.js";
+import { deleteFile } from "./storage.js";
 
 // Ended offers leave the live offers table at once: they are copied to offer_archive (the partner's History, with
 // views and lead counts) and deleted. Customers never see old offers; leads keep their own copy of the offer title.
@@ -16,14 +17,33 @@ export async function archiveEnded() {
   return tx(async (c) => {
     const r = await c.query(
       `WITH old AS (DELETE FROM offers o WHERE o.ends_at <= now() OR o.status <> 'live' RETURNING o.*)
-       INSERT INTO offer_archive (id, owner_id, business_name, city, state, city_key, title, category, emoji, orig_price, price, views, leads, status, created_at, ends_at, items)
+       INSERT INTO offer_archive (id, owner_id, business_name, city, state, city_key, title, category, emoji, orig_price, price, views, leads, status, created_at, ends_at, items, item_photos)
        SELECT old.id, old.owner_id, b.name, b.city, b.state, b.city_key, old.title, old.category, old.emoji, old.orig_price, old.price, old.views,
               (SELECT count(*) FROM leads l WHERE l.offer_id = old.id), old.status, old.created_at, least(old.ends_at, now()),
-              coalesce((SELECT string_agg((i->>'n') || ' ' || (i->>'a') || '>' || (i->>'p'), '; ') FROM jsonb_array_elements(old.items) i), '')
+              coalesce((SELECT string_agg((i->>'n') || ' ' || (i->>'a') || '>' || (i->>'p'), '; ') FROM jsonb_array_elements(old.items) i), ''),
+              (SELECT jsonb_agg(jsonb_build_object('n', i->>'n', 'c', i->'ph'->>'c', 'f', i->'ph'->>'f')) FROM jsonb_array_elements(old.items) i WHERE i ? 'ph')
        FROM old JOIN businesses b ON b.id = old.owner_id
        ON CONFLICT (id) DO NOTHING`);
     return r.rowCount;
   });
+}
+
+// Offer photos are kept 7 days after the offer ends (so "Post again" can reuse them), then deleted. A file is only
+// deleted when no live offer and no archive row from the last 7 days still uses it (a re-posted offer shares the files).
+export const OFFER_PHOTO_DAYS = 7;
+export async function dropOldOfferPhotos() {
+  const ago = "now() - make_interval(days => $1)";
+  const old = await many(
+    `SELECT DISTINCT unnest(ARRAY[x->>'c', x->>'f']) AS ref FROM offer_archive a, jsonb_array_elements(a.item_photos) x
+     WHERE a.item_photos IS NOT NULL AND a.ends_at < ${ago}`, [OFFER_PHOTO_DAYS]);
+  await q(`UPDATE offer_archive SET item_photos = NULL WHERE item_photos IS NOT NULL AND ends_at < ${ago}`, [OFFER_PHOTO_DAYS]);
+  let deleted = 0;
+  for (const { ref } of old) {
+    if (!ref || (await offerPhotoInUse(ref))) continue;
+    await deleteFile(ref).catch(() => {});
+    deleted++;
+  }
+  return { photosDeleted: deleted };
 }
 
 export function registerJobs() {
@@ -78,10 +98,10 @@ export function registerJobs() {
   // rentals: end listings whose days ran out; delete their photos and video 7 days after they ended
   schedule("expire-rentals", { every: 600000 }, async () => { await expireRentals(); });
 
+  // offer photos: kept 7 days after the offer ended (for "Post again"), then deleted from R2
   schedule("drop-ended-photos", { every: 600000 }, async () => {
-    const r = await q(`WITH ended AS (UPDATE offers SET has_photo = false WHERE has_photo AND (ends_at < now() OR status <> 'live') RETURNING id)
-                       DELETE FROM offer_photos p USING ended WHERE p.offer_id = ended.id`);
-    return { photosDeleted: r.rowCount };
+    await q("DELETE FROM offer_photos p USING offers o WHERE p.offer_id = o.id AND (o.ends_at < now() OR o.status <> 'live')"); // old in-database photos
+    return dropOldOfferPhotos();
   });
 
   // Nightly, 02:30 India time: archive anything left over, move partner history older than 7 days to R2, then

@@ -1655,3 +1655,63 @@ test("shop location: a GPS point sent at registration is kept as it is", async (
   const b = (await p.get("/api/business")).data;
   assert.equal(b.lat, 15.478912); assert.equal(b.lng, 78.483601);
 });
+
+test("offer photo: shrunk pictures upload, only the partner's own files can be posted, kept 7 days then deleted", async () => {
+  const p = client("partner"); await p.login("owner@test.lastpick.in");
+  { // earlier tests used up today's posts: clear them so this test can post
+    const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
+    const pool = new Pool({ connectionString: DB });
+    await pool.query("DELETE FROM offers WHERE owner_id = (SELECT id FROM users WHERE email = 'owner@test.lastpick.in')");
+    await pool.query("DELETE FROM offer_archive WHERE owner_id = (SELECT id FROM users WHERE email = 'owner@test.lastpick.in')");
+    // photos are for Fashion, Home appliances and Local ads: make this test partner a Fashion shop
+    await pool.query("UPDATE businesses SET category = 'fashion', categories = '{fashion}' WHERE id = (SELECT id FROM users WHERE email = 'owner@test.lastpick.in')");
+    await pool.end();
+  }
+  const tiny = "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
+  // wrong kind of file, or too big: refused
+  assert.equal((await p.post("/api/owner/offer-photo", { card: "data:image/png;base64,AAAA", full: tiny })).status, 400);
+  assert.equal((await p.post("/api/owner/offer-photo", { card: tiny, full: "data:image/webp;base64," + "A".repeat(200000) })).status, 400);
+  // a customer can't upload
+  const c = client("customer"); await c.login("customer@test.lastpick.in");
+  assert.notEqual((await c.post("/api/owner/offer-photo", { card: tiny, full: tiny })).status, 200);
+  const up = await p.post("/api/owner/offer-photo", { card: tiny, full: tiny });
+  assert.equal(up.status, 200, JSON.stringify(up.data));
+  assert.match(up.data.photo.card, /^(db|r2):offers\/[0-9a-f-]{36}\/card-[a-z0-9]+-[0-9a-f]+\.webp$/);
+  assert.match(up.data.photo.full, /^(db|r2):offers\/[0-9a-f-]{36}\/full-/);
+  // someone else's file (or a made-up path) can't be attached to an offer
+  const fake = { card: "db:offers/00000000-0000-0000-0000-000000000000/card-abc-0123456789ab.webp", full: up.data.photo.full };
+  const bad = await p.post("/api/owner/offers", { title: "Clearance sale", category: "fashion", endsAt: Date.now() + 20 * 60000,
+    items: [{ n: "Branded bag", a: 3500, p: 1750, ph: fake }] });
+  if (bad.status === 412 || (bad.status === 409 && /offers a day/.test(bad.data?.error || "")) || (bad.status === 400 && /same day only/.test(bad.data?.error || ""))) return;
+  assert.equal(bad.status, 400, JSON.stringify(bad.data));
+  const r = await p.post("/api/owner/offers", { title: "Clearance sale", category: "fashion", endsAt: Date.now() + 20 * 60000,
+    items: [{ n: "Branded bag", a: 3500, p: 1750, ph: up.data.photo }, { n: "Footwear", a: 1200, p: 840 }] });
+  if (r.status === 412 || (r.status === 409 && /offers a day/.test(r.data?.error || "")) || (r.status === 400 && /same day only/.test(r.data?.error || ""))) return;
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const mine = (await p.get("/api/owner/offers")).data.find((o) => o.id === r.data.id);
+  assert.equal(mine.hasPhoto, true);
+  assert.deepEqual(mine.items[0].ph, up.data.photo, "the partner gets the references back for Post again");
+  assert.equal(mine.items[1].ph, undefined);
+  await p.post(`/api/owner/offers/${r.data.id}/end`);
+
+  // archived with the photo; 8 days later the photo references and files are gone
+  const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
+  const pool = new Pool({ connectionString: DB });
+  try {
+    const { archiveEnded, dropOldOfferPhotos } = await import("../src/jobs.js");
+    const { closePools } = await import("../src/db.js");
+    await archiveEnded();
+    const hist = (await p.get("/api/owner/archive")).data.find((h) => h.id === r.data.id);
+    assert.equal(hist?.photos?.[0]?.n, "Branded bag", "History keeps the photo for Post again");
+    assert.equal(hist.photos[0].full, up.data.photo.full);
+    await pool.query("UPDATE offer_archive SET ends_at = now() - interval '8 days' WHERE id = $1", [r.data.id]);
+    await dropOldOfferPhotos();
+    const row = (await pool.query("SELECT item_photos FROM offer_archive WHERE id = $1", [r.data.id])).rows[0];
+    assert.equal(row.item_photos, null);
+    if (up.data.photo.full.startsWith("db:")) {
+      const left = (await pool.query("SELECT count(*)::int AS n FROM stored_files WHERE key = ANY($1)", [[up.data.photo.card.slice(3), up.data.photo.full.slice(3)]])).rows[0].n;
+      assert.equal(left, 0, "the files are deleted");
+    }
+    await closePools(); // the jobs module opened its own database connection in this test process
+  } finally { await pool.end(); }
+});

@@ -12,6 +12,12 @@ import {
   POSTING_HOURS, closingTimeIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, postsPerDay, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
 } from "../util.js";
 import { locateShop } from "../geocode.js";
+import { newKey, offerPhotoUrl, saveFile } from "../storage.js";
+
+// item photos: only Fashion, Home appliances and Local ads (one photo per item, up to 6 an offer)
+const OFFER_PHOTO_CATEGORIES = (cat) => ["fashion", "appliances", "ads"].includes(cat);
+const OFFER_PHOTOS_MAX = 6;
+const OFFER_PHOTO_MAX = { card: 60000, full: 170000 }; // data URL length: about 45 KB and 125 KB
 
 // sale line types for shops (fashion, appliances). fixed = the discount the type itself means.
 const SALE_TYPES = { flat: {}, upto: {}, b1g1: { fixed: 50 }, b2g1: { fixed: 33 }, exchange: {}, emi: {} };
@@ -136,8 +142,29 @@ export function partnerRoutes(r) {
   r.get("/api/owner/offers", async (ctx) => {
     const u = needUser(ctx);
     const free = await freeMode();
-    const rows = await many(`SELECT ${offerSelect(free)} FROM offers o JOIN businesses b ON b.id = o.owner_id WHERE o.owner_id = $1 ORDER BY o.created_at DESC LIMIT 200`, [u.id]);
-    return rows.map(mapOffer);
+    const rows = await many(`SELECT ${offerSelect(free)}, o.photo_ref FROM offers o JOIN businesses b ON b.id = o.owner_id WHERE o.owner_id = $1 ORDER BY o.created_at DESC LIMIT 200`, [u.id]);
+    // the partner's own offers carry their photo references, so "Post again" can reuse the photo
+    return rows.map((r) => { const o = mapOffer(r); return { ...o, items: o.items.map((it, i) => (r.items?.[i]?.ph ? { ...it, ph: { card: r.items[i].ph.c, full: r.items[i].ph.f } } : it)) }; });
+  });
+
+  // ---------- offer photo (one per offer, optional) ----------
+  // The phone shrinks the photo first and sends two small pictures: "card" (~480 px, lists) and "full" (~900 px, offer page).
+  // They're saved under offers/<partner id>/ in R2 and the post form keeps the two references until the offer is posted.
+  r.post("/api/owner/offer-photo", async (ctx) => {
+    const u = needUser(ctx);
+    needConsent(u, "partner");
+    const b = await one("SELECT status, category FROM businesses WHERE id = $1", [u.id]);
+    if (!b || b.status !== "verified") throw denied("Only verified partners can post");
+    if (!OFFER_PHOTO_CATEGORIES(b.category)) throw bad("Photos aren't used for this kind of offer");
+    const d = ctx.body || {};
+    const card = String(d.card || ""), full = String(d.full || "");
+    for (const [x, max] of [[card, OFFER_PHOTO_MAX.card], [full, OFFER_PHOTO_MAX.full]])
+      if (!/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(x) || x.length > max) throw bad("That photo couldn't be used. Please pick it again.");
+    await limit(u.id, "offerPhoto", 40, 86400, "Too many photos today. Try again tomorrow.");
+    const ext = (x) => (x.startsWith("data:image/webp") ? "webp" : "jpg");
+    const cardRef = await saveFile(`offers/${u.id}/` + newKey("card", ext(card)), card);
+    const fullRef = await saveFile(`offers/${u.id}/` + newKey("full", ext(full)), full);
+    return { photo: { card: cardRef, full: fullRef }, cardUrl: offerPhotoUrl(cardRef), fullUrl: offerPhotoUrl(fullRef) };
   });
 
   r.post("/api/owner/offers", async (ctx) => {
@@ -174,6 +201,7 @@ export function partnerRoutes(r) {
       const it = { n: cleanItemName(x?.n ?? x?.name), a: Number(x?.a ?? x?.actual), p: Number(x?.p ?? x?.price) };
       const qty = cleanItemName(x?.q ?? x?.qty ?? "", 30); // optional: "10 plates", "3 rooms", "100 bags"
       if (qty) it.q = qty;
+      if (x?.ph && (x.ph.card || x.ph.c)) it.ph = { c: x.ph.card ?? x.ph.c, f: x.ph.full ?? x.ph.f }; // checked below
       return it;
     }) : [];
     // Bus tickets: routes instead of items (up to 6): from, to, departure (today or within 24 hours), seats left, prices.
@@ -262,8 +290,21 @@ export function partnerRoutes(r) {
       if (!(endsAt > Date.now()) || endsAt > closingTimeIST(category))
         throw bad(`Offers are for the same day only: they must end by ${allDay ? "12 midnight" : "11 PM"} (India time)`);
     }
-    // No photo uploads: offers show their category icon. Keeps every reply small and the bill low.
-    const photoThumb = null, photo = null;
+    // Item photos (Fashion, Home appliances, Local ads): each item may carry the two references from
+    // POST /api/owner/offer-photo (or from a past offer, for "Post again"). They must be this partner's own files.
+    // The offer card shows the first item's photo; without photos, the category picture as before.
+    let photoThumb = null, photoRef = null;
+    const mine = (ref) => typeof ref === "string" && new RegExp(`^(r2|db):offers/${u.id}/(card|full)-[a-z0-9]+-[0-9a-f]+\\.(webp|jpg)$`).test(ref);
+    const withPhoto = items.filter((it) => it.ph);
+    if (withPhoto.length) {
+      if (!OFFER_PHOTO_CATEGORIES(category)) for (const it of withPhoto) delete it.ph; // other categories: no photos (ignored)
+      else {
+        if (withPhoto.length > OFFER_PHOTOS_MAX) throw bad(`Add up to ${OFFER_PHOTOS_MAX} photos`);
+        for (const it of withPhoto) if (!mine(it.ph.c) || !mine(it.ph.f)) throw bad(`${it.n}: that photo can't be used. Please add it again.`);
+        photoThumb = withPhoto[0].ph.c; photoRef = withPhoto[0].ph.f;
+      }
+    }
+    const photo = null; // old in-database photos are no longer made
 
     await limit(u.id, "offer", 30, 86400);
     const result = await tx(async (c) => {
@@ -278,11 +319,11 @@ export function partnerRoutes(r) {
         throw precondition("Your ad is already live. You can post a new ad when your plan ends.");
       if (!adPlan && today >= perDay) throw precondition(`You can post ${perDay === 1 ? "1 ad" : `${perDay} offers`} a day. Your posts reset at 12 midnight${runs24x7(category) ? "" : "; posting opens at 4 AM"}.`);
       const { rows } = await c.query(
-        `INSERT INTO offers (owner_id, title, description, category, emoji, photo_thumb, has_photo, orig_price, price, quantity, ends_at, flags, items, festival, starts_at, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) RETURNING id`,
-        [u.id, title, str(d.description, 1000), category, str(d.emoji, 8) || "📦", photoThumb, !!photo, hiring ? price : origPrice, price, str(d.quantity, 60),
+        `INSERT INTO offers (owner_id, title, description, category, emoji, photo_thumb, has_photo, orig_price, price, quantity, ends_at, flags, items, festival, starts_at, status, photo_ref)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`,
+        [u.id, title, str(d.description, 1000), category, str(d.emoji, 8) || "📦", photoThumb, !!photoRef, hiring ? price : origPrice, price, str(d.quantity, 60),
           new Date(endsAt), [...(!hiring && 1 - price / origPrice >= 0.9 ? ["very-high-discount"] : []), ...(adPlan ? ["plan-ad"] : []), ...(foodType ? [foodType] : [])], JSON.stringify(items),
-          festival, startsAt ? new Date(startsAt) : null, startsAt ? "scheduled" : "live"]);
+          festival, startsAt ? new Date(startsAt) : null, startsAt ? "scheduled" : "live", photoRef]);
       if (photo) await c.query("INSERT INTO offer_photos (offer_id, data) VALUES ($1, $2)", [rows[0].id, photo]);
       return { id: rows[0].id, postsLeftToday: adPlan ? 0 : perDay - today - 1, ...(adPlan ? { endsAt } : {}) };
     });
@@ -363,6 +404,8 @@ export function partnerRoutes(r) {
     return rows.map((a) => ({
       id: a.id, title: a.title, category: a.category, emoji: a.emoji, origPrice: Number(a.orig_price), price: Number(a.price),
       views: a.views, leads: a.leads, items: a.items || "", status: a.status, createdAt: ms(a.created_at), endsAt: ms(a.ends_at),
+      // item photos kept 7 days after the offer ended, for "Post again" (matched to the items by name)
+      photos: (a.item_photos || []).filter((x) => x.c && x.f).map((x) => ({ n: x.n, card: x.c, full: x.f, cardUrl: offerPhotoUrl(x.c) })),
     }));
   });
 

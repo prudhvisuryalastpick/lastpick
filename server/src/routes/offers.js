@@ -4,6 +4,7 @@ import { cached } from "../cache.js";
 import { many, one, q, rmany, rone } from "../db.js";
 import { freeMode, planActive } from "../plans.js";
 import { limit } from "../ratelimit.js";
+import { offerPhotoUrl } from "../storage.js";
 import { audit, mapOffer, needConsent, offerSelect, offerSummary, visibleSql } from "../shared.js";
 import { ALWAYS_OPEN, BUSINESS_HOURS, runs24x7, bad, denied, isNight, needUuid, notFound, precondition, str } from "../util.js";
 
@@ -78,8 +79,13 @@ async function areaFeed(query) {
 export function offerViewRoutes(r) {
   // logged in only (customers, partners and staff); a shared link asks the person to log in first
   r.get("/api/offers/:id", async (ctx) => { needUser(ctx); return offerFor(ctx, ctx.params.id); });
-  // photos are switched off (no uploads); kept so older app versions get an empty answer
-  r.get("/api/offers/:id/photo", async () => ({ photo: null }));
+  // the offer's full-size photo (the lists use the small card picture); same rules as the offer page
+  r.get("/api/offers/:id/photo", async (ctx) => {
+    needUser(ctx);
+    const o = await offerFor(ctx, ctx.params.id);
+    const row = await one("SELECT photo_ref FROM offers WHERE id = $1", [o.id]);
+    return { photo: offerPhotoUrl(row?.photo_ref) };
+  });
 }
 
 export function offerRoutes(r) {
