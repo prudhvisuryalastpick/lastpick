@@ -583,9 +583,15 @@ test("working hours: 4 AM – 11 PM for every category (hotels and bus tickets t
   // the night server: nothing is listed after 11 PM (hotels and bus tickets too), and numbers can't be revealed
   const n = client("night");
   await n.login("customer@test.lastpick.in");
-  const nightRes = (await n.get("/api/offers?lat=12.97&lng=77.60&radius=5")).data;
+  const nightGet = await n.get("/api/offers?lat=12.97&lng=77.60&radius=5");
+  assert.equal(nightGet.status, 200, "the night feed must answer, not fail: " + JSON.stringify(nightGet.data));
+  const nightRes = nightGet.data;
   const feed = Array.isArray(nightRes) ? nightRes : nightRes?.offers || [];
   assert.equal(feed.length, 0, JSON.stringify(nightRes));
+  // logged out at night: the live count answers 0 (an empty always-open list once made this an SQL error)
+  const nightCount = await client("night").get("/api/live-count?lat=12.97&lng=77.60&radius=30");
+  assert.equal(nightCount.status, 200, JSON.stringify(nightCount.data));
+  assert.equal(nightCount.data.total, 0);
   assert.equal((await n.get("/api/config")).data.night, true);
   // radius 6: a fresh (uncached) list, so no offer removed by an earlier test is picked
   const dayC = await viewer();

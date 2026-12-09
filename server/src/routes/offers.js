@@ -25,11 +25,13 @@ async function offerFor(ctx, id) {
   return o;
 }
 
-// After working hours only hotels and local ads stay listed.
-const hoursSql = () => (isNight() ? `o.category IN (${ALWAYS_OPEN.map((c) => `'${c}'`).join(", ")})` : "true");
+// After working hours only the ALWAYS_OPEN categories stay listed (none since Dec 2026: every category closes at 11 PM).
+// An empty list must not become "IN ()", which is invalid SQL and broke the night feed.
+const hoursSql = () => (!isNight() ? "true"
+  : ALWAYS_OPEN.length ? `o.category IN (${ALWAYS_OPEN.map((c) => `'${c}'`).join(", ")})` : "false");
 function needOpen(o) {
   if (isNight() && !runs24x7(o.category)) {
-    const e = precondition(`This business is closed for the night. Contact them after ${BUSINESS_HOURS.open} AM. Hotels and local ads stay open 24×7.`);
+    const e = precondition(`This business is closed for the night. Offers open again at ${BUSINESS_HOURS.open} AM.`);
     e.code = "closed_for_night";
     throw e;
   }
