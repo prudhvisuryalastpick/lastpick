@@ -1538,8 +1538,24 @@ test("Andhra Pradesh and Telangana only: new shops elsewhere are refused", async
   const shop = { name: "Kurnool Sweets", category: "bakery", phone: "9811155583", address: "Main road", city: "Kurnool", lat: 15.83, lng: 78.04 };
   const blr = await p.put("/api/business", { ...shop, state: "Karnataka", pincode: "560038", lat: 12.97, lng: 77.64 });
   assert.equal(blr.status, 400); assert.match(blr.data.error, /Andhra Pradesh and Telangana/);
-  assert.equal((await p.put("/api/business", { ...shop, state: "Andhra Pradesh", pincode: "518001" })).status, 200);
+  const kb = await p.put("/api/business", { ...shop, state: "Andhra Pradesh", pincode: "518001" });
+  assert.equal(kb.status, 200);
   assert.equal((await sa.post("/api/admin/settings", { servedStates: [] })).status, 200);
+  // KYC done → posts free for 30 days; on day 31 posting asks for a plan
+  assert.equal((await sa.post(`/api/admin/businesses/${kb.data.id}/status`, { status: "verified", note: "ok" })).status, 200);
+  assert.equal((await p.post("/api/consent", { kind: "partner", version: TERMS_V, ...fullConsent({ items: ["partner"] }) })).status, 200);
+  const deal = { title: "Evening laddus", category: "bakery", origPrice: 200, price: 120, endsAt: soon(120) };
+  const day1 = await p.post("/api/owner/offers", deal);
+  assert.equal(day1.status, 200, "free days let a new partner post: " + JSON.stringify(day1.data));
+  const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
+  const pool = new Pool({ connectionString: DB });
+  try {
+    await pool.query("UPDATE businesses SET trial_ends_at = now() - interval '1 minute' WHERE id = $1", [kb.data.id]);
+    await pool.query("UPDATE offers SET created_at = now() - interval '2 days' WHERE owner_id = $1", [kb.data.id]);
+  } finally { await pool.end(); }
+  const day31 = await p.post("/api/owner/offers", { ...deal, title: "Morning laddus" });
+  assert.equal(day31.status, 403, "after the 30 free days a plan is needed: " + JSON.stringify(day31.data));
+  assert.match(day31.data.error, /free month has ended/);
 });
 
 test("database load alert: 70% for 30 min warns once a day, 85% for 10 min is urgent", async () => {

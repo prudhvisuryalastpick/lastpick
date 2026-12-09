@@ -96,7 +96,7 @@ export function StickerHero({ top, liveCount, onOpen, counts, slides = CUSTOMER_
   const s = slides[order[k]];
   const partner = variant === "partner";
   return (
-    <section className={"shero" + (variant ? " " + variant : "") + (totals ? " with-totals" : "")} aria-label={partner ? "LastPick Partner" : "Today's deals"}>
+    <section className={"shero" + (variant ? " " + variant : "") + (totals ? " with-totals" : "") + (!totals && !counts?.length ? " no-foot" : "")} aria-label={partner ? "LastPick Partner" : "Today's deals"}>
       <div className="rays" aria-hidden="true">{[18, 28, 40, 55, 66].map((x, i) => <span key={i} style={{ left: x + "%", width: [60, 26, 90, 30, 70][i] }} />)}</div>
       <div className="bubbles" aria-hidden="true">{Array.from({ length: 14 }, (_, i) => <span key={i} style={{ left: (i * 37) % 100 + "%", top: 40 + ((i * 53) % 60) + "%", width: [8, 12, 18, 10, 24, 14][i % 6], height: [8, 12, 18, 10, 24, 14][i % 6], animationDelay: (i * 0.8) % 9 + "s" }} />)}</div>
       {top}

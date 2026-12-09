@@ -1547,3 +1547,6 @@ input.op.bad { border-color: #C0392B !important; background: #FDECEC !important;
 @keyframes srRun { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) { .servedrun .sr-track { animation: none; } }
 .servedhint { display: block; margin-top: 4px; }
+/* no totals or counts under the banner card (Dec 2026): the card sits at the bottom of the banner */
+.shero.no-foot .shero-card { bottom: 12px; }
+@media (min-width: 760px) { .shero.no-foot .shero-card { bottom: 24px; } }
