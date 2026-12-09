@@ -5,7 +5,7 @@ import { BIZ_TYPE_KEY } from "./auth.jsx";
 import { ContactCard } from "./contactus.jsx";
 import { SectionHead } from "./customer.jsx";
 import { IconSticker, PhotoSticker, StickerHero } from "./hero.jsx";
-import { InstallTopButton, JoinedTicker, IndiaTotals, PlayCard, PRICE_GROUPS, QuoteStrip, Sheet, SocialLinks, useStats, priceGroupOf } from "../components.jsx";
+import { ServedStates, InstallTopButton, JoinedTicker, IndiaTotals, PlayCard, PRICE_GROUPS, QuoteStrip, Sheet, SocialLinks, useStats, priceGroupOf } from "../components.jsx";
 import { IS_NATIVE, PLANS, PLAY_URLS, packCompare, perDay } from "../lib/config.js";
 import { rupee } from "../lib/format.js";
 import { HOME_TILES, Icon, catStyle } from "../lib/icons.jsx";
@@ -32,7 +32,7 @@ const SLIDES = [
     art: [["brush", "#FDE7F3", "#A3245E"], ["star", "#FCE7F3", "#BE185D"], ["spark", "#FFE4E6", "#BE123C"], ["phone", "#DCFCE7", "#15803D"]] },
   { cat: "farm", tag: "For farmers", title: "Sell today's\nharvest, today", sub: "Add your vegetables and fruit with prices. Buyers nearby call you.",
     art: [["leaf", "#DCFCE7", "#15803D"], ["bag", "#FEF3C7", "#92400E"], ["rupeeSave", "#DCFCE7", "#15803D"], ["phone", "#FFEDD5", "#9A3412"]] },
-  { cat: "ads", tag: "Local ads", title: "Tell your street\nwhat's new", sub: "Post a local ad for today. People within 30 km see it.",
+  { cat: "ads", tag: "Other discounts", title: "Any discount,\nnear you", sub: "Events, classes, services: post today's discount. People within 30 km see it.",
     art: [["megaphone", "#FFEDD5", "#9A3412"], ["store", "#FEF3C7", "#92400E"], ["place", "#CCFBF1", "#0F766E"], ["heart", "#FCE7F3", "#BE185D"]] },
 ].map((x) => ({ ...x, cta: "Create free account" }));
 
@@ -61,6 +61,7 @@ export function PartnerLanding() {
       <StickerHero top={top} variant="partner" slides={closed ? SLIDES.map((x) => ({ ...x, cta: "Log in" })) : SLIDES} badge="NO · COMMISSION · VERIFIED · " badgeIcon="check" onOpen={(type) => join(type)}
         pill={<a className="pill light" href="#/guide">Watch 1-min guide</a>}
         totals={stats ? <IndiaTotals stats={stats} glass /> : null} />
+      <ServedStates partner />
       <QuoteStrip variant="inline" partner />
       {stats?.joined?.length > 0 && <JoinedTicker joined={stats.joined} />}
       <SectionHead title={noPay ? "Who it's for" : "Who it's for · tap to see the plan"} />

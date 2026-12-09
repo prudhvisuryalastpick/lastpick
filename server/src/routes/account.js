@@ -21,6 +21,7 @@ import { log } from "../log.js";
 import { freeMode, customersFree } from "../plans.js";
 import { maintenanceNow } from "../maintenance.js";
 import { noticesNow, releaseUploaded } from "../notices.js";
+import { servedStatesNow } from "./partner.js";
 import { resolveMapLink } from "../maplink.js";
 import { RELEASE_TOKEN } from "../config.js";
 import { paymentsOn } from "./payments.js";
@@ -522,7 +523,7 @@ export function accountRoutes(r) {
     return releaseUploaded(String(ctx.body?.app || ""), ctx.body?.version);
   });
   r.get("/api/config", async () => ({
-    freeMode: await freeMode(), customersFree: await customersFree(), maintenance: await maintenanceNow(), notices: await noticesNow(),
+    freeMode: await freeMode(), customersFree: await customersFree(), maintenance: await maintenanceNow(), notices: await noticesNow(), servedStates: await servedStatesNow(),
     categoryPhotos: categoryPhotoUrls(await getSetting("category_photos", {})), offerPhotos: offerPhotoUrls(await getSetting("category_photos", {})), offerLists: await getSetting("offer_lists", null), night: isNight(), hours: BUSINESS_HOURS, alwaysOpen: ALWAYS_OPEN, emailCodes: !!(MAIL_FROM && mailProvider()), phoneCodes: !!phoneChannel(), phoneChannel: phoneChannel(), phoneMode: phoneMode(), whatsappLogin: waLogin(), payments: paymentsOn(), googlePlay: googlePlayOn() && await playBillingOn(), partnerAppSignup: await partnerAppSignupOn(), packs: (await loadPacks(), packGroups()),
   }), { cache: "public, max-age=5" }); // short: a maintenance switch must reach the apps quickly
 

@@ -199,7 +199,7 @@ function rerate(db, businessId) {
   const rs = db.reviews.filter((r) => r.businessId === businessId && r.status === "published");
   b.rating = { avg: rs.length ? Math.round((rs.reduce((n, r) => n + r.rating, 0) / rs.length) * 10) / 10 : 0, count: rs.length };
 }
-const DEMO_PACKS = { shops: [{ days: 5, price: 119 }, { days: 15, price: 299 }, { days: 30, price: 499 }], rooms: [{ days: 15, price: 299 }, { days: 30, price: 599 }],
+const DEMO_PACKS = { shops: [{ days: 15, price: 299 }, { days: 30, price: 499 }], rooms: [{ days: 15, price: 299 }, { days: 30, price: 499 }],
   ads: [{ days: 5, price: 149 }, { days: 15, price: 349 }, { days: 30, price: 599 }], rentals: [{ days: 15, price: 249 }, { days: 30, price: 499 }] };
 const demoPlans = (db) => ({ ...DEMO_PACKS, ...(db?.settings?.plans || {}) });
 const settingsOut = (db) => ({ plans: demoPlans(db), planDefaults: DEMO_PACKS, singleDevice: db.settings?.singleDevice !== false, freeMode: !!db.settings?.freeMode, customerPass: !!db.settings?.customerPass,
@@ -502,7 +502,7 @@ export const api = {
     if (o.category !== "jobs" && !allowed.includes(o.category)) throw new Error("Your business can post only in its registered category. Every business can also post a job opening.");
     const allDay = runs24x7(o.category);
     const h = (Date.now() + 5.5 * H) % D / H;
-    if (!allDay && !(h >= 4 && h < 22.5)) throw new Error("Posting is open from 4 AM to 10:30 PM (India time). Hotels and local ads can post any time.");
+    if (!allDay && !(h >= 4 && h < 23)) throw new Error("Posting is open from 4 AM to 11 PM (India time).");
     // an offer is a list of items: its prices are the best item's (like the real server)
     // bus routes become items (from, to, departure, seats, prices), like the real server; the offer ends at the last bus
     if (Array.isArray(o.routes) && o.routes.length) {
@@ -778,6 +778,7 @@ export const api = {
     const b = db.businesses.find((x) => x.id === id);
     if (!b) throw new Error("Business not found");
     if (!s.canSee(b)) throw new Error("This business is outside your area");
+    if (status === "verified" && !b.trialEndsAt) b.trialEndsAt = Date.now() + 30 * 86400000; // 30 free days from KYC completion
     b.status = status; b.statusNote = note || "";
     save(db);
   },

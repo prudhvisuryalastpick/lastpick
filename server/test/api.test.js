@@ -100,6 +100,8 @@ before(async () => {
     const p2 = new Pool({ connectionString: DB });
     await p2.query(`INSERT INTO users SELECT (jsonb_populate_record(NULL::users, to_jsonb(u) || jsonb_build_object('id', gen_random_uuid(),
       'email', 'viewer@test.lastpick.in', 'phone', '+919999900005', 'name', 'Offer Viewer'))).* FROM users u WHERE email = 'customer@test.lastpick.in'`);
+    // the test shops are in Bengaluru: open registration to all of India here (one test checks the AP/TS-only rule)
+    await p2.query(`INSERT INTO app_settings (key, value) VALUES ('served_states', '[]') ON CONFLICT (key) DO UPDATE SET value = '[]'`);
     await p2.end();
   }
   const http = await import("node:http");
@@ -238,10 +240,9 @@ test("partner: business, verification, offers, daily limit", async () => {
   const list = await a.get("/api/admin/businesses?status=pending");
   assert.ok(list.data.some((x) => x.id === bizId));
   assert.equal((await a.post(`/api/admin/businesses/${bizId}/status`, { status: "verified", note: "ok" })).status, 200);
-  // no free version: verified, but no Business Pro yet, so no posting
-  const unpaid = await p.post("/api/owner/offers", { title: "Evening samosas", category: "food", foodType: "veg", origPrice: 100, price: 40, endsAt: ends });
-  assert.equal(unpaid.status, 403);
-  assert.match(unpaid.data.error, /Business Pro/);
+  // KYC done: 30 free days of Business Pro start now (Dec 2026)
+  const freeUntil = (await p.get("/api/business")).data.trialEndsAt;
+  assert.ok(freeUntil > Date.now() + 29.9 * 86400000 && freeUntil < Date.now() + 30.1 * 86400000, `30 free days after KYC (${freeUntil})`);
   // the partner pays (e.g. UPI) and a super admin activates Business Pro for 1 month
   const sa = client("admin");
   await sa.login("admin@test.lastpick.in");
@@ -555,7 +556,7 @@ test("own category only, everything ends the same day, no job openings", async (
   assert.equal(room.status, 200, JSON.stringify(room.data));
 });
 
-test("working hours: after 11 PM only hotels and local ads", async () => {
+test("working hours: 4 AM – 11 PM for every category (hotels and bus tickets too)", async () => {
   const { isNight, istHour, postingOpen } = await import("../src/util.js");
   const at = (h) => Date.UTC(2026, 10, 20, h, 0) - 5.5 * 3600000; // h o'clock India time
   assert.equal(istHour(at(23)), 23);
@@ -567,24 +568,24 @@ test("working hours: after 11 PM only hotels and local ads", async () => {
     assert.equal(isNight(at(4)), false);
     assert.equal(postingOpen(at(3)), false);
     assert.equal(postingOpen(at(4)), true);
-    assert.equal(postingOpen(at(22) + 29 * 60000), true);
-    assert.equal(postingOpen(at(22) + 30 * 60000), false); // last post 10:30 PM
+    assert.equal(postingOpen(at(22) + 59 * 60000), true); // posting till 11 PM
     assert.equal(postingOpen(at(23)), false);
   }
   {
     const { fixTitlePercent, runs24x7 } = await import("../src/util.js");
     assert.equal(fixTitlePercent("Haircut slots free this evening, 40% off", 80), "Haircut slots free this evening, 80% off");
     assert.equal(fixTitlePercent("Fresh cakes", 50), "Fresh cakes");
-    assert.ok(runs24x7("stay") && !runs24x7("travel") && !runs24x7("gym") && !runs24x7("combo") && !runs24x7("food"));
+    assert.ok(!runs24x7("stay") && !runs24x7("bus") && !runs24x7("ads") && !runs24x7("food"), "nothing runs 24×7 any more");
   }
   const cfg = await client("customer").get("/api/config");
-  assert.deepEqual(cfg.data.alwaysOpen, ["stay", "ads", "bus"]);
+  assert.deepEqual(cfg.data.alwaysOpen, []);
   assert.equal(cfg.data.night, false); // test servers run with OPEN_HOUR=0, CLOSE_HOUR=24
-  // the night server: hotels and travel still listed, the food offers hidden, and their numbers can't be revealed
+  // the night server: nothing is listed after 11 PM (hotels and bus tickets too), and numbers can't be revealed
   const n = client("night");
   await n.login("customer@test.lastpick.in");
-  const feed = (await n.get("/api/offers?lat=12.97&lng=77.60&radius=5")).data;
-  assert.ok(feed.length > 0 && feed.every((o) => ["stay", "ads", "bus"].includes(o.category)), JSON.stringify(feed.map((o) => o.category)));
+  const nightRes = (await n.get("/api/offers?lat=12.97&lng=77.60&radius=5")).data;
+  const feed = Array.isArray(nightRes) ? nightRes : nightRes?.offers || [];
+  assert.equal(feed.length, 0, JSON.stringify(nightRes));
   assert.equal((await n.get("/api/config")).data.night, true);
   // radius 6: a fresh (uncached) list, so no offer removed by an earlier test is picked
   const dayC = await viewer();
@@ -601,10 +602,11 @@ test("working hours: after 11 PM only hotels and local ads", async () => {
   fresh.token = su.data.token; // same database and sign-in secret, so the night server accepts it
   assert.equal((await fresh.get("/api/config")).data.customersFree, true);
   assert.equal((await client("customer").get("/api/config")).data.customersFree, false);
-  const stay = feed[0];
-  const rv = await fresh.post(`/api/offers/${stay.id}/reveal`);
-  assert.equal(rv.status, 200, JSON.stringify(rv.data));
-  assert.ok(rv.data.phone && rv.data.whatsapp === undefined, JSON.stringify(rv.data));
+  const dayFeed = (await dayC.get("/api/offers?lat=12.97&lng=77.60&radius=7")).data;
+  if (dayFeed.length) {
+    const rv = await fresh.post(`/api/offers/${dayFeed[0].id}/reveal`);
+    assert.equal(rv.data.code, "closed_for_night", "nothing can be revealed at night");
+  }
   assert.notEqual((await fresh.post("/api/payments/order", { plan: "customer" })).status, 200, "no Customer Pass to buy");
 });
 
@@ -624,13 +626,13 @@ test("no combos, automatic % in the title, 24-hour hotel offers", async () => {
   const cut = await p.post("/api/owner/offers", { title: "Chicken 65 plates, 40% off", category: "food", foodType: "nonveg", origPrice: 400, price: 80, endsAt: soon(30) });
   assert.equal(cut.status, 200, JSON.stringify(cut.data));
   assert.equal((await p.get("/api/offers/" + cut.data.id)).data.title, "Chicken 65 plates, 80% off");
-  // hotels end by 12 midnight the same day: an older app asking for 20 hours gets today's midnight
+  // hotels end by 11 PM the same day like everyone: an older app asking for 20 hours gets today's closing time
   const room = await p.post("/api/owner/offers", { title: "Rooms tonight and tomorrow", category: "stay", origPrice: 3000, price: 2000, endsAt: Date.now() + 20 * 3600000 });
   if (room.status !== 409) {
     assert.equal(room.status, 200, JSON.stringify(room.data));
     const { startOfDayIST } = await import("../src/util.js");
     const kept = (await p.get("/api/owner/offers")).data.find((x) => x.id === room.data.id);
-    assert.ok(kept.endsAt <= startOfDayIST(Date.now()) + 86400000, "ends by 12 midnight");
+    assert.ok(kept.endsAt <= startOfDayIST(Date.now()) + 86400000, "ends today");
     assert.equal(kept.endsAt % (30 * 60000), 0, "on the hour or half hour");
   }
 });
@@ -964,18 +966,19 @@ test("Razorpay: pay once, get 30 days; each payment counts once; wrong signature
   if (po.status === 200) assert.equal(po.data.amount, 49900);
   // partner packs: 5 days ₹99, 15 days ₹199 (any number of times); other lengths are refused; customers only 30 days
   if (po.status === 200) {
-    const p5 = await p.post("/api/payments/order", { plan: "owner", days: 5 });
-    assert.equal(p5.data.amount, 11900); assert.equal(p5.data.days, 5);
+    assert.equal((await p.post("/api/payments/order", { plan: "owner", days: 5 })).status, 400, "no 5-day pack since Dec 2026");
+    const p5 = await p.post("/api/payments/order", { plan: "owner", days: 15 });
+    assert.equal(p5.data.amount, 29900); assert.equal(p5.data.days, 15);
     const before = (await p.get("/api/me/subscriptions")).data.owner?.currentPeriodEnd || 0;
     const v5 = await p.post("/api/payments/verify", { orderId: p5.data.orderId, paymentId: "pay_P5", signature: sign(p5.data.orderId, "pay_P5") });
     assert.equal(v5.status, 200, JSON.stringify(v5.data));
     // a top-up adds the days after the current last day; a fresh plan counts today as Day 1
     const IST = 19800000, endOfIstDay = (t) => (Math.floor((t + IST) / 86400000) + 1) * 86400000 - IST - 1000;
-    const want = before > Date.now() ? endOfIstDay(before) + 5 * 86400000 : endOfIstDay(Date.now()) + 4 * 86400000;
-    assert.ok(Math.abs(v5.data.subscription.currentPeriodEnd - want) < 2000, "5 days added");
+    const want = before > Date.now() ? endOfIstDay(before) + 15 * 86400000 : endOfIstDay(Date.now()) + 14 * 86400000;
+    assert.ok(Math.abs(v5.data.subscription.currentPeriodEnd - want) < 2000, "15 days added");
     // one pack at a time: while this plan runs, only a top-up with the same pack is open
     const pk = v5.data.subscription.packDays;
-    const other = pk === 15 ? 5 : 15;
+    const other = pk === 15 ? 30 : 15;
     assert.equal((await p.post("/api/payments/order", { plan: "owner", days: other })).status, 409);
     assert.equal((await p.post("/api/payments/order", { plan: "owner", days: pk })).status, 200);
     assert.equal((await p.post("/api/payments/order", { plan: "owner", days: 7 })).status, 400);
@@ -1062,7 +1065,7 @@ test("admin filters by area and category; Business Pro day packs; maintenance of
   assert.equal((await a.get(`/api/admin/pincodes?state=${encodeURIComponent(pin.state)}`)).status, 200);
 
   // packs paid outside the app: 5, 15 or 30 days added to the current end date
-  const before = (await a.post(`/api/admin/businesses/${inPin[0].id}/plan`, { action: "pack", days: 5 })).data.planUntil;
+  const before = (await a.post(`/api/admin/businesses/${inPin[0].id}/plan`, { action: "pack", days: 30 })).data.planUntil;
   const after = (await a.post(`/api/admin/businesses/${inPin[0].id}/plan`, { action: "pack", days: 15 })).data.planUntil;
   assert.ok(before > Date.now() && Math.round((after - before) / 86400000) === 15);
   assert.equal((await a.post(`/api/admin/businesses/${inPin[0].id}/plan`, { action: "pack", days: 7 })).status, 400);
@@ -1307,7 +1310,7 @@ test("Google Play in the partner app: same packs, checked with Google, counted o
   const o = client("partner"); await o.login("owner@test.lastpick.in");
   // Google Play Billing stays off (no prices or buy buttons in the apps) until an admin switches it on
   assert.equal((await o.get("/api/config")).data.googlePlay, false);
-  assert.equal((await o.post("/api/payments/google/start", { plan: "owner", days: 5 })).status, 409);
+  assert.equal((await o.post("/api/payments/google/start", { plan: "owner", days: 15 })).status, 409);
   assert.equal((await a.get("/api/admin/settings")).data.playBilling, false);
   assert.equal((await a.post("/api/admin/settings", { playBilling: true })).data.playBilling, true);
   assert.equal((await o.get("/api/config")).data.googlePlay, true);
@@ -1316,44 +1319,44 @@ test("Google Play in the partner app: same packs, checked with Google, counted o
   assert.equal((await a.post("/api/admin/settings", { partnerAppSignup: false })).data.partnerAppSignup, false);
   assert.equal((await o.get("/api/config")).data.partnerAppSignup, false);
   // Admin → Plans: saved packs show in the app config; bad input is refused; null resets to the defaults
-  assert.deepEqual((await o.get("/api/config")).data.packs.rooms, [{ days: 15, price: 299 }, { days: 30, price: 599 }]);
+  assert.deepEqual((await o.get("/api/config")).data.packs.rooms, [{ days: 15, price: 299 }, { days: 30, price: 499 }]);
   assert.equal((await a.post("/api/admin/settings", { plans: { rooms: [{ days: 7, price: 0 }] } })).status, 400, "price must be at least 1");
   assert.equal((await a.post("/api/admin/settings", { plans: { rooms: [{ days: 7, price: 99 }, { days: 7, price: 150 }] } })).status, 400, "days must differ");
   const saved = await a.post("/api/admin/settings", { plans: { rooms: [{ days: 30, price: 549 }, { days: 7, price: 149 }] } });
   assert.equal(saved.status, 200);
   assert.deepEqual(saved.data.plans.rooms, [{ days: 7, price: 149 }, { days: 30, price: 549 }]);
   assert.deepEqual((await o.get("/api/config")).data.packs.rooms, [{ days: 7, price: 149 }, { days: 30, price: 549 }]);
-  assert.deepEqual((await o.get("/api/config")).data.packs.shops, [{ days: 5, price: 119 }, { days: 15, price: 299 }, { days: 30, price: 499 }], "other groups keep their defaults");
+  assert.deepEqual((await o.get("/api/config")).data.packs.shops, [{ days: 15, price: 299 }, { days: 30, price: 499 }], "other groups keep their defaults");
   assert.equal((await a.post("/api/admin/settings", { plans: null })).status, 200);
-  assert.deepEqual((await o.get("/api/config")).data.packs.rooms, [{ days: 15, price: 299 }, { days: 30, price: 599 }]);
+  assert.deepEqual((await o.get("/api/config")).data.packs.rooms, [{ days: 15, price: 299 }, { days: 30, price: 499 }]);
   await a.post("/api/admin/settings", { partnerAppSignup: true });
   // Business Pro packs follow the same rules as the website
   const bad = await o.post("/api/payments/google/start", { plan: "owner", days: 7 });
   assert.equal(bad.status, 400);
-  const st = await o.post("/api/payments/google/start", { plan: "owner", days: 5 });
+  const st = await o.post("/api/payments/google/start", { plan: "owner", days: 15 });
   assert.equal(st.status, 200, JSON.stringify(st.data));
-  assert.equal(st.data.productId, "business_pro_5d");
+  assert.equal(st.data.productId, "business_pro_15d");
   // Google reports the purchase (a license tester: purchaseType 0 = test)
-  gpPurchases.set("tok-owner-5", { productId: "business_pro_5d", purchaseState: 0, consumptionState: 0, purchaseType: 0, orderId: "GPA.1111", obfuscatedExternalAccountId: st.data.accountId, obfuscatedExternalProfileId: st.data.ref });
+  gpPurchases.set("tok-owner-5", { productId: "business_pro_15d", purchaseState: 0, consumptionState: 0, purchaseType: 0, orderId: "GPA.1111", obfuscatedExternalAccountId: st.data.accountId, obfuscatedExternalProfileId: st.data.ref });
   // someone else can't claim it
   const c = client("customer"); await c.post("/api/auth/login", { email: "freecust@test.lastpick.in", password: "longpassword" }).then((r) => { c.token = r.data.token; });
-  assert.notEqual((await c.post("/api/payments/google/confirm", { productId: "business_pro_5d", purchaseToken: "tok-owner-5" })).status, 200);
-  const ok = await o.post("/api/payments/google/confirm", { productId: "business_pro_5d", purchaseToken: "tok-owner-5" });
+  assert.notEqual((await c.post("/api/payments/google/confirm", { productId: "business_pro_15d", purchaseToken: "tok-owner-5" })).status, 200);
+  const ok = await o.post("/api/payments/google/confirm", { productId: "business_pro_15d", purchaseToken: "tok-owner-5" });
   assert.equal(ok.status, 200, JSON.stringify(ok.data));
   assert.equal(ok.data.paid, true);
   assert.equal(ok.data.subscription.plan, "owner");
   assert.ok(gpConsumed.includes("tok-owner-5"), "consumed so the pack can be bought again");
   const end1 = ok.data.subscription.currentPeriodEnd;
   // sending it again doesn't add more days
-  const again = await o.post("/api/payments/google/confirm", { productId: "business_pro_5d", purchaseToken: "tok-owner-5" });
+  const again = await o.post("/api/payments/google/confirm", { productId: "business_pro_15d", purchaseToken: "tok-owner-5" });
   assert.equal(again.data.subscription.currentPeriodEnd, end1);
   // a cancelled purchase adds nothing
-  const st2 = await o.post("/api/payments/google/start", { plan: "owner", days: 5 });
-  gpPurchases.set("tok-cancel", { productId: "business_pro_5d", purchaseState: 1, purchaseType: 0, obfuscatedExternalAccountId: st2.data.accountId, obfuscatedExternalProfileId: st2.data.ref });
-  assert.equal((await o.post("/api/payments/google/confirm", { productId: "business_pro_5d", purchaseToken: "tok-cancel" })).status, 400);
+  const st2 = await o.post("/api/payments/google/start", { plan: "owner", days: 15 });
+  gpPurchases.set("tok-cancel", { productId: "business_pro_15d", purchaseState: 1, purchaseType: 0, obfuscatedExternalAccountId: st2.data.accountId, obfuscatedExternalProfileId: st2.data.ref });
+  assert.equal((await o.post("/api/payments/google/confirm", { productId: "business_pro_15d", purchaseToken: "tok-cancel" })).status, 400);
   // pending (e.g. UPI not finished yet): nothing yet
-  gpPurchases.set("tok-pending", { productId: "business_pro_5d", purchaseState: 2, obfuscatedExternalAccountId: st2.data.accountId, obfuscatedExternalProfileId: st2.data.ref });
-  assert.equal((await o.post("/api/payments/google/confirm", { productId: "business_pro_5d", purchaseToken: "tok-pending" })).data.pending, true);
+  gpPurchases.set("tok-pending", { productId: "business_pro_15d", purchaseState: 2, obfuscatedExternalAccountId: st2.data.accountId, obfuscatedExternalProfileId: st2.data.ref });
+  assert.equal((await o.post("/api/payments/google/confirm", { productId: "business_pro_15d", purchaseToken: "tok-pending" })).data.pending, true);
   // a rental listing paid in the app goes live
   const me = (await o.get("/api/me")).data;
   await a.post(`/api/admin/businesses/${me.id}/category`, { category: "rentals", reason: "test: rentals in the app" });
@@ -1375,6 +1378,13 @@ test("bus tickets: up to 6 routes, offer ends at the last departure, seats can b
   const me = (await o.get("/api/me")).data;
   await a.post(`/api/admin/businesses/${me.id}/category`, { category: "bus", reason: "test: bus tickets" });
   await o.post("/api/auth/login", { email: "owner@test.lastpick.in", password: PASSWORD }).then((r) => { o.token = r.data.token; });
+  { // bus agencies post 3 a day like everyone (Dec 2026): lift today's limit used by earlier tests
+    const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
+    const pool = new Pool({ connectionString: DB });
+    await pool.query("UPDATE offers SET created_at = now() - interval '2 days' WHERE owner_id = $1", [me.id]);
+    await pool.query("UPDATE offer_archive SET created_at = now() - interval '2 days' WHERE owner_id = $1", [me.id]);
+    await pool.end();
+  }
   const H = 3600000, now = Date.now(), HALF = H / 2;
   const { startOfDayIST } = await import("../src/util.js");
   const midnight = startOfDayIST(now) + 24 * H;
@@ -1471,7 +1481,7 @@ test("admin: payment-received packs follow the partner's category; free days let
   const me = (await o.get("/api/me")).data;
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "ads", reason: "test packs" })).status, 200);
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "pack", days: 1 })).status, 400, "local ads: no 1-day pack (removed Dec 2026)");
-  assert.equal((await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "pack", days: 5 })).status, 200);
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "pack", days: 15 })).status, 200);
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "bus", reason: "test packs" })).status, 200);
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "pack", days: 5 })).status, 400, "bus agencies have no 5-day pack");
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "pack", days: 15 })).status, 200);
@@ -1483,33 +1493,53 @@ test("admin: payment-received packs follow the partner's category; free days let
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", foodType: "veg", reason: "test done" })).status, 200);
 });
 
-test("local ads: one ad for the whole plan, runs till the plan ends, nothing more after ending it early", async () => {
+test("other discounts (was local ads): post like every shop, 3 a day, ending by 11 PM, Business Pro prices", async () => {
   const a = client("admin"); await a.login("admin@test.lastpick.in");
   const o = client("partner"); await o.login("owner@test.lastpick.in");
   const me = (await o.get("/api/me")).data;
-  assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "ads", reason: "test: local ads plan" })).status, 200);
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "ads", reason: "test: other discounts" })).status, 200);
   await o.post("/api/auth/login", { email: "owner@test.lastpick.in", password: PASSWORD }).then((r) => { o.token = r.data.token; });
-  await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "end" });
-  // free launch mode doesn't count for local ads: a pack (or admin free days) is needed
-  const ad = { title: "Tuition admissions open", category: "ads", origPrice: 2000, price: 1499, endsAt: Date.now() + 3600000 };
-  const none = await o.post("/api/owner/offers", ad);
-  assert.ok([402, 403].includes(none.status), JSON.stringify(none.data));
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "pack", days: 15 })).status, 200);
-  const sub = (await o.get("/api/me")).data;
-  const r = await o.post("/api/owner/offers", ad);
+  const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
+  const pool = new Pool({ connectionString: DB });
+  await pool.query("UPDATE offers SET created_at = now() - interval '2 days' WHERE owner_id = $1", [me.id]); // lift today's post limit
+  await pool.query("UPDATE offer_archive SET created_at = now() - interval '2 days' WHERE owner_id = $1", [me.id]);
+  await pool.end();
+  const ad = (n) => ({ title: `Tuition admissions ${n}`, category: "ads", items: [{ n: "Maths tuition", a: 2000, p: 1499 }], endsAt: Date.now() + 3600000 });
+  const r = await o.post("/api/owner/offers", ad(1));
   assert.equal(r.status, 200, JSON.stringify(r.data));
   const mine = (await o.get("/api/owner/offers")).data.find((x) => x.id === r.data.id);
-  assert.ok(mine.endsAt > Date.now() + 13 * 86400000, "runs till the plan's last day, not just today");
-  // no second ad while it's live
-  const second = await o.post("/api/owner/offers", { ...ad, title: "Another ad" });
-  assert.equal(second.status, 409); assert.match(second.data.error, /live till/);
-  // ending it early: the remaining days are lost, no new ad on this plan
-  assert.equal((await o.post(`/api/owner/offers/${r.data.id}/end`, {})).status, 200);
-  const again = await o.post("/api/owner/offers", { ...ad, title: "Third ad" });
-  assert.equal(again.status, 409); assert.match(again.data.error, /already posted your ad for this plan/);
-  void sub;
+  const { startOfDayIST } = await import("../src/util.js");
+  assert.ok(mine.endsAt <= startOfDayIST(Date.now()) + 86400000, "ends today, not at the plan's end");
+  assert.equal(r.data.postsLeftToday, 2);
+  for (const n of [2, 3]) assert.equal((await o.post("/api/owner/offers", ad(n))).status, 200);
+  const fourth = await o.post("/api/owner/offers", ad(4));
+  assert.equal(fourth.status, 409); assert.match(fourth.data.error, /3 offers a day/);
+  // priced like every shop: the Business Pro packs (5 / 15 / 30 days)
+  const { packsFor } = await import("../src/routes/revenue.js");
+  assert.deepEqual(packsFor("owner", "ads").map((x) => x.days), packsFor("owner", "food").map((x) => x.days));
   await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "end" });
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", foodType: "veg", reason: "test done" })).status, 200);
+});
+
+test("Andhra Pradesh and Telangana only: new shops elsewhere are refused", async () => {
+  const sa = client("admin"); await sa.login("admin@test.lastpick.in");
+  assert.equal((await sa.post("/api/admin/settings", { servedStates: ["Andhra Pradesh", "Telangana"] })).status, 200);
+  assert.deepEqual((await client("customer").get("/api/config")).data.servedStates, ["Andhra Pradesh", "Telangana"]);
+  const { servedPlace } = await import("../src/routes/partner.js");
+  assert.equal(servedPlace("Telangana", "500072"), true);
+  assert.equal(servedPlace("Andhra Pradesh", "518501"), true);
+  assert.equal(servedPlace("Telangana", "518501"), false, "an AP pincode with Telangana picked");
+  assert.equal(servedPlace("Karnataka", "560038"), false);
+  // a brand-new partner in Bengaluru can't register; one in Kurnool can
+  const su = await client("partner").post("/api/auth/signup", { email: "kurnool@test.lastpick.in", password: "longpassword", name: "Kurnool Shop", phone: "9811155583", consent: fullConsent({ items: ["account", "partner"] }), photo: "data:image/jpeg;base64," + "A".repeat(400) });
+  assert.equal(su.status, 200, JSON.stringify(su.data));
+  const p = client("partner"); p.token = su.data.token;
+  const shop = { name: "Kurnool Sweets", category: "bakery", phone: "9811155583", address: "Main road", city: "Kurnool", lat: 15.83, lng: 78.04 };
+  const blr = await p.put("/api/business", { ...shop, state: "Karnataka", pincode: "560038", lat: 12.97, lng: 77.64 });
+  assert.equal(blr.status, 400); assert.match(blr.data.error, /Andhra Pradesh and Telangana/);
+  assert.equal((await p.put("/api/business", { ...shop, state: "Andhra Pradesh", pincode: "518001" })).status, 200);
+  assert.equal((await sa.post("/api/admin/settings", { servedStates: [] })).status, 200);
 });
 
 test("database load alert: 70% for 30 min warns once a day, 85% for 10 min is urgent", async () => {

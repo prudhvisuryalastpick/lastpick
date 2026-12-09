@@ -36,17 +36,15 @@ function PlansInner({ plan: initial }) {
   const [err, setErr] = useState("");
   const [paidSheet, setPaidSheet] = useState(null);
   const [runInstall, installUi] = useInstall();
-  // bus ticket agencies (24x7, 5 posts a day) have their own Business Pro prices
+  // bus ticket agencies and hotels have their own Business Pro prices; 3 posts a day 4 AM – 11 PM like everyone (Dec 2026)
   const busAgency = plan === "owner" && business?.category === "bus";
-  // rooms (hotels): same prices and limits as bus travels (24x7, 5 posts a day)
   const roomsPartner = plan === "owner" && business?.category === "stay";
-  const adsPartner = plan === "owner" && business?.category === "ads";
-  const p = busAgency ? { ...PLANS.owner, packs: BUS_PACKS, tagline: "Post 5 bus offers a day, 24×7", perPost: null, perDay: null,
-    perks: ["Post up to 5 offers a day, any time (24×7)", "Up to 6 routes per offer, each ends when its bus leaves", "Update seats left any time, free", "Customers call you directly, no commission"] }
-    : roomsPartner ? { ...PLANS.owner, packs: BUS_PACKS, tagline: "Post 5 room offers a day, 24×7", perPost: null, perDay: null,
-    perks: ["Post up to 5 offers a day, any time (24×7)", "Each offer runs till 12 midnight: tonight's rooms and deals", "Show the actual price and your offer price", "Guests call you directly, no commission"] }
-    : plan === "owner" && business?.category === "ads" ? { ...PLANS.owner, packs: ADS_PACKS, name: "Local ads", tagline: "1 ad, live for your whole plan", perPost: null, perDay: null,
-    perks: ["Post 1 ad any time; it stays live every day till your plan ends", "Only real discounts: show the actual price and your offer price", "Once posted, an ad can't be changed", "Customers near you call you directly"] } : PLANS[plan];
+  const adsPartner = false; // Other discounts (was Local ads) use the normal Business Pro plan
+  const p = busAgency ? { ...PLANS.owner, packs: BUS_PACKS, tagline: "Post 3 bus offers a day", perPost: null, perDay: null,
+    perks: ["Post up to 3 offers a day, 4 AM – 11 PM", "Up to 6 routes per offer, each ends when its bus leaves", "Update seats left any time, free", "Customers call you directly, no commission"] }
+    : roomsPartner ? { ...PLANS.owner, packs: BUS_PACKS, tagline: "Post 3 room offers a day", perPost: null, perDay: null,
+    perks: ["Post up to 3 offers a day, 4 AM – 11 PM", "Up to 6 rooms per offer, each ends by 11 PM", "Show the actual price and your offer price", "Guests call you directly, no commission"] }
+    : PLANS[plan];
   const s = subs?.[plan];
   // one pack at a time: while a plan runs, only its own pack is open (a top-up); the others wait till it ends
   const runPack = s?.active && s.packDays ? s.packDays : null;
@@ -111,7 +109,7 @@ function PlansInner({ plan: initial }) {
       <div className="packs">
         {p.packs.map((o, i) => {
           const cmp = packCompare(plan, o, p.packs), best = i === p.packs.length - 1, d = perDay(o);
-          const sub = p.packs.length === 1 ? "Post your discount offer · 24×7" : i === 0 ? `₹${d} a day · try it out` : best ? `Just ₹${d} a day` : `Under ₹${Math.ceil(d)} a day (₹${d})`;
+          const sub = p.packs.length === 1 ? "Post your discount offer" : i === 0 ? `₹${d} a day · try it out` : best ? `Just ₹${d} a day` : `Under ₹${Math.ceil(d)} a day (₹${d})`;
           const inactive = runPack && o.days !== runPack;
           return (
             <button key={o.days} type="button" className={"pack " + (o.days === opt.days ? "on" : "") + (inactive ? " inactive" : "")} aria-pressed={o.days === opt.days} aria-disabled={inactive || undefined}
@@ -136,7 +134,7 @@ function PlansInner({ plan: initial }) {
             ? "You already have access. You can buy a plan when your extra days end."
             : IS_NATIVE && !payOn ? "Plans can't be bought in the app right now. Please try again later." : plan === "owner" && business?.status !== "verified" ? "You can pay once we verify your business." : `Online payment is coming soon. Until then, write to ${SUPPORT_EMAIL} and we turn your plan on after you pay.`}</div>}
         <div className="note">{plan === "owner"
-          ? (adsPartner ? "Local ads are for partners we have verified." : busAgency ? "Business Pro for bus agencies we have verified: up to 5 offers a day, 24×7." : roomsPartner ? "Business Pro for hotels and lodges we have verified: up to 5 offers a day, 24×7." : "Business Pro is for business partners we have verified: up to 3 offers a day in your own category.")
+          ? (adsPartner ? "Local ads are for partners we have verified." : busAgency ? "Business Pro for bus agencies we have verified: up to 3 offers a day, 4 AM – 11 PM." : roomsPartner ? "Business Pro for hotels and lodges we have verified: up to 3 offers a day, 4 AM – 11 PM." : "Business Pro is for business partners we have verified: up to 3 offers a day in your own category.")
           : "Customer Pass: see businesses' numbers and contact them."} {APP_NAME} only connects customers and businesses; offers are paid to the business directly. <a className="link" href="#/refund">Refund policy</a></div>
       </div>
       {paidSheet && (
@@ -167,7 +165,7 @@ export function Help() {
         <h2>The owner didn't honour the offer</h2>
         <p>Open the offer and tap "Report this offer". Our team reviews every report and can remove offers or suspend businesses.</p>
         <h2>Renewing or stopping a plan</h2>
-        <p>Plans never renew by themselves. Each payment gives the days you paid for (5, 15 or 30 days); to continue, pay again from Account → your plan → Renew. To stop, simply don't pay again.</p>
+        <p>Plans never renew by themselves. Each payment gives the days you paid for (15 or 30 days); to continue, pay again from Account → your plan → Renew. To stop, simply don't pay again.</p>
         <h2>Rate a business</h2>
         <p>After you contact a business through {APP_NAME}, open its offer (or My contacts) and tap "Rate". Only real contacts can review, so ratings stay honest.</p>
         <h2>Your data</h2>
@@ -188,7 +186,7 @@ export function Refund() {
         <h1 className="title">Refund & cancellation policy</h1>
         <p className="muted">Template text: have a lawyer review it before launch.</p>
         <h2>Subscriptions</h2>
-        <p>You pay once through Razorpay (UPI, card or netbanking): Business Pro ₹119 for 5 days, ₹299 for 15 days or ₹499 for 30 days. You are never charged without choosing a plan and confirming the payment.</p>
+        <p>You pay once through Razorpay (UPI, card or netbanking): Business Pro ₹299 for 15 days or ₹499 for 30 days (every category). You are never charged without choosing a plan and confirming the payment.</p>
         <h2>No auto-renewal</h2>
         <p>Plans do not renew automatically and no mandate is set up. When your days end, the plan stops unless you pay again. Paying again before the end adds the new days to your current end date.</p>
         <h2>Refunds</h2>

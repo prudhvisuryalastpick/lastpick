@@ -301,7 +301,7 @@ function ManagePartner({ b, isAdmin, toast, onClose, onDone }) {
         {b.status === "verified" && <button type="button" className="btn ghost sm bc-danger" disabled={busy} onClick={() => status("suspended")}>Suspend</button>}
       </div>
       {isAdmin && <>
-        <h3 style={{ margin: "16px 0 4px" }}>{b.category === "bus" ? "Bus agency plan" : b.category === "ads" ? "Local ads plan" : "Business Pro"} · {ptxt}</h3>
+        <h3 style={{ margin: "16px 0 4px" }}>{b.category === "bus" ? "Bus agency plan" : "Business Pro"} · {ptxt}</h3>
         <div className="muted small">Payment received (UPI or cash). Days are added after the current last day; the partner gets a receipt e-mail. Free days let the partner post the same way, with no payment.</div>
         <div className="adm-packs">{packsForCategory(b.category).map((p) => (
           <button key={p.days} type="button" className="btn ghost" disabled={busy} onClick={() => plan("pack", { days: p.days }, `${p.days === 1 ? "1 day" : `${p.days} days`} added`)}>{p.days === 1 ? "1 day" : `${p.days} days`} · {rupee(p.price)}</button>))}</div>
@@ -646,9 +646,8 @@ function OfferLists({ toast }) {
 // Admin → Plans: the packs partners can buy on the website, per group. Saved plans show at once on the website
 // (tiles, plan boxes, Plans page) and the server charges exactly these prices. Partners who already paid keep their plan.
 const PLAN_GROUPS = [
-  ["shops", "Food, Bakery, Ice cream, Salon, Makeup, Farm fresh, Fashion, Appliances"],
-  ["rooms", "Hotels and Travel (24×7)"],
-  ["ads", "Local ads (24×7)"],
+  ["shops", "Food, Bakery, Ice cream, Salon, Makeup, Farm fresh, Fashion, Appliances, Other discounts"],
+  ["rooms", "Hotels and Travel"],
   ["rentals", "Rentals (per listing)"],
 ];
 function AdminPlans({ toast }) {

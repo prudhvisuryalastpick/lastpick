@@ -7,8 +7,8 @@ import { POSTING_RULES, POSTING_RULES_VERSION, partnerTermsSections, partnerTerm
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/index.js";
 import { OwnerRentals } from "./rentals.jsx";
-import { BackButton, ShareCustomerApp, JoinedTicker, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp, VegMark, isNonVeg } from "../components.jsx";
-import { postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
+import { ServedStates, BackButton, ShareCustomerApp, JoinedTicker, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp, VegMark, isNonVeg } from "../components.jsx";
+import { INDIAN_STATES, SERVED_STATES, servedPincode, PARTNER_FREE_DAYS, postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
 import { RatingBadge } from "./reviews.jsx";
 import { Icon } from "../lib/icons.jsx";
 import { makeOfferPhoto, sizeText } from "../lib/image.js";
@@ -71,6 +71,7 @@ function KycCard() {
         <b style={{ fontSize: 15 }}>We're checking your business</b>
         <div className="small" style={{ marginTop: 6, lineHeight: 1.5 }}>Your KYC is in progress. You can finish your shop profile now. Your offers go live for customers once we verify you. We'll e-mail you as soon as it's done.</div>
         <div className="small" style={{ marginTop: 6, lineHeight: 1.5, fontWeight: 600 }}>🎥 {VIDEO_KYC_TEXT}</div>
+        <div className="freekyc">🎁 <b>{PARTNER_FREE_DAYS} days free</b> once your KYC is done. Your free days start counting from that day.</div>
       </div>
       <div style={{ background: "#fff", borderRadius: 16, padding: "4px 14px" }}>
         {rows.map(([a, b, c]) => <div key={a} className="row" style={{ padding: "11px 0", borderBottom: "1px solid var(--soft)", fontSize: 13.5 }}><span>{a}</span><b style={{ color: c }}>{b}</b></div>)}
@@ -158,10 +159,7 @@ function OfferDashboard() {
       {stats && <>
         <JoinedTicker joined={stats.joined} />
       </>}
-      {business.status === "verified" && offers && business.category === "ads" && (
-        <AdPlanStatus liveAd={offers.find((o) => o.category === "ads" && o.status === "live" && o.endsAt > Date.now())}
-          adEnd={Math.max(subs?.owner?.active ? subs.owner.currentPeriodEnd || 0 : 0, trial?.owner > Date.now() ? trial.owner : 0)} style={{ margin: "12px 16px 0" }} />)}
-      {business.status === "verified" && offers && !["rentals", "ads"].includes(business.category) && (() => {
+      {business.status === "verified" && offers && !["rentals"].includes(business.category) && (() => {
         const cat = business.category, pd = postsPerDayFor(cat), d0 = istDayStart(Date.now());
         const used = offers.filter((o) => o.createdAt >= d0).length;
         return <PostsLeft left={Math.max(0, pd - used)} perDay={pd} allDay={runs24x7(cat)} style={{ margin: "12px 16px 0" }} />;
@@ -524,7 +522,7 @@ export function PostsLeft({ left, perDay, allDay, style }) {
         {perDay > 1 && <span aria-hidden="true" style={{ display: "flex", gap: 4 }}>{Array.from({ length: perDay }, (_, i) => (
           <span key={i} style={{ width: 10, height: 10, borderRadius: 5, background: i < left ? "currentColor" : "transparent", border: "1.5px solid currentColor" }} />))}</span>}
       </div>
-      <div className="small" style={{ marginTop: 2, opacity: 0.85 }}>{left === 0 ? `You can post again after 12 midnight${allDay ? "" : " (from 4 AM)"}.` : `Resets at 12 midnight${allDay ? "" : " · posting 4 AM – 10:30 PM"}`}</div>
+      <div className="small" style={{ marginTop: 2, opacity: 0.85 }}>{left === 0 ? `You can post again after 12 midnight${allDay ? "" : " (from 4 AM)"}.` : `Resets at 12 midnight${allDay ? "" : " · posting 4 AM – 11 PM"}`}</div>
     </div>
   );
 }
@@ -559,8 +557,8 @@ export function PostOffer() {
       setLiveAd(l.find((o) => o.category === "ads" && o.status === "live" && o.endsAt > Date.now()) || null);
     }).catch(() => setPostedToday(0));
   }, []);
-  // Local ads: one ad for the whole plan, running till the plan ends (paid pack or free days from LastPick)
-  const isAds = allowed[0] === "ads";
+  // Other discounts (was Local ads, one ad per plan) post like every shop since Dec 2026
+  const isAds = false;
   const adEnd = Math.max(subs?.owner?.active ? subs.owner.currentPeriodEnd || 0 : 0, trial?.owner > Date.now() ? trial.owner : 0);
   const isBusCat = (allowed[0] === "bus");
   const perDay = postsPerDayFor(allowed[0]);
@@ -608,16 +606,15 @@ export function PostOffer() {
   const picked = (name) => f.items.some((x) => x.n === name);
   const togglePick = (name) => setF((p) => (p.items.some((x) => x.n === name)
     ? { ...p, items: p.items.filter((x) => x.n !== name) }
-    : p.items.length >= 10 ? p : { ...p, items: [...p.items, row(name, units[0])] }));
+    : p.items.length >= (p.category === "stay" ? STAY_MAX_ITEMS : 10) ? p : { ...p, items: [...p.items, row(name, units[0])] }));
   const removeItem = (i) => setF((p) => ({ ...p, items: p.items.filter((_, j) => j !== i) }));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const now = useNow(60000);
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
   const job = f.category === "jobs";
-  // Everything ends the same day (India time): by 11 PM, or by 12 midnight for hotels.
+  // Everything ends the same day (India time) by 11 PM, hotels and bus tickets too.
   // Posting is open only from 4 AM to 11 PM.
-  // Hotels: post any time, run up to 24 hours.
   const allDay = runs24x7(f.category);
   const dayStart = istDayStart(now);
   const closing = allDay ? dayStart + 24 * 3600000 : dayStart + HOURS.close * 3600000; // 12 midnight, or 11 PM
@@ -625,7 +622,7 @@ export function PostOffer() {
   const postingOpen = allDay || (hourNow >= HOURS.postFrom && hourNow < HOURS.postTill);
   const hoursLeft = (closing - now) / 3600000;
   // No scheduling: every offer goes live when posted. It ends at a clock time today, on the hour or half hour,
-  // at least 30 minutes away: up to 11 PM, or 12 midnight for hotels, bus tickets and local ads.
+  // at least 30 minutes away (or 11 PM): up to 11 PM for every category.
   const closeHour = allDay ? 24 : HOURS.close;
   const firstSlot = Math.ceil((hourNow + 0.5) * 2) / 2;
   const clockChoices = []; for (let h = Math.max(firstSlot, HOURS.open + 0.5); h < closeHour; h += 0.5) clockChoices.push("h" + h);
@@ -642,7 +639,7 @@ export function PostOffer() {
     const t = dayStart + (Number(m[1]) * 60 + Number(m[2])) * 60000;
     return t > Date.now() + 5 * 60000 && t < dayStart + 86400000 ? t : null;
   };
-  const departChoices = []; for (let h = Math.ceil(((Date.now() + 5 * 60000 - dayStart) / 3600000) * 2) / 2; h < 24; h += 0.5) departChoices.push(`${String(Math.floor(h)).padStart(2, "0")}:${h % 1 ? "30" : "00"}`);
+  const departChoices = []; for (let h = Math.ceil(((Date.now() + 5 * 60000 - dayStart) / 3600000) * 2) / 2; h <= HOURS.close; h += 0.5) departChoices.push(`${String(Math.floor(h)).padStart(2, "0")}:${h % 1 ? "30" : "00"}`);
   // the offer price is always lower than the actual price: shown on the row as soon as it isn't
   const priceBad = (x) => x.p !== "" && x.a !== "" && Number(x.a) > 0 && Number(x.p) >= Number(x.a);
   const timeLabel = (t) => hourLabel(Number(t.slice(0, 2)) + (t.endsWith("30") ? 0.5 : 0));
@@ -718,7 +715,7 @@ export function PostOffer() {
     } catch (e) { setErr(errText(e)); setBusy(false); }
   };
 
-  // Outside posting hours (10:30 PM – 4 AM) a partner who isn't a hotel or travel business can't post anything:
+  // Outside posting hours (11 PM – 4 AM) nobody can post:
   // show a closed screen instead of a form they can't send.
   const anyAllDay = allowed.some((c) => runs24x7(c));
   if (!postingOpen && !anyAllDay) return (
@@ -726,7 +723,7 @@ export function PostOffer() {
       <div className="card" style={{ display: "block", textAlign: "center", padding: 24, marginTop: 16 }}>
         <div style={{ fontSize: 40 }}>🌙</div>
         <h2>Posting opens at 4 AM</h2>
-        <p className="muted">You can post offers between 4 AM and 10:30 PM (India time), and every offer ends by 11 PM the same day. Only hotels and local ads can post at night.</p>
+        <p className="muted">You can post offers between 4 AM and 11 PM (India time), and every offer ends by 11 PM the same day.</p>
         <a className="btn ghost" href="#/owner/offers">See my offers</a>
       </div>
     </div>
@@ -760,7 +757,7 @@ export function PostOffer() {
               ? "You can post only in your registered category."
               : "You can post only in your registered category. Offers run today only and end by 11 PM (India time)."}</span></div>
         {f.category === "food" && <FoodTypePick value={f.food} onChange={(v) => setF((p) => (p.food === v ? p : { ...p, food: v, ...(p.food ? { title: "", items: [] } : {}) }))} />}
-        {freeText ? <div className="fld"><label>{f.category === "ads" ? "Ad title" : "Offer name"}</label><input maxLength={120} value={f.title} onChange={(e) => set("title", e.target.value)} placeholder={f.category === "ads" ? "e.g. Spoken English classes, 50% off" : f.category === "food" ? "e.g. Chicken biryani combo" : "e.g. Today's special offer"} /></div>
+        {freeText ? <div className="fld"><label>{"Offer name"}</label><input maxLength={120} value={f.title} onChange={(e) => set("title", e.target.value)} placeholder={f.category === "ads" ? "e.g. Spoken English classes, 50% off" : f.category === "food" ? "e.g. Chicken biryani combo" : "e.g. Today's special offer"} /></div>
           : <div className="fld"><label>Offer name</label>
             <PickOrType value={f.title} options={lists.names[listKey] || []} onChange={(v) => set("title", v)} max={120} placeholder="Type your offer name" pickLabel="Pick an offer name" /></div>}
         {!isBus && festivalsNow(lists, f.category).length > 0 && <div className="fld"><label>Festival offer? <span className="muted small">(optional)</span></label>
@@ -811,7 +808,7 @@ export function PostOffer() {
         </> : <div className="fld"><label>{f.category === "stay" ? "Room types" : "Items"}</label>
           <ItemPicker options={f.category === "stay" ? (lists.items.stay || [])
               : [...(myItems || []).map((x) => x.name).filter((n) => !(lists.items[listKey] || []).includes(n) && !(f.food === "veg" && isNonVeg(n))), ...(lists.items[listKey] || [])]}
-            allowOther={f.category !== "stay"} picked={f.items.map((x) => x.n)} full={f.items.length >= 10} onAdd={(n) => { if (!picked(n)) togglePick(n); }} />
+            allowOther={f.category !== "stay"} picked={f.items.map((x) => x.n)} full={f.items.length >= (f.category === "stay" ? STAY_MAX_ITEMS : 10)} onAdd={(n) => { if (!picked(n)) togglePick(n); }} />
           <span className="hint">{f.category === "stay" ? "Pick each room type, then enter its prices and rooms left below." : "Pick each item, then enter its prices below. Up to 10 items."}</span></div>}
         {!isSale && f.items.length > 0 && <div className="fld"><label>{f.category === "ads" ? "Actual price and discount price" : "Today's prices"}</label>
           {offerPhotoAllowed(f.category) && <div className="hint" style={{ margin: "-2px 0 8px" }}>📷 You can add a photo for each item (up to {OFFER_PHOTOS_MAX}). Real photos of the item only, no people's faces.</div>}
@@ -838,7 +835,7 @@ export function PostOffer() {
           <select value={choices.includes(f.hours) ? f.hours : "close"} onChange={(e) => set("hours", e.target.value)}>
             {choices.map((h) => <option key={h} value={h}>{h === "close" ? `${hourLabel(closeHour)}${allDay ? "" : " (closing time)"}` : hourLabel(Number(h.slice(1)))}</option>)}
           </select>
-          <span className="hint">Your offer goes live as soon as you post it. {allDay ? "Every 30 minutes, up to 12 midnight." : "Every 30 minutes, up to 11 PM. Last time to post: 10:30 PM."}</span></div>}
+          <span className="hint">Your offer goes live as soon as you post it. {allDay ? "Every 30 minutes, up to 12 midnight." : "Every 30 minutes, up to 11 PM."}</span></div>}
         </>}
         <div className="muted small">Customers will contact you on <b>{prettyPhone(business.phone)}</b> ({business.city}). <a className="link" href="#/owner/business">Change</a></div>
       </div>
@@ -849,7 +846,7 @@ export function PostOffer() {
         {isAds ? <AdPlanStatus liveAd={liveAd} adEnd={adEnd} style={{ margin: "0 0 12px" }} />
           : <PostsLeft left={postsLeft} perDay={perDay} allDay={runs24x7(allowed[0])} style={{ margin: "0 0 12px" }} />}
         {againRef.current && <div className="banner ok" style={{ margin: "0 0 12px" }}>🔁<span>Copied from a past offer. Check today's prices{f.category === "bus" ? ", times and seats" : " and the end time"}, then post.</span></div>}
-        {!postingOpen && <div className="banner warn" style={{ margin: "0 0 12px" }}>🌙<span>Posting is closed now. Partners can post from 4 AM to 10:30 PM (India time); hotels, bus tickets and local ads can post any time of the day. Post again at 4 AM.</span></div>}
+        {!postingOpen && <div className="banner warn" style={{ margin: "0 0 12px" }}>🌙<span>Posting is closed now. Partners can post from 4 AM to 11 PM (India time). Post again at 4 AM.</span></div>}
         <button className="btn main" disabled={busy || problems.length > 0 || (isAds ? !adEnd || !!liveAd : postsLeft === 0) || !postingOpen} onClick={submit}>{busy ? "Posting…" : job ? "📣 Post job opening" : "🚀 Make offer live"}</button>
         {problems.length > 0 && <div className="note">Add {problems.join(", ")}.</div>}
         <div className="note">By posting, you confirm this offer is genuine and you will honour it. You are responsible for your offer; {APP_NAME} only connects you with customers.</div>
@@ -862,7 +859,6 @@ export function PostOffer() {
             <OfferCard offer={preview} preview />
             {realPct >= 70 && <div className="banner warn" style={{ margin: "12px 0 0" }}>⚠️<span>That's a very big discount ({realPct}% off). Please check the prices before posting.</span></div>}
             <div className="banner ok" style={{ margin: "12px 0 0" }}>⏰<span>{isAds && adEnd ? <>Goes live now and stays live till <b>{dateLabel(adEnd, true)}, 11:59 PM</b>.</> : <>Goes live now and ends at <b>{hourLabel((endsAtOf(f.hours) - dayStart) / 3600000)}</b>.</>}</span></div>
-            {f.category === "ads" && <div className="banner warn" style={{ margin: "12px 0 0" }}>Once posted, your ad can't be changed. You can post 1 ad a day.</div>}
             <button className="btn main" style={{ marginTop: 12 }} onClick={() => { setCheckOpen(false); setRulesOpen(true); }}>Yes, post it</button>
             <button className="btn ghost" onClick={() => setCheckOpen(false)}>✏️ Edit</button>
           </div>
@@ -873,8 +869,8 @@ export function PostOffer() {
         <Sheet onClose={() => setTimeFor(null)}>
           <div role="dialog" aria-modal="true" aria-labelledby="tp-h">
             <h2 id="tp-h" style={{ margin: "0 0 4px" }}>When does this bus leave?</h2>
-            <div className="muted small" style={{ marginBottom: 12 }}>{(routes[timeFor]?.f || "From")} → {(routes[timeFor]?.t || "To")} · today, every 30 minutes, till 11:30 PM</div>
-            {departChoices.length === 0 ? <div className="banner warn" style={{ margin: 0 }}>It's too late to post a bus for today. Post tonight's buses after 12 midnight.</div> : (
+            <div className="muted small" style={{ marginBottom: 12 }}>{(routes[timeFor]?.f || "From")} → {(routes[timeFor]?.t || "To")} · today, every 30 minutes, till 11 PM</div>
+            {departChoices.length === 0 ? <div className="banner warn" style={{ margin: 0 }}>It's too late to post a bus for today. Posting opens again at 4 AM.</div> : (
               <div className="timegrid">{departChoices.map((t) => (
                 <button key={t} type="button" className={"chip" + (routes[timeFor]?.time === t ? " on" : "")} aria-pressed={routes[timeFor]?.time === t}
                   onClick={() => { setRoute(timeFor, "time", t); setTimeFor(null); }}>{timeLabel(t)}</button>))}</div>)}
@@ -1201,6 +1197,12 @@ function BusinessForm({ first = false }) {
   // Pincode first: a valid pincode fills state, city and the list of areas (post offices) for that pincode.
   const [areas, setAreas] = useState([]);
   const [pinState, setPinState] = useState(""); // "", "looking", "found", "unknown", "offline"
+  const [pinStateName, setPinStateName] = useState(""); // the state the pincode belongs to (India Post)
+  // LastPick runs only in Andhra Pradesh and Telangana for now: new shops pick one of them, and the pincode must be there
+  const servedState = SERVED_STATES.includes(f.state);
+  const pinMatchesState = !validPincode(f.pincode) || (servedPincode(f.pincode)
+    && (f.state === "Telangana" ? /^50/.test(f.pincode) : /^5[1-3]/.test(f.pincode))
+    && (!pinStateName || pinStateName.toLowerCase() === f.state.toLowerCase()));
   const fillFromPincode = async (pin, keep = {}) => {
     if (!validPincode(pin)) { setAreas([]); setPinState(""); return; }
     setPinState("looking");
@@ -1208,7 +1210,8 @@ function BusinessForm({ first = false }) {
       const r = await lookupPincode(pin);
       if (!r) { setAreas([]); setPinState("unknown"); return; }
       setAreas(r.areas);
-      setF((p) => ({ ...p, state: r.state || p.state, city: keep.city || r.city || p.city,
+      setPinStateName(r.state || "");
+      setF((p) => ({ ...p, state: p.state || r.state || "", city: keep.city || r.city || p.city,
         area: "" })); // no Area: a pincode's post office names can be far from the shop
       setPinState("found");
     } catch { setPinState("offline"); }
@@ -1219,7 +1222,9 @@ function BusinessForm({ first = false }) {
   if (f.name.trim().length < 2) missing.push("business name");
   if (!f.city.trim()) missing.push("city");
   if (!f.state) missing.push("state");
+  else if (!placeLocked && !servedState) missing.push("a shop in Andhra Pradesh or Telangana");
   if (!validPincode(f.pincode)) missing.push("your shop's 6-digit pincode");
+  else if (!placeLocked && servedState && !pinMatchesState) missing.push(`a pincode in ${f.state}`);
   else if (!placeLocked && !spot) missing.push("your shop's location (tap Get my shop's location)");
   if (!validPhone(f.phone)) missing.push("a valid Indian contact number");
   if (needsConsent && (!termsDoc || termsDoc.category !== f.category)) missing.push("reading your whole Partner Agreement (scroll to the end)");
@@ -1263,6 +1268,12 @@ function BusinessForm({ first = false }) {
               <span className="hint">Choose carefully: you post offers only in this category. To change it later, contact LastPick support.</span></>}</div>
         <div className="fld"><label>Contact number for customers</label><div className="pfx"><span aria-hidden="true">+91</span><input inputMode="numeric" maxLength={14} value={typePhone(f.phone, { landline: true })} onChange={(e) => set("phone", typePhone(e.target.value, { landline: true }))} placeholder="Mobile, or landline with STD code" /></div>
           <span className="hint">Shown to logged-in customers on your offers.</span></div>
+        {pinEditable && <div className="fld"><label>State</label>
+          <select value={f.state} onChange={(e) => set("state", e.target.value)} aria-label="State">
+            <option value="">Choose your state</option>
+            {[...SERVED_STATES, ...INDIAN_STATES.filter((x) => !SERVED_STATES.includes(x))].map((st) => <option key={st} value={st} disabled={!SERVED_STATES.includes(st)}>{st}{SERVED_STATES.includes(st) ? "" : " (coming soon)"}</option>)}
+          </select>
+          <ServedStates compact /></div>}
         <div className="fld"><label>Shop pincode</label>
           {pinEditable
             ? <input inputMode="numeric" maxLength={6} value={f.pincode} placeholder="6-digit pincode of your shop"
@@ -1270,12 +1281,13 @@ function BusinessForm({ first = false }) {
             : <input inputMode="numeric" value={f.pincode} readOnly style={{ background: "var(--soft)" }} />}
           <span className="hint">{pinState === "looking" ? "Finding your area…"
             : pinEditable && pinState === "unknown" ? "We couldn't find this pincode. Please check the 6 digits."
-            : pinEditable && pinState === "found" ? `✓ ${[f.city, f.state].filter(Boolean).join(", ")}`
+            : pinEditable && pinState === "found" && !pinMatchesState ? `⚠️ This pincode is in ${pinStateName || "another state"}. Pick a pincode in ${f.state || "Andhra Pradesh or Telangana"}.`
+            : pinEditable && pinState === "found" ? `✓ ${[f.city, pinStateName || f.state].filter(Boolean).join(", ")}`
             : pinEditable ? "The pincode where your shop is. Customers within 30 km of your shop see your offers."
             : "Set at registration. To move your shop, contact LastPick support."}</span></div>
         <div className="two">
-          <div className="fld"><label>State</label>
-            <input value={f.state} readOnly placeholder="Filled from pincode" style={{ background: "var(--soft)" }} /></div>
+          {!pinEditable && <div className="fld"><label>State</label>
+            <input value={f.state} readOnly style={{ background: "var(--soft)" }} /></div>}
           <div className="fld"><label>City / district</label><input value={f.city} readOnly={placeLocked} style={placeLocked ? { background: "var(--soft)" } : undefined} onChange={(e) => set("city", e.target.value)} placeholder="Filled from pincode" /></div>
         </div>
         {!placeLocked && <ShopLocation pincode={f.pincode} value={spot} onChange={setSpot} />}

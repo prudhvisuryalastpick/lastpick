@@ -3,16 +3,30 @@ import { notify } from "../notify.js";
 import { needUser } from "../auth.js";
 import { clearCache } from "../cache.js";
 import { many, one, q, tx } from "../db.js";
-import { freeMode, ownerPlanWindow, planActive } from "../plans.js";
-import { partnerAppSignupOn } from "../settings.js";
+import { freeMode, planActive } from "../plans.js";
+import { getSetting, partnerAppSignupOn } from "../settings.js";
 import { limit } from "../ratelimit.js";
 import { olderHistoryCsv } from "../history.js";
 import { CHANGE_FIELDS, audit, mapBusiness, mapChangeRequest, mapOffer, mapReview, needConsent, offerSelect } from "../shared.js";
 import {
-  POSTING_HOURS, closingTimeIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, postsPerDay, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
+  POSTING_HOURS, closingTimeIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, postsPerDay, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
 } from "../util.js";
 import { locateShop } from "../geocode.js";
 import { newKey, offerPhotoUrl, saveFile } from "../storage.js";
+
+// LastPick runs only in these states for now (Dec 2026). The list is a setting ("served_states"); an empty list
+// means all of India. Telangana pincodes start 50, Andhra Pradesh 51–53.
+export const SERVED_STATES = ["Andhra Pradesh", "Telangana"];
+const PIN_PREFIX = { "andhra pradesh": /^5[1-3]/, telangana: /^50/ };
+export const servedStatesNow = async () => { const v = await getSetting("served_states", SERVED_STATES); return Array.isArray(v) ? v : SERVED_STATES; };
+export function servedPlace(state, pincode, states = SERVED_STATES) {
+  if (!states.length) return true;
+  const st = String(state || "").trim().toLowerCase();
+  const pin = String(pincode || "");
+  const ok = states.find((x) => x.toLowerCase() === st);
+  if (!ok) return false;
+  return !PIN_PREFIX[st] || PIN_PREFIX[st].test(pin);
+}
 
 // item photos: only Fashion, Home appliances and Local ads (one photo per item, up to 6 an offer)
 const OFFER_PHOTO_CATEGORIES = (cat) => ["fashion", "appliances", "ads"].includes(cat);
@@ -75,6 +89,12 @@ export function partnerRoutes(r) {
     if (name.length < 2) throw bad("Please enter your business name");
     if (!phone) throw bad("Please enter a valid Indian phone number for your business");
     if (pincode && pincode.length !== 6) throw bad("Enter a 6-digit pincode");
+    // LastPick runs only in Andhra Pradesh and Telangana for now: new shops must be there (state and pincode).
+    // Shops already registered elsewhere keep their place (it's locked after registration).
+    const prevPlace = await one("SELECT pincode, lat FROM businesses WHERE id = $1", [u.id]);
+    const served = await servedStatesNow();
+    if (!(prevPlace && /^\d{6}$/.test(prevPlace.pincode || "") && prevPlace.lat != null) && pincode && !servedPlace(str(b.state, 60), pincode, served))
+      throw bad(`LastPick is open only in ${served.join(" and ")} for now. Your state will be added soon.`);
     const city = str(b.city, 80);
     const fields = [name, category, categories, str(b.about, 1000), str(b.address, 300), str(b.area, 100), city, str(b.state, 60), cityKey(city), pincode, lat, lng];
     // no map point sent (registration from home): place the shop from its typed pincode and address
@@ -215,7 +235,7 @@ export function partnerRoutes(r) {
         const a = Number(x?.a ?? x?.actual), pr = Number(x?.p ?? x?.price);
         if (f.length < 2 || t.length < 2) throw bad("Give every route a From and To");
         if (dep % HALF_HOUR) throw bad(`${f} to ${t}: pick a departure time on the hour or half hour`);
-        if (!(dep > Date.now() + 5 * 60000) || dep > closingTimeIST("bus")) throw bad(`${f} to ${t}: the bus must leave today, before 12 midnight`);
+        if (!(dep > Date.now() + 5 * 60000) || dep > closingTimeIST("bus")) throw bad(`${f} to ${t}: the bus must leave today, by 11 PM`);
         if (!(seats >= 1 && seats <= 99)) throw bad(`${f} to ${t}: enter seats left (1 to 99)`);
         const when = new Date(dep).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }).toUpperCase();
         items.push({ n: cleanItemName(`${f} to ${t} ${when}`, 60), a, p: pr, f, t, d: dep, s: seats });
@@ -226,6 +246,7 @@ export function partnerRoutes(r) {
     // an older app may still send one price pair without items: it becomes a single item named after the offer
     if (!items.length && Number(d.origPrice) > 0) items.push({ n: title.replace(/[;>]+/g, " ").slice(0, 60), a: Number(d.origPrice), p: Number(d.price) });
     if (items.length > 10) throw bad("Add up to 10 items");
+    if (d.category === "stay" && items.length > STAY_MAX_ITEMS) throw bad(`Hotels: add up to ${STAY_MAX_ITEMS} rooms an offer`);
     for (const it of items) {
       if (it.n.length < 2) throw bad("Give every item a name");
       if (it.t && !(it.p >= 0)) throw bad(`${it.n}: enter the discount (1 to 95%)`);
@@ -255,22 +276,11 @@ export function partnerRoutes(r) {
     if (!allowed.includes(category)) throw denied("Your business can post only in its registered category.");
     if (category === "bus" && !busEnds) throw bad("Add at least one route: from, to, departure time, seats and prices");
     if (category !== "bus" && busEnds) throw bad("Routes are only for bus ticket offers");
-    // Hotels and local ads run 24×7: post any time, offer runs up to 24 hours.
-    // Everything else: post 4 AM to 10:30 PM, ends by 11 PM the same day.
+    // Every category: post 4 AM to 11 PM, ends by 11 PM the same day.
     const allDay = runs24x7(category);
-    // Local ads: one ad for the whole plan (paid pack or admin free days, counted from the day it started).
-    // It runs from posting until the plan ends; no second ad while it's live, and none after ending it early.
-    let adPlan = null;
-    if (category === "ads") {
-      adPlan = await ownerPlanWindow(u.id);
-      if (!adPlan) throw denied("Pick a local ads pack (5, 15 or 30 days) to post your ad.");
-      const live = await one("SELECT ends_at FROM offers WHERE owner_id = $1 AND category = 'ads' AND status = 'live' AND ends_at > now() LIMIT 1", [u.id]);
-      if (live) throw precondition(`Your ad is live till ${istDay(live.ends_at)}. You can post a new ad when your plan ends.`);
-      const used = await one(`SELECT 1 AS x FROM offers WHERE owner_id = $1 AND category = 'ads' AND created_at >= $2
-                              UNION ALL SELECT 1 FROM offer_archive WHERE owner_id = $1 AND category = 'ads' AND created_at >= $2 LIMIT 1`, [u.id, adPlan.start]);
-      if (used) throw precondition("You've already posted your ad for this plan. You can post a new ad with your next plan.");
-    }
-    if (!allDay && !postingOpen()) throw precondition(`Posting is open from ${POSTING_HOURS.from} AM to 10:30 PM (India time). Hotels and local ads can post any time. Please post again at ${POSTING_HOURS.from} AM.`);
+    // Other discounts (was Local ads, one ad per plan): since Dec 2026 they post like every shop, 3 a day.
+    const adPlan = null;
+    if (!allDay && !postingOpen()) throw precondition(`Posting is open from ${POSTING_HOURS.from} AM to 11 PM (India time). Please post again at ${POSTING_HOURS.from} AM.`);
     if (hiring) {
       if (!(price > 0) || price > 1e7) throw bad("Enter the pay for this job");
     } else {
@@ -286,7 +296,8 @@ export function partnerRoutes(r) {
     const startsAt = 0;
     if (adPlan) endsAt = adPlan.end.getTime(); // a local ad runs till the plan ends (11:59 PM on its last day)
     else {
-      if (endsAt > 0) { endsAt = Math.ceil(endsAt / HALF_HOUR) * HALF_HOUR; if (runs24x7(category)) endsAt = Math.min(endsAt, closingTimeIST(category)); }
+      // older hotel apps may still ask for up to 24 hours: their offer simply ends at today's closing time (11 PM)
+      if (endsAt > 0) { endsAt = Math.ceil(endsAt / HALF_HOUR) * HALF_HOUR; if (runs24x7(category) || category === "stay") endsAt = Math.min(endsAt, closingTimeIST(category)); }
       if (!(endsAt > Date.now()) || endsAt > closingTimeIST(category))
         throw bad(`Offers are for the same day only: they must end by ${allDay ? "12 midnight" : "11 PM"} (India time)`);
     }

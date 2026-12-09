@@ -10,13 +10,15 @@ export const precondition = (m) => new HttpError(409, m, "failed-precondition");
 export const tooMany = (m = "Too many requests. Please try again later.") => new HttpError(429, m, "resource-exhausted");
 
 export const DAY = 86400000;
-// No free version: no free month at sign-up or at verification.
+// No free period at sign-up (customers are free anyway).
 export const TRIAL_DAYS = 0;
+// Partners: 30 free days of Business Pro, counted from the day their KYC is completed (first verification).
+export const PARTNER_FREE_DAYS = Number(process.env.PARTNER_FREE_DAYS ?? 30);
 export const POSTS_PER_DAY = 3;
-// Bus ticket agencies post any time and have more buses: 5 posts a day, up to 6 routes each
-export const BUS_POSTS_PER_DAY = 5, BUS_MAX_ROUTES = 6; // bus tickets and rooms (hotels): 5 posts a day
-export const ADS_POSTS_PER_DAY = 1; // local ads: 1 ad a day
-export const postsPerDay = (category) => (category === "bus" || category === "stay" ? BUS_POSTS_PER_DAY : category === "ads" ? ADS_POSTS_PER_DAY : POSTS_PER_DAY);
+// Every category (Dec 2026): 3 posts a day between 4 AM and 11 PM. Bus tickets and hotels: up to 6 routes / items an offer.
+export const BUS_POSTS_PER_DAY = 3, BUS_MAX_ROUTES = 6, STAY_MAX_ITEMS = 6;
+export const ADS_POSTS_PER_DAY = 3; // Other discounts (was Local ads): same as every shop
+export const postsPerDay = () => POSTS_PER_DAY;
 // Every offer must be completed within 24 hours: LastPick is only for same-day offers and discounts.
 export const MAX_OFFER_MS = DAY;
 export const CONSENT_VERSION = "2026-11-22";
@@ -27,12 +29,11 @@ export const RETENTION = { endedOfferVisibleDays: 0, archiveDays: 365, leadsDays
 export const GRIEVANCE_TYPES = ["Offer or business", "My account or data (privacy)", "A review", "Payments or plans", "Something else"];
 
 // ---- Working hours (India time). Outside them only ALWAYS_OPEN categories are shown and can be contacted.
-// Hotels and local ads run 24×7 (offers up to 24 hours); everything else is shown 4 AM – 11 PM and ends by 11 PM.
-// Every partner (hotels too) can post only between 4 AM and 10:30 PM. Everything is gone at 12 midnight.
+// Every category (hotels and bus tickets too, Dec 2026) is shown 4 AM – 11 PM, posts between 4 AM and 11 PM and ends by 11 PM.
 export const BUSINESS_HOURS = { open: Number(process.env.OPEN_HOUR ?? 4), close: Number(process.env.CLOSE_HOUR ?? 23) };
-// last post at 10:30 PM, so every offer has at least 30 minutes before 11 PM (22.5 = 10:30 PM)
-export const POSTING_HOURS = { from: Number(process.env.POST_FROM_HOUR ?? 4), till: Number(process.env.POST_TILL_HOUR ?? 22.5) };
-export const ALWAYS_OPEN = ["stay", "ads", "bus"]; // 24x7, offers up to 24 hours: hotels, local ads, bus tickets
+// posting is open 4 AM – 11 PM (an offer posted late simply ends at 11 PM)
+export const POSTING_HOURS = { from: Number(process.env.POST_FROM_HOUR ?? 4), till: Number(process.env.POST_TILL_HOUR ?? 23) };
+export const ALWAYS_OPEN = []; // no 24×7 categories any more (hotels, bus tickets and other discounts follow 4 AM – 11 PM)
 export const istHour = (now = Date.now()) => new Date(now + 5.5 * 3600000).getUTCHours();
 export const isNight = (now = Date.now()) => { const h = istHour(now); return h < BUSINESS_HOURS.open || h >= BUSINESS_HOURS.close; };
 

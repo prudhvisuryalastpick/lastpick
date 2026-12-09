@@ -64,7 +64,7 @@ export function PhotoSticker({ photos, icon, bg, fg, size = 64, rot = -6, offset
 export const CUSTOMER_SLIDES = [
   { cat: "food", tag: "Fresh today, half price", title: "Sweet deals,\nbefore closing", sub: "Cakes, pastries and meals from shops near you, at closing-time prices.", cta: "See food deals",
     art: [[<Cupcake key="a" />, "s1"], [<Cupcake key="b" top="#BFDBFE" swirl="#3B82F6" wrap="#F472B6" />, "s2"], [<Donut key="c" />, "s3"], [<CakeSlice key="d" />, "s4"]], drawn: true },
-  { cat: "stay", tag: "Open 24×7", title: "Rooms for\ntonight", sub: "Hotels near you drop prices on rooms still empty tonight.", cta: "See rooms",
+  { cat: "stay", tag: "Hotels", title: "Rooms for\ntonight", sub: "Hotels near you drop prices on rooms still empty tonight.", cta: "See rooms",
     art: [["bed", "#DBEAFE", "#1D4ED8"], ["stay", "#E0E7FF", "#4338CA"], ["clock", "#FEF3C7", "#92400E"]] },
   { cat: "beauty", tag: "Free slots this evening", title: "Look good,\npay less", sub: "Salons and spas fill their empty slots with today-only prices.", cta: "See salon deals",
     art: [["scissors", "#FCE7F3", "#BE185D"], ["brush", "#FDE7F3", "#A3245E"], ["spark", "#FFE4E6", "#BE123C"]] },
@@ -76,7 +76,7 @@ export const CUSTOMER_SLIDES = [
     art: [["tv", "#E0F2FE", "#0369A1"], ["phoneDevice", "#DBEAFE", "#1D4ED8"], ["rupeeSave", "#DCFCE7", "#15803D"]] },
   { cat: "farm", tag: "Picked today", title: "Fresh from\nthe farm", sub: "Vegetables, fruit, milk and eggs straight from farmers near you.", cta: "See farm deals",
     art: [["leaf", "#DCFCE7", "#15803D"], ["bag", "#FEF3C7", "#92400E"], ["heart", "#FCE7F3", "#BE185D"]] },
-  { cat: "ads", tag: "Near you", title: "What's new\non your street", sub: "Local ads from shops and services around you, today only.", cta: "See local ads",
+  { cat: "ads", tag: "Near you", title: "What's new\non your street", sub: "Other discounts from shops and services around you, today only.", cta: "See other discounts",
     art: [["megaphone", "#FFEDD5", "#9A3412"], ["store", "#FEF3C7", "#92400E"], ["place", "#CCFBF1", "#0F766E"]] },
 ];
 

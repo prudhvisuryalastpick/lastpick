@@ -19,7 +19,7 @@ export const PLAN_PRICES = { customer: { 1: 99 }, owner: { 1: 499 } };
 // What can be bought online (Razorpay), as packs of days. Any pack, any number of times.
 // Keep in sync with "packs" in web/src/lib/config.js.
 // Bus ticket agencies (24x7, 5 posts a day): their own Business Pro prices
-export const BUS_PACKS = [{ days: 15, price: 299 }, { days: 30, price: 599 }]; // bus tickets and rooms (hotels)
+export const BUS_PACKS = [{ days: 15, price: 299 }, { days: 30, price: 499 }]; // bus tickets and rooms (hotels): same as shops (Dec 2026)
 export const ADS_PACKS = [{ days: 5, price: 149 }, { days: 15, price: 349 }, { days: 30, price: 599 }]; // local ads, 1 ad a day
 // rooms (hotels) pay the same as bus tickets: both run 24x7 with 5 posts a day
 // Admin → Plans can replace any group's packs (app_settings "plan_packs": { shops, rooms, ads, rentals }).
@@ -27,14 +27,15 @@ export const ADS_PACKS = [{ days: 5, price: 149 }, { days: 15, price: 349 }, { d
 export const RENTAL_DEFAULT = [{ days: 15, price: 249 }, { days: 30, price: 499 }];
 let customPacks = {};
 export const loadPacks = async () => { try { customPacks = (await getSetting("plan_packs", null)) || {}; } catch { customPacks = {}; } return customPacks; };
-export const packGroupOf = (category) => (category === "bus" || category === "stay" ? "rooms" : category === "ads" ? "ads" : category === "rentals" ? "rentals" : "shops");
+// Other discounts (category "ads", was Local ads) are priced like every shop since Dec 2026 (Business Pro packs)
+export const packGroupOf = (category) => (category === "bus" || category === "stay" ? "rooms" : category === "rentals" ? "rentals" : "shops");
 export const defaultPackGroups = () => ({ shops: PAY_PACKS.owner, rooms: BUS_PACKS, ads: ADS_PACKS, rentals: RENTAL_DEFAULT });
 export const packGroups = () => { const d = defaultPackGroups(); return Object.fromEntries(Object.keys(d).map((k) => [k, customPacks[k]?.length ? customPacks[k] : d[k]])); };
 export const rentalPacks = () => packGroups().rentals;
 export const packsFor = (plan, category) => (plan === "owner" ? packGroups()[packGroupOf(category)] : PAY_PACKS[plan]);
 export const PAY_PACKS = {
   customer: [{ days: 5, price: 29 }, { days: 15, price: 59 }, { days: 30, price: 99 }],
-  owner: [{ days: 5, price: 119 }, { days: 15, price: 299 }, { days: 30, price: 499 }],
+  owner: [{ days: 15, price: 299 }, { days: 30, price: 499 }], // Dec 2026: no 5-day ₹119 pack; every category 15 days ₹299, 30 days ₹499
 };
 // price for a number of months (no discounts for longer periods)
 export const planPrice = (plan, months) => PLAN_PRICES[plan][1] * Math.max(1, Number(months) || 1);

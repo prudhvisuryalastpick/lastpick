@@ -4,7 +4,7 @@ import { SponsoredBanner } from "./revenue.jsx";
 import { StickerHero, IconSticker, PhotoSticker } from "./hero.jsx";
 import { ContactCard } from "./contactus.jsx";
 import { Logo } from "../lib/brand.jsx";
-import { LocationHelp, copyText, shareAnywhere, useNoPayApp, InstallTopButton, useCanInstall, useInstall, JoinedTicker, IndiaTotals, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, daysAfterToday, Disclaimer, Empty, MapView, NeedLogin, WaReplyBox, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip, PlayCard } from "../components.jsx";
+import { ServedStates, LocationHelp, copyText, shareAnywhere, useNoPayApp, InstallTopButton, useCanInstall, useInstall, JoinedTicker, IndiaTotals, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, daysAfterToday, Disclaimer, Empty, MapView, NeedLogin, WaReplyBox, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip, PlayCard } from "../components.jsx";
 import { APP_NAME, CATEGORIES, IS_CUSTOMER_APP, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, PARTNER_URL, PLANS, PLAY_URLS, REPORT_REASONS, categoryOf, cityKey } from "../lib/config.js";
 import { HOME_TILES, Icon, catStyle } from "../lib/icons.jsx";
 import { RatingBadge, ReviewSheet, ReviewsBlock } from "./reviews.jsx";
@@ -154,6 +154,7 @@ export function Home() {
         pill={!session && !loading ? <a className="pill light locked" href="#/login"><b>{liveTotal != null ? `${liveTotal} live near you` : "Live near you"}</b><small><Icon d="lock" size={11} stroke={2.4} /> Log in to see</small></a> : null}
         totals={stats ? <IndiaTotals stats={stats} areaName={place?.region || place?.city || "Near you"} glass /> : null} />
       {known && liveTotal === 0 && !noLocation && stats?.partners?.area === 0 && <ComingSoonBanner place={place} />}
+      <ServedStates />
       <QuoteStrip variant="inline" />
       <ContactCard style={{ margin: "10px 14px 0" }} />
       <label className="csearch glassbar">
@@ -170,8 +171,8 @@ export function Home() {
         </>
       ) : <>
         {config?.night
-          ? <div className="nightcard"><Icon d="moon" size={22} /><span><b>Night hours.</b> Only hotel rooms, bus tickets and local ads are available 24×7. Other offers open again at {hourText(hours.open)} and run till {hourText(hours.close)}.</span></div>
-          : <div className="rulecard"><Icon d="clock" size={20} /><span><b>Today's deals only.</b> Offers are shown from {hourText(hours.open)} to {hourText(hours.close)}, valid for today only and removed at 12 midnight. Only hotels and local ads are available 24×7.</span></div>}
+          ? <div className="nightcard"><Icon d="moon" size={22} /><span><b>Night hours.</b> Offers open again at {hourText(hours.open)} and run till {hourText(hours.close)}.</span></div>
+          : <div className="rulecard"><Icon d="clock" size={20} /><span><b>Today's deals only.</b> Offers are shown from {hourText(hours.open)} to {hourText(hours.close)}, valid for today only and removed at 12 midnight.</span></div>}
         {!isCustomer && session && <a className="cbanner" href="#/plans"><span className="bi"><Icon d="lock" size={20} /></span><span>{PLANS.customer.tagline} · just {PLANS.customer.perDay} ({rupee(PLANS.customer.price)} for {PLANS.customer.period}). See shops' numbers and contact them.</span></a>}
         {error && <div className="pad"><div className="error">{error}</div><TicketHint /></div>}
         {stats?.joined?.length > 0 && <JoinedTicker joined={stats.joined} />}
@@ -187,7 +188,7 @@ export function Home() {
         <SponsoredBanner />
         {!known && !error && !needGps && <Spinner />}
         <div className="bigbanners">
-          <button className="bigban dark" onClick={() => open("stay")}><span><small>OPEN 24×7</small><b>Rooms for tonight</b><em>Hotels drop prices for empty rooms</em></span><IconSticker icon="bed" bg="#DBEAFE" fg="#1D4ED8" size={70} rot={8} /></button>
+          <button className="bigban dark" onClick={() => open("stay")}><span><small>HOTELS</small><b>Rooms for tonight</b><em>Hotels drop prices for empty rooms</em></span><IconSticker icon="bed" bg="#DBEAFE" fg="#1D4ED8" size={70} rot={8} /></button>
           <button className="bigban light" onClick={() => open("farm")}><span><small>PICKED TODAY</small><b>Fresh from the farm</b><em>Farmers near you, today's prices</em></span><IconSticker icon="leaf" bg="#DCFCE7" fg="#15803D" size={70} rot={-6} /></button>
         </div>
         <SectionHead title="How LastPick works" />
@@ -340,7 +341,7 @@ function TripList({ items }) {
   if (!items.length) return null;
   return (
     <>
-      <SectionHead title="Bus & travel seats" icon="bus" color="#0F6E5C" badge="Open 24×7" />
+      <SectionHead title="Bus & travel seats" icon="bus" color="#0F6E5C" />
       <div className="trips">{items.slice(0, 4).map((o) => (
         <a key={o.id} className="trip" href={"#/offer/" + o.id}>
           <span className="r1"><span className="tt">{o.title}</span><span className="p">{rupee(o.price)}<small> /seat</small></span></span>

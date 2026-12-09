@@ -138,7 +138,7 @@ async function checkPack(ctx, u) {
   if (!pack) throw bad(`Pick one of: ${packs.map((x) => `${x.days} days`).join(", ")}`);
   const run = await one("SELECT pack_days FROM subscriptions WHERE user_id = $1 AND plan = $2 AND status IN ('active', 'cancelled') AND current_period_end > now()", [u.id, plan]);
   if (run?.pack_days && run.pack_days !== days) throw precondition(`Your ${run.pack_days}-day plan is running. Top up with ${run.pack_days} more days, or pick another pack after it ends.`);
-  return { plan, days, price: pack.price, listingId: null, kind: category === "bus" || category === "ads" ? category : null };
+  return { plan, days, price: pack.price, listingId: null, kind: category === "bus" ? category : null }; // other discounts: Business Pro
 }
 const result = async (u, plan) => ({ paid: true, subscription: plan === "rental" ? null : await mySub(u.id, plan) });
 
@@ -183,7 +183,7 @@ export function paymentRoutes(r) {
     // bus agencies and local-ads partners have their own products and prices: the product bought must match the shop's category
     if (want.plan === "owner") {
       const b = await one("SELECT category FROM businesses WHERE id = $1", [u.id]);
-      const kind = b?.category === "bus" || b?.category === "ads" ? b.category : null;
+      const kind = b?.category === "bus" ? b.category : null; // other discounts (ads) buy Business Pro products
       if ((want.kind || null) !== kind) { log.warn("google purchase wrong kind", { userId: u.id, productId }); throw bad("This purchase is for a different pack"); }
     }
     if (order.status !== "paid") {

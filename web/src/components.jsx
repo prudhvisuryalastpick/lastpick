@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { APP_NAME, IS_ADMIN_APP, IS_NATIVE, IS_OWNER_APP, PLANS, PLAY_URLS, SOCIAL, SUPPORT_EMAIL, categoryOf, BUS_PACKS, ADS_PACKS, RENTALS, ROOMS_TRAVEL, runs24x7 } from "./lib/config.js";
+import { APP_NAME, IS_ADMIN_APP, IS_NATIVE, IS_OWNER_APP, PLANS, PLAY_URLS, SOCIAL, SUPPORT_EMAIL, categoryOf, BUS_PACKS, ADS_PACKS, RENTALS, ROOMS_TRAVEL, runs24x7, PARTNER_FREE_DAYS } from "./lib/config.js";
 import { install, isInstalled, onInstallChange } from "./lib/install.js";
 import { api } from "./api/index.js";
 import { Icon, catStyle } from "./lib/icons.jsx";
@@ -71,6 +71,18 @@ export function StatPair({ left, right }) {
     </div>
   );
 }
+// LastPick runs only in Andhra Pradesh and Telangana for now (Dec 2026): a highlighted strip on the homes and at
+// partner registration. compact = one small line under the state dropdown.
+export function ServedStates({ compact = false, partner = false }) {
+  if (compact) return <span className="hint servedhint">🟢 Open now in <b>Andhra Pradesh</b> and <b>Telangana</b>. Other states are coming soon.</span>;
+  const msg = "📍 LastPick is running only in Andhra Pradesh and Telangana for now  ·  More states coming soon  ·  ";
+  return (
+    <div className={"servedrun" + (partner ? " partner" : "")} role="note" aria-label="LastPick is running only in Andhra Pradesh and Telangana for now. More states coming soon.">
+      <div className="sr-track" aria-hidden="true"><span>{msg}</span><span>{msg}</span></div>
+    </div>
+  );
+}
+
 // Area and India totals, centred in the middle of the home screen (customer and partner apps).
 // Real counts from /api/stats: verified partners in this pincode and across India, registered customers across India.
 // (Customers aren't counted by area: LastPick doesn't store where a customer lives.)
@@ -125,7 +137,7 @@ export function Countdown({ end, offer }) {
   const n = daysAfterToday(end, now);
   // "Offer till Sat, 19 Dec · 11 days left", then "Last day today" (local ads posted on an earlier day)
   if (ms > 0 && n >= 1) return <span className="tm till" title={"Ends " + tillDate(end) + ", " + clockIST(end)}>Offer till {tillDate(end)} · {n} day{n > 1 ? "s" : ""} left</span>;
-  if (ms > 0 && offer?.category === "ads" && offer.createdAt && daysAfterToday(now, offer.createdAt) >= 1) return <span className="tm till hot">Last day today · till {clockIST(end)}</span>;
+  if (ms > 0 && offer?.category === "ads" && offer.createdAt && daysAfterToday(now, offer.createdAt) >= 1) return /* old multi-day local ads */ <span className="tm till hot">Last day today · till {clockIST(end)}</span>;
   return <span className={"tm " + (ms < 3600000 ? "hot" : "")} title={ms > 0 ? "Ends at " + clockIST(end) : ""}>{ms > 0 ? "Ends in " + timerText(ms) : "Ended"}</span>;
 }
 
@@ -261,17 +273,15 @@ export function PlanCard({ plan, fromDay, p: over }) {
 // Every partner price in one place: who pays what, when they can post, how many posts a day.
 // `mine` marks the partner's own group. Shown on the website only (the Play apps take no payments).
 export const PRICE_GROUPS = [
-  { id: "shops", names: ["Food", "Bakery", "Ice cream", "Salon", "Makeup", "Farm fresh", "Fashion", "Home appliances"],
-    cats: ["food", "bakery", "icecream", "beauty", "makeup", "farm", "fashion", "appliances"], hours: "4 AM – 10:30 PM", allDay: false,
+  { id: "shops", names: ["Food", "Bakery", "Ice cream", "Salon", "Makeup", "Farm fresh", "Fashion", "Home appliances", "Other discounts"],
+    cats: ["food", "bakery", "icecream", "beauty", "makeup", "farm", "fashion", "appliances", "ads"], hours: "4 AM – 11 PM", allDay: false,
     rules: ["3 offers a day", "Ends by 11 PM the same day"], packs: () => PLANS.owner.packs },
-  { id: "rooms", names: ["Hotel rooms", "Travel"], cats: ["stay", "bus"], hours: "24×7", allDay: true,
-    rules: ["5 offers a day, day or night", "Up to 24 hours (bus: till it leaves)"], packs: () => BUS_PACKS },
-  { id: "ads", names: ["Local ads"], sub: "Events, classes, services · discount offers only", cats: ["ads"], hours: "24×7", allDay: true,
-    rules: ["1 ad for your whole plan", "Live every day till the plan ends · can't be edited"], packs: () => ADS_PACKS },
+  { id: "rooms", names: ["Hotel rooms", "Travel"], cats: ["stay", "bus"], hours: "4 AM – 11 PM", allDay: false,
+    rules: ["3 offers a day, up to 6 rooms or routes", "Ends by 11 PM (bus: when it leaves)"], packs: () => BUS_PACKS },
   { id: "rentals", names: ["Home rentals", "Workspace rentals"], sub: "Paid per listing", cats: ["rentals"], hours: "Always on", allDay: true,
     rules: ["Live for the whole pack", "Up to 5 photos and 1 video"], packs: () => RENTALS.packs },
 ];
-export const priceGroupOf = (cat) => (cat === "ads" ? "ads" : cat === "rentals" ? "rentals" : ROOMS_TRAVEL.includes(cat) ? "rooms" : "shops");
+export const priceGroupOf = (cat) => (cat === "rentals" ? "rentals" : ROOMS_TRAVEL.includes(cat) ? "rooms" : "shops"); // other discounts: shops
 export function PriceList({ mine, title = "All partner prices" }) {
   const { config } = useApp();
   return (
@@ -727,7 +737,8 @@ export function planBarState({ sub, trialEnd, freeMode, now = Date.now() }) {
   }
   if (trialEnd && trialEnd > now) {
     const left = istDayNo(trialEnd) - istDayNo(now) + 1;
-    return { kind: "free", title: "Free days", left, until: trialEnd };
+    // partners get PARTNER_FREE_DAYS free days from KYC completion (admins can add more)
+    return { kind: "free", title: `🎁 Free plan · ${PARTNER_FREE_DAYS} days after KYC`, left, total: Math.max(left, PARTNER_FREE_DAYS), until: trialEnd };
   }
   return { kind: "none", title: "No active plan", left: 0, freeMode };
 }
@@ -747,7 +758,7 @@ export function PlanBar({ topUp = true }) {
   const dLeft = Math.ceil(msLeft / DAY);
   const start = subs?.owner?.periodStart || (st.until - Math.max(1, st.total || 1) * DAY);
   const endTime = st.until ? new Date(st.until).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }).toUpperCase() : "";
-  const leftText = st.kind === "none" ? "No plan" : hourly ? (hLeft ? `${hLeft}h ${mLeft}m left` : `${mLeft} min left`) : `${dLeft} day${dLeft === 1 ? "" : "s"} left`;
+  const leftText = st.kind === "none" ? "No plan" : st.kind === "free" && !hourly ? `${dLeft} free day${dLeft === 1 ? "" : "s"} left` : hourly ? (hLeft ? `${hLeft}h ${mLeft}m left` : `${mLeft} min left`) : `${dLeft} day${dLeft === 1 ? "" : "s"} left`;
   const pct = msLeft ? Math.min(100, Math.max(4, ((now - start) / (st.until - start)) * 100)) : st.kind === "none" ? 0 : 100;
   return (
     <div className="planbar" role="status" aria-label={`Your plan: ${st.title}, ${leftText}`}>
@@ -756,7 +767,7 @@ export function PlanBar({ topUp = true }) {
       <div className="pbtrack"><div style={{ width: pct + "%", background: color }} /></div>
       <div className="pbsub">
         <span>{st.kind === "pro" || st.kind === "free" ? `Ends ${shortDay(st.until)}, ${endTime}`
-            : st.freeMode ? "Posting is free right now" : noPay ? "Our team will contact you to complete it" : (business?.category === "ads" ? "Pick 5, 15 or 30 days to post your ad" : ROOMS_TRAVEL.includes(business?.category) ? "Pick 15 or 30 days to post offers, 24×7" : "Pick 5, 15 or 30 days to post offers")}</span>
+            : st.freeMode ? "Posting is free right now" : noPay ? "Our team will contact you to complete it" : "Pick 15 or 30 days to post offers"}</span>
         {topUp && !noPay && <a href="#/plans">{st.kind === "pro" ? "Top up" : "See packs"}</a>}
       </div>
     </div>

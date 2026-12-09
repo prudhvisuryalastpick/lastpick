@@ -9,6 +9,7 @@ import { many, one, q, rmany, rone, tx } from "../db.js";
 import { customerPassOn, freeMode, setFreeMode, subActive } from "../plans.js";
 import { maintenanceSetting, setMaintenance } from "../maintenance.js";
 import { noticesSetting, setNotices } from "../notices.js";
+import { servedStatesNow } from "./partner.js";
 import { moveOldHistory, storageStats } from "../history.js";
 import { addPlanDays, audit, mapChangeRequest } from "../shared.js";
 import { CATEGORY_PHOTO_IDS, R2_ON, deleteFile, fileUrl, newKey, saveFile, storageCheck } from "../storage.js";
@@ -17,7 +18,7 @@ import { platformImpact } from "./insights.js";
 import { CATEGORY_IDS } from "./partner.js";
 import { defaultPackGroups, loadPacks, packGroups, packsFor, PAY_PACKS, planPrice } from "./revenue.js";
 import { recomputeRating } from "./reviews.js";
-import { DAY, PLANS, STATUSES, TRIAL_DAYS, bad, cityKey, denied, maskEmail, maskPhone, ms, needUuid, normEmail, notFound, precondition, startOfDayIST, str, isDataImage, indianPhone } from "../util.js";
+import { DAY, PARTNER_FREE_DAYS, PLANS, STATUSES, TRIAL_DAYS, bad, cityKey, denied, maskEmail, maskPhone, ms, needUuid, normEmail, notFound, precondition, startOfDayIST, str, isDataImage, indianPhone } from "../util.js";
 import { locateShop } from "../geocode.js";
 
 function staff(ctx, { superOnly = false } = {}) {
@@ -344,11 +345,11 @@ export function adminRoutes(r) {
     // a verified shop without a map point is invisible to customers near it: set the point first
     if (status === "verified" && (b.lat == null || b.lng == null)) throw precondition("This shop has no map point, so customers near it won't see its offers. Set its map point first (Find location again, or paste its Google Maps link).");
     const note = str(ctx.body.note, 300);
-    // the business's free month starts the first time it is verified
+    // the partner's 30 free days start the first time it is verified (KYC completed)
     await q(`UPDATE businesses SET status = $2, status_note = $3, reviewed_by = $4, reviewed_at = now(),
              trial_ends_at = CASE WHEN $2 = 'verified' AND trial_ends_at IS NULL THEN now() + make_interval(days => $5) ELSE trial_ends_at END,
              trial_started_at = CASE WHEN $2 = 'verified' AND trial_ends_at IS NULL THEN now() ELSE trial_started_at END
-             WHERE id = $1`, [id, status, note, me.id, TRIAL_DAYS]);
+             WHERE id = $1`, [id, status, note, me.id, PARTNER_FREE_DAYS]);
     clearCache("feed:"); clearCache("cities:");
     audit("admin_business_status", me.id, { businessId: id, status });
     // tell the partner (only when the status really changes)
@@ -477,7 +478,7 @@ export function adminRoutes(r) {
   });
 
   // Super admins: app switches (one device at a time for customers).
-  const settingsNow = async () => ({ singleDevice: await singleDeviceOn(), freeMode: await freeMode(), customerPass: await customerPassOn(), maintenance: await maintenanceSetting(), notices: await noticesSetting(),
+  const settingsNow = async () => ({ singleDevice: await singleDeviceOn(), freeMode: await freeMode(), customerPass: await customerPassOn(), maintenance: await maintenanceSetting(), notices: await noticesSetting(), servedStates: await servedStatesNow(),
     partnerAppSignup: await partnerAppSignupOn(), playBilling: await playBillingOn(), playBillingReady: googlePlayOn(),
     plans: (await loadPacks(), packGroups()), planDefaults: defaultPackGroups() });
   r.get("/api/admin/settings", async (ctx) => { staff(ctx); return settingsNow(); });
@@ -497,8 +498,15 @@ export function adminRoutes(r) {
 
   r.post("/api/admin/settings", async (ctx) => {
     const me = superAdmin(ctx);
-    const { singleDevice, freeMode: free, customerPass, maintenance, offerLists, partnerAppSignup, playBilling, plans, notices } = ctx.body || {};
+    const { singleDevice, freeMode: free, customerPass, maintenance, offerLists, partnerAppSignup, playBilling, plans, notices, servedStates } = ctx.body || {};
     // Admin → Settings → App notices: "update available" per app, and a message strip at the top of the apps
+    // which states new partners can register in ([] = all of India)
+    if (Array.isArray(servedStates)) {
+      const list = servedStates.map((x) => str(x, 60)).filter(Boolean).slice(0, 40);
+      await setSetting("served_states", list, me.id);
+      audit("served_states_changed", me.id, { states: list });
+    }
+    if (Array.isArray(servedStates) && !(notices && typeof notices === "object")) return settingsNow();
     if (notices && typeof notices === "object") {
       await setNotices(notices, me.id);
       audit("notices_changed", me.id, notices);

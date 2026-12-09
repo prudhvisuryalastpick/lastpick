@@ -52,15 +52,23 @@ export const CONSENT_VERSION = "2026-11-22";
 export const MAX_CATEGORIES = 3;
 // Each business can post this many offers per day (India time). Keep in sync with functions/index.js.
 export const POSTS_PER_DAY = 3;
-// Bus ticket agencies: 24x7, 5 posts a day, up to 6 routes each, own prices (keep in sync with server util.js / revenue.js)
-export const BUS_POSTS_PER_DAY = 5, BUS_MAX_ROUTES = 6;
-export const BUS_PACKS = [{ days: 15, price: 299 }, { days: 30, price: 599 }]; // bus tickets and rooms (hotels)
-export const ADS_PACKS = [{ days: 5, price: 149 }, { days: 15, price: 349 }, { days: 30, price: 599 }]; // local ads
-// Rooms (hotels) and bus tickets: same prices and limits (24x7, 5 posts a day). Keep in sync with the server.
+// Bus ticket agencies and hotels: 3 posts a day (4 AM – 11 PM), up to 6 routes / rooms each, own prices
+// (keep in sync with server util.js / revenue.js)
+export const BUS_POSTS_PER_DAY = 3, BUS_MAX_ROUTES = 6, STAY_MAX_ITEMS = 6;
+export const BUS_PACKS = [{ days: 15, price: 299 }, { days: 30, price: 499 }]; // bus tickets and rooms (hotels): same as shops
+export const ADS_PACKS = [{ days: 5, price: 149 }, { days: 15, price: 349 }, { days: 30, price: 599 }]; // old Local ads packs (not sold since Dec 2026)
+// Rooms (hotels) and bus tickets: their own prices; 3 posts a day like everyone. Keep in sync with the server.
 export const ROOMS_TRAVEL = ["stay", "bus"];
-export const packsForCategory = (cat) => (ROOMS_TRAVEL.includes(cat) ? BUS_PACKS : cat === "ads" ? ADS_PACKS : PLANS.owner.packs);
-export const postsPerDayFor = (cat) => (ROOMS_TRAVEL.includes(cat) ? BUS_POSTS_PER_DAY : cat === "ads" ? ADS_POSTS_PER_DAY : POSTS_PER_DAY);
-export const ADS_POSTS_PER_DAY = 1; // local ads: 1 ad a day, can't be changed once posted
+// Other discounts (category "ads", was Local ads) are priced like every shop since Dec 2026
+export const packsForCategory = (cat) => (ROOMS_TRAVEL.includes(cat) ? BUS_PACKS : PLANS.owner.packs);
+export const postsPerDayFor = () => POSTS_PER_DAY;
+export const ADS_POSTS_PER_DAY = 3; // other discounts: 3 a day like everyone
+// Partners: 30 free days from KYC completion (keep in sync with PARTNER_FREE_DAYS on the server)
+export const PARTNER_FREE_DAYS = 30;
+// LastPick runs only in these states for now (Dec 2026). Telangana pincodes start 50, Andhra Pradesh 51–53.
+export const SERVED_STATES = ["Andhra Pradesh", "Telangana"];
+export const servedPincode = (pin) => /^5[0-3]\d{4}$/.test(String(pin || ""));
+// the state dropdown at partner registration lists INDIAN_STATES (below) with only SERVED_STATES enabled
 export const GRIEVANCE_TYPES = ["Offer or business", "My account or data (privacy)", "A review", "Payments or plans", "Something else"];
 export const REVIEW_REPORT_REASONS = ["Fake or paid review", "Abusive or hateful", "Personal information", "Not about this business", "Something else"];
 
@@ -85,7 +93,7 @@ export const PLANS = {
     tagline: "Post 3 offers a day", perPost: "₹5–6 per post", period: "30 days",
     options: [{ months: 1, price: 499 }],
     // partners can buy any pack, any number of times (keep in sync with PAY_PACKS in server/src/routes/revenue.js)
-    packs: [{ days: 5, price: 119 }, { days: 15, price: 299 }, { days: 30, price: 499 }],
+    packs: [{ days: 15, price: 299 }, { days: 30, price: 499 }], // Dec 2026: no 5-day pack
     perks: ["Post up to 3 offers a day in your category", "See how many customers saw your offer and are interested", "Shown to customers within 30 km", "Views, leads and reviews for every offer"],
   },
 };
@@ -126,7 +134,7 @@ export const CATEGORIES = [
   { id: "farm", label: "Farm fresh", icon: "🥬" },
   { id: "appliances", label: "Home appliances", icon: "📺" },
   { id: "rentals", label: "Rentals (homes and workspaces)", icon: "🏠" },
-  { id: "ads", label: "Local ads", icon: "📣" },
+  { id: "ads", label: "Other discounts", icon: "📣" },
 ];
 // Not a business category: any shop can post a job opening for workers at its own shop. Shown only to
 // customers in that local area (10 km / same pincode), like an advertisement.
@@ -163,12 +171,10 @@ export const EMOJIS = ["🍰", "🥐", "🍱", "🥬", "🛏️", "💒", "🚌"
 
 // Everything posted is for the same day (India time). Keep in sync with server/src/util.js.
 export const DURATIONS = [1, 2, 3, 4, 6, 8, 12]; // plus "till closing"; nothing runs past today
-// Hotels and local ads run 24×7 (post any time, offers up to 24 hours); everything else is shown 4 AM – 11 PM
-// and ends by 11 PM. Partners can post only between 4 AM and 10:30 PM (so every offer has at least 30 minutes).
-// Everything is removed at 12 midnight.
-export const ALWAYS_OPEN = ["stay", "ads", "bus"]; // 24x7, offers up to 24 hours: hotels, local ads, bus tickets
-export const HOURS = { postFrom: 4, postTill: 22.5, open: 4, close: 23 };
-// Hotels and local ads run 24×7: post any time, up to 24 hours.
+// Every category (hotels and bus tickets too, Dec 2026): shown 4 AM – 11 PM, posted between 4 AM and 11 PM,
+// ends by 11 PM. Everything is removed at 12 midnight.
+export const ALWAYS_OPEN = []; // no 24×7 categories any more
+export const HOURS = { postFrom: 4, postTill: 23, open: 4, close: 23 };
 export const runs24x7 = (category) => ALWAYS_OPEN.includes(category);
 // The % in a title always matches the prices: "40% off" with 400 -> 80 becomes "80% off". Same rule as the server.
 export function fixTitlePercent(title, pct) {

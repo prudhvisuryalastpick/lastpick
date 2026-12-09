@@ -102,7 +102,7 @@ export const CAT_STYLE = {
   farm: { icon: "leaf", tint: "#EAF3DE", ink: "#3B6D11", short: "Farm fresh" },
   appliances: { icon: "tv", tint: "#EEF0F6", ink: "#3B4654", short: "Appliances" },
   rentals: { icon: "venue", tint: "#E0F2F1", ink: "#0F5E58", short: "Rentals" },
-  ads: { icon: "megaphone", tint: "#FFF3D6", ink: "#8A5A00", short: "Local ads" },
+  ads: { icon: "megaphone", tint: "#FFF3D6", ink: "#8A5A00", short: "Other discounts" },
   bus: { icon: "bus", tint: "#E4F5F2", ink: "#0F6E5C", short: "Travel" },
   jobs: { icon: "megaphone", tint: "#FFF3D6", ink: "#8A5A00", short: "Hiring" },
   other: { icon: "more", tint: "#EEF1F5", ink: "#12355B", short: "Other" },
@@ -112,7 +112,7 @@ export const catStyle = (id) => CAT_STYLE[id] || CAT_STYLE.other;
 
 // Category tiles on the customer home (Food, Hotels first), with small tags.
 export const HOME_TILES = [
-  { id: "food" }, { id: "bus", tag: "24×7", tagBg: "#0F6E5C" }, { id: "stay", tag: "24×7", tagBg: "#1E4BB8" }, { id: "fashion" }, { id: "bakery" }, { id: "icecream" },
+  { id: "food" }, { id: "bus" }, { id: "stay" }, { id: "fashion" }, { id: "bakery" }, { id: "icecream" },
   { id: "beauty" }, { id: "makeup" }, { id: "farm" }, { id: "appliances" }, { id: "rentals" }, { id: "ads" },
 ];
 

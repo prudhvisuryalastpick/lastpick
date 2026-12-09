@@ -55,8 +55,8 @@ export const TERMS_SECTIONS = [
   ["7. Rules for Partners (businesses)", [
     [
       `Only businesses verified by ${APP_NAME} with an active Business Pro plan can post. Verification is a basic check, not a guarantee of your business.`,
-      `You may post only in the one category you picked when you registered (for example, a bakery posts only bakery offers), up to 3 posts a day (hotels and bus agencies 5; posts reset at 12 midnight; local ads: one ad for the whole plan). Your category is picked once; to change it, write to or call LastPick support. Your shop name, contact number, address and area are locked once you register, to protect Customers; to change them, send a change request from your Business profile, and our team checks it and makes the change. Video KYC will be done by the LastPick team for the trust of Customers. Before posting you see the offer exactly as Customers will, and can edit it or confirm. You may tag an offer with a festival. An offer goes live as soon as you post it (there is no scheduling) and ends at the time you pick, on the hour or half hour. Every post form shows today's date, filled in automatically; it can't be changed. Local ads: you post one ad for your whole plan (the plan's days count from the day it starts); it stays live every day until the plan ends at 11:59 PM on its last day. You can't post a second ad while it is live, and it can't be changed once posted. If you end it early, the remaining days are lost and no new ad can be posted on that plan.`,
-      `Offers are for the same day only. You can post between 4 AM and 10:30 PM (India time). Every offer ends by 11 PM and is closed automatically, even if you forget to end it, and is removed at 12 midnight. Hotels, bus agencies and local ads may post at any time of the day (12 AM to 12 midnight); hotel and bus offers end by 12 midnight the same day, and a local ad runs until its plan ends. A bus departure must be the same day, on the hour or half hour.`,
+      `You may post only in the one category you picked when you registered (for example, a bakery posts only bakery offers), up to 3 posts a day (every category, hotels and bus agencies included; posts reset at 12 midnight). Your category is picked once; to change it, write to or call LastPick support. Your shop name, contact number, address and area are locked once you register, to protect Customers; to change them, send a change request from your Business profile, and our team checks it and makes the change. Video KYC will be done by the LastPick team for the trust of Customers. Before posting you see the offer exactly as Customers will, and can edit it or confirm. You may tag an offer with a festival. An offer goes live as soon as you post it (there is no scheduling) and ends at the time you pick, on the hour or half hour. Every post form shows today's date, filled in automatically; it can't be changed. Local ads: you post one ad for your whole plan (the plan's days count from the day it starts); it stays live every day until the plan ends at 11:59 PM on its last day. You can't post a second ad while it is live, and it can't be changed once posted. If you end it early, the remaining days are lost and no new ad can be posted on that plan.`,
+      `Offers are for the same day only. You can post between 4 AM and 11 PM (India time). Every offer (hotel rooms and bus tickets too) ends by 11 PM and is closed automatically, even if you forget to end it, and is removed at 12 midnight. A bus offer ends when its last bus leaves, by 11 PM. Hotels can list up to 6 rooms an offer and bus agencies up to 6 routes.`,
       `Post only genuine offers you can honour. The "normal price" must be the price you really charge; the offer price is the final price with no hidden charges. The discount shown is worked out from these two prices.`,
       `Hold every licence and registration your business needs (for example FSSAI for food, permits for travel operators, GST where it applies) and follow all laws, including consumer protection, weights and measures, and labour laws.`,
       `Use a customer's details only to reply about the offer they showed interest in. No marketing lists, spam, resale or sharing with anyone else.`,
@@ -74,7 +74,7 @@ export const TERMS_SECTIONS = [
     ],
   ]],
   ["9. Plans and payments", [
-    `Customers use the Platform free of charge: logged-in Customers can see the contact numbers Partners choose to share. Business Pro lets verified Partners post offers; it is sold as packs of 5, 15 or 30 days (bus agencies 15 or 30 days; local ads 5, 15 or 30 days) at the prices shown on the Plans page, which include any taxes that apply. If ${APP_NAME} ever introduces a paid plan for Customers, it will be announced in the app beforehand and never charged without the Customer choosing to pay. ${APP_NAME} may offer a free period (for example at launch); it is announced in the app, and when it ends a paid plan is needed again.`,
+    `Customers use the Platform free of charge: logged-in Customers can see the contact numbers Partners choose to share. Business Pro lets verified Partners post offers; it is sold as packs of 15 or 30 days (₹299 or ₹499, the same for every category) at the prices shown on the Plans page, which include any taxes that apply. If ${APP_NAME} ever introduces a paid plan for Customers, it will be announced in the app beforehand and never charged without the Customer choosing to pay. Every Partner gets 30 free days of Business Pro, counted from the day their KYC is completed; after that a paid plan is needed to keep posting. ${APP_NAME} may offer other free periods; they are announced in the app.`,
     `Plans are paid online through Razorpay (UPI, card or netbanking) and a receipt is e-mailed to you. Each payment gives the days of the pack you chose, counted from the day of payment and ending at 11:59 PM on the last day. Plans never renew automatically: a plan runs for the period paid and is not renewed without a new payment from you. Fees are for access to the Platform and are not linked to any deal. See the Refund policy for when a refund is possible.`,
   ]],
   ["10. Reviews, reports and action we may take", [
@@ -139,7 +139,7 @@ export async function sha256Hex(text) {
 const COMMON_PARTNER = [
   `I am the owner of this business, or authorised by the owner, and the details I give (name, address, shop location, contact number) are true. ${APP_NAME} may verify them and may refuse or remove my business.`,
   `I will post only genuine same-day offers in my registered category, at real prices, with no hidden charges, and I will honour every offer I post.`,
-  `I can post between 4 AM and 10:30 PM (India time), up to 3 posts a day (local ads: one ad for the whole plan, discount offers only, can't be changed once posted); every offer ends by 11 PM and is closed automatically. Hotels, bus agencies and local ads may post at any time of the day; hotel and bus offers end by 12 midnight, and a local ad runs until its plan ends.`,
+  `I can post between 4 AM and 11 PM (India time), up to 3 posts a day; every offer (hotel rooms and bus tickets too) ends by 11 PM and is closed automatically.`,
   `Customers' names and details shared with me are only for replying about my offer. I will not misuse, sell or share them.`,
   `I am solely responsible for my goods, services, staff, premises, licences, taxes and my dealings with customers. ${APP_NAME} is only a platform and is not liable for them.`,
   `Business Pro costs ${rupee(PLANS.owner.price)} a month and is needed to post. ${APP_NAME} may pause or remove my business for breaking these rules, without refund for the period lost.`,
@@ -203,7 +203,7 @@ export const PARTNER_RULES = {
     `I sell only real seats on real buses, at the price and departure time I post. I update or end an offer as soon as seats are sold out or a trip is cancelled.`,
     `I handle booking, payment, cancellation and refunds with the customer myself. ${APP_NAME} only shows my offer and does not sell tickets.`,
   ]],
-  ads: ["Local ads", [
+  ads: ["Other discounts", [
     `My ad is for my own legal business, product or service, with the real price and conditions stated.`,
     `No misleading claims, no political, adult or illegal content, and no ads for other people's businesses.`,
   ]],
@@ -242,7 +242,7 @@ export const POSTING_RULES_VERSION = "2026-12-08";
 export const POSTING_RULES = {
   // the "Before you post" pop-up: what the partner promises, then the warning (shown before every post)
   promises: [
-    "The price, items and timings are true and you'll honour them today (local ads: for your whole plan).",
+    "The price, items and timings are true and you'll honour them today.",
     "You'll pick up customer calls while the offer is live.",
     "No fake offers, and no asking for reviews or ratings in return for a discount or gift.",
   ],
@@ -263,7 +263,7 @@ export const POSTING_RULES = {
     fashion: "Fashion: no fake branded goods or copied labels. Item photos must be real photos of the item on offer, with no people's faces.",
     appliances: "Home appliances: no stolen, smuggled or fake-warranty goods, and nothing sold above MRP. Item photos must be real photos of the item on offer, with no people's faces.",
     rentals: "Rentals: only places you own or may rent out, true photos and rent, no discrimination against tenants, and \"Rented out\" as soon as it's taken.",
-    ads: "Local ads: discount offers only, one ad for your whole plan, and it can't be changed once posted. Item photos must be real photos of what's on discount, with no people's faces. No political, religious, adult, betting or gambling ads, and no ads for anyone else's business.",
+    ads: "Other discounts: discount offers only, with real actual and offer prices. Item photos must be real photos of what's on discount, with no people's faces. No political, religious, adult, betting or gambling ads, and no ads for anyone else's business.",
     bus: "Bus tickets: only real seats on buses you are licensed to sell, with the real departure time and price; update seats left and end the offer if the trip is cancelled.",
     other: "Nothing that needs a licence you don't have.",
   },
