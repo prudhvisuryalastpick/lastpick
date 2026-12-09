@@ -440,6 +440,34 @@ export function Toggle({ on, onChange, title, sub }) {
 // Mobile check by "send us the code on WhatsApp" (sign-up and KYC): a WhatsApp-style card with the exact message,
 // a big button that opens WhatsApp with it typed in, and the app asking the server every 3 seconds until it arrives.
 const WaIcon = ({ size = 20 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.1 5.1 0 0 0 1.1 2.7 11.7 11.7 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .1-1.3c0-.1-.2-.2-.4-.3z"/></svg>;
+// Two small pictures that show how to send the code: 1) tap the green button here, 2) press Send in WhatsApp.
+function WaSteps({ text, button }) {
+  const msg = String(text || "LastPick code 123456").slice(0, 28);
+  return (
+    <div className="wastepswrap">
+    <div className="wasteps" aria-label="How to verify: 2 steps">
+      <div className="wastep">
+        <div className="wpic p1" aria-hidden="true">
+          <div className="wbar">LastPick</div>
+          <div className="wbody"><i className="wl" /><i className="wl s" /><span className="wbtn"><WaIcon size={9} /> {button}</span><span className="tap" /></div>
+        </div>
+        <div className="wcap"><b>1</b><span>Tap <b>{button}</b></span></div>
+      </div>
+      <div className="warrow" aria-hidden="true">→</div>
+      <div className="wastep">
+        <div className="wpic p2" aria-hidden="true">
+          <div className="wbar wa"><span className="wav">LP</span> LastPick</div>
+          <div className="wbody chatbg" />
+          <div className="winput"><span className="wtxt">{msg}</span><span className="wsend">➤</span><span className="tap" /></div>
+        </div>
+        <div className="wcap"><b>2</b><span>Press <b>Send ➤</b> in WhatsApp, then come back</span></div>
+      </div>
+    </div>
+    <a className="wadl" href={`${import.meta.env.BASE_URL || "/"}whatsapp-steps.jpg`} download="LastPick-WhatsApp-steps.jpg" target="_blank" rel="noopener noreferrer">
+      <Icon d="download" size={13} stroke={2.4} /> Download the steps</a>
+    </div>
+  );
+}
 export function WaReplyBox({ start, phone, verified, onVerified, onNewCode, compact }) {
   const [checking, setChecking] = useState(false);
   const [notYet, setNotYet] = useState(false);
@@ -467,7 +495,7 @@ export function WaReplyBox({ start, phone, verified, onVerified, onNewCode, comp
       <div className="vh"><b><span className="waico" aria-hidden="true"><WaIcon size={18} /></span>2. Mobile on WhatsApp</b>
         <span className={"vs " + (verified ? "ok" : "wait")}>{verified ? "✓ Verified" : "Send 1 message"}</span></div>
       {verified ? <div className="vsub">Your number is verified.</div> : <>
-        <div className="vsub">Tap the button, then press <b>Send</b> in WhatsApp and come back.</div>
+        <WaSteps text={start?.text} button="Verify on WhatsApp" />
         <a className="wa-btn" href={start?.link} target="_blank" rel="noopener noreferrer"><WaIcon size={20} /> Verify on WhatsApp</a>
         <div className="vwait"><i className="dot" aria-hidden="true" /> Waiting · <button type="button" disabled={checking} onClick={checkNow}>{checking ? "Checking…" : "Check now"}</button>{onNewCode && <> · <button type="button" onClick={onNewCode}>New code</button></>}</div>
         {notYet && <div className="vwarn">Not received yet. Press Send in WhatsApp, then tap Check now.</div>}
@@ -487,6 +515,7 @@ export function WaReplyBox({ start, phone, verified, onVerified, onNewCode, comp
       </div>
       <div className="foot">
         {verified ? <div className="vdone">✓ Mobile number verified on WhatsApp</div> : <>
+          <WaSteps text={start?.text} button="Open WhatsApp and send" />
           <a className="wa-btn" href={start?.link} target="_blank" rel="noopener noreferrer"><WaIcon size={22} /> Open WhatsApp and send</a>
           <div className="vwait"><i className="dot" aria-hidden="true" /> Waiting for your message · <button type="button" disabled={checking} onClick={checkNow}>{checking ? "Checking…" : "Check now"}</button>{onNewCode && <> · <button type="button" onClick={onNewCode}>New code</button></>}</div>
           {notYet && <div className="vwarn">Not received yet. Press Send in WhatsApp from {phone ? "this same number" : "your number"}, then tap Check now.</div>}
