@@ -3,6 +3,10 @@
 //   warning: busiest of CPU / RAM / connections at 70% or more for 30 minutes → "plan an upgrade tonight" (at most once a day)
 //   urgent:  85% or more for 10 minutes → "upgrade now" (at most once every 6 hours)
 // Nothing is switched off automatically: a short spike only means a few slow seconds, never a closed app.
+// Automatic upgrade (Dec 2026, owner's choice): when CPU or RAM stays at 85%+ for 10 minutes, the database is moved up
+// one size (Micro → Small → Medium → Large) through the Supabase Management API, at most once a day and never past
+// app_settings "auto_scale".max (default Large). Needs the DB_AUTOSCALE_TOKEN secret (a Supabase access token the owner
+// creates). The change pauses the app for about 2 minutes and raises the bill; it never scales back down by itself.
 // Where to send: app_settings "ops_alert_email", else OPS_ALERT_EMAIL. Current size: app_settings "db_size" (e.g. "Micro").
 import { one } from "./db.js";
 import { log } from "./log.js";
@@ -31,6 +35,44 @@ export function cpuTotals(metrics) {
   for (const r of metrics.node_cpu_seconds_total || []) { total += r.value; if (/mode="(idle|iowait)"/.test(r.labels)) idle += r.value; }
   return { total, idle };
 }
+// ---- automatic upgrade ----
+const VARIANT = { Micro: "ci_micro", Small: "ci_small", Medium: "ci_medium", Large: "ci_large", XL: "ci_xlarge", "2XL": "ci_2xlarge", "4XL": "ci_4xlarge" };
+const SIZE_OF = Object.fromEntries(Object.entries(VARIANT).map(([k, v]) => [v, k]));
+const AUTO_EVERY = 24 * 3600000;
+export const AUTO_DEFAULT = { on: true, max: "Large" };
+// the next size up, or null when already at the limit (pure, tested)
+export function nextSize(size, max = AUTO_DEFAULT.max) {
+  const i = SIZES.indexOf(size), m = SIZES.indexOf(max);
+  if (i < 0 || m < 0) return null;
+  const next = SIZES[Math.max(i + 1, SIZES.indexOf("Small"))]; // Nano counts as Micro: the first step is Small
+  return next && SIZES.indexOf(next) <= m && VARIANT[next] ? next : null;
+}
+const projectRef = () => (env.SUPABASE_URL || "").replace(/^https?:\/\//, "").split(".")[0];
+// returns { from, to } when the database was upgraded, { skipped } or { error } otherwise
+export async function autoUpgrade(state, { fetchFn = fetch, now = Date.now() } = {}) {
+  const token = env.DB_AUTOSCALE_TOKEN, ref = projectRef();
+  const cfg = { ...AUTO_DEFAULT, ...((await getSetting("auto_scale", null)) || {}) };
+  if (!token || !ref) return { skipped: "no token" };
+  if (!cfg.on) return { skipped: "switched off" };
+  if (state.autoAt && now - state.autoAt < AUTO_EVERY) return { skipped: "upgraded in the last 24 hours" };
+  const api = `https://api.supabase.com/v1/projects/${ref}/billing/addons`;
+  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  try {
+    const cur = await fetchFn(api, { headers, signal: AbortSignal.timeout(15000) });
+    if (!cur.ok) throw new Error(`reading the size: ${cur.status}`);
+    const list = await cur.json();
+    const ci = (list.selected_addons || []).find((a) => a.type === "compute_instance");
+    const from = SIZE_OF[ci?.variant?.id] || (await getSetting("db_size", null)) || "Micro";
+    const to = nextSize(from, cfg.max);
+    if (!to) return { skipped: `already at the limit (${from})` };
+    state.autoAt = now; // one try a day, even if it fails
+    const res = await fetchFn(api, { method: "PATCH", headers, body: JSON.stringify({ addon_type: "compute_instance", addon_variant: VARIANT[to] }), signal: AbortSignal.timeout(30000) });
+    if (!res.ok) throw new Error(`upgrading: ${res.status} ${(await res.text()).slice(0, 200)}`);
+    await setSetting("db_size", to, null);
+    return { from, to };
+  } catch (e) { return { error: e.message }; }
+}
+
 const pct = (n) => Math.max(0, Math.min(100, Math.round(n)));
 
 async function readMetrics() {
@@ -86,7 +128,21 @@ export async function watchLoad() {
   const state = (await getSetting(KEY, null)) || {};
   const r = await reading(state);
   const level = decide(state, r);
+  // CPU or RAM overloaded (not just many idle connections): move up one size by itself
+  const auto = level === "urgent" && Math.max(r.cpu ?? 0, r.ram ?? 0) >= URGENT ? await autoUpgrade(state) : null;
   await setSetting(KEY, { ...state, last: { ...r, at: Date.now() } }, null);
+  if (auto?.to || auto?.error) {
+    const to = (await getSetting("ops_alert_email", null)) || env.OPS_ALERT_EMAIL;
+    const line = `CPU ${r.cpu ?? "?"}% · RAM ${r.ram ?? "?"}% · connections ${r.conns ?? "?"}%`;
+    const m = auto.to
+      ? { subject: `🟢 LastPick: database upgraded automatically to ${auto.to}`,
+          text: `The LastPick database was above ${URGENT}% for over 10 minutes (${line}), so it was moved up from ${auto.from} to ${auto.to} automatically.\n\nThe app may have paused for about 2 minutes while it switched. Your Supabase bill now counts ${auto.to} hours from this moment (billed by the hour). It won't go back down by itself: to lower it later, change the size in Supabase → Project Settings → Compute.\n\nThe next automatic step can happen after 24 hours, up to the limit set in the admin panel.` }
+      : { subject: "🔴 LastPick: automatic database upgrade failed, upgrade now",
+          text: `The LastPick database has been above ${URGENT}% for over 10 minutes (${line}). The automatic upgrade did not work (${auto.error}).\n\nUpgrade it by hand in Supabase → Project Settings → Compute (about 2 minutes of downtime).` };
+    if (to && mailProvider()) { try { await sendEmail(to, m.subject, m.text); } catch (e) { log.error("auto-upgrade e-mail failed", { error: e.message }); } }
+    log.warn("database auto-upgrade", { ...auto, ...r });
+    return r;
+  }
   if (level) {
     const to = (await getSetting("ops_alert_email", null)) || env.OPS_ALERT_EMAIL;
     if (to && mailProvider()) {

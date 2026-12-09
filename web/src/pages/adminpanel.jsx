@@ -393,6 +393,12 @@ function Settings({ toast }) {
     { key: "playbilling", title: "Google Play payments in the apps", on: !!s.playBilling, status: s.playBilling ? "ON · plans can be bought in the Play Store apps" : "OFF · no prices or payments in the apps",
       text: s.playBillingReady ? "Turn ON only after the Google payments profile (BillDesk) is approved. While OFF, the apps show no plans or prices; partners pay on the website (Razorpay)." : "Not set up on the server yet (Google Play service account missing). The apps show no plans or prices; partners pay on the website (Razorpay).",
       flip: () => save({ playBilling: !s.playBilling }, s.playBilling ? "Google Play payments are off: no prices in the apps" : "Google Play payments are on") },
+    { key: "autoscale", title: "Automatic database upgrade", on: !!s.autoScale?.on, status: !s.autoScale?.ready ? "Waiting for the Supabase key (DB_AUTOSCALE_TOKEN)" : s.autoScale?.on ? `ON · now ${s.autoScale.size}, up to ${s.autoScale.max}` : `OFF · stays ${s.autoScale?.size || "Micro"}`, danger: s.autoScale?.on && !s.autoScale?.ready,
+      text: "When CPU or memory stays at 85% for 10 minutes, the database moves up one size by itself (Micro → Small → Medium → Large), at most once a day. The app pauses about 2 minutes, the bill goes up, and you get an e-mail. It never goes back down by itself.",
+      flip: () => save({ autoScale: { on: !s.autoScale?.on } }, s.autoScale?.on ? "Automatic upgrade is off" : "Automatic upgrade is on"),
+      extra: <label className="small" style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6 }}>Upper limit
+        <select value={s.autoScale?.max || "Large"} disabled={busy} onChange={(e) => save({ autoScale: { max: e.target.value } }, `Automatic upgrade goes up to ${e.target.value}`)}>
+          {["Small", "Medium", "Large", "XL"].map((x) => <option key={x}>{x}</option>)}</select></label> },
     { key: "device", title: "One device at a time", on: s.singleDevice !== false, status: s.singleDevice !== false ? "ON · one login per customer" : "OFF · several devices allowed",
       text: "Logging in on a new phone logs the customer out of the old one. Partners always stay one device.",
       flip: () => save({ singleDevice: s.singleDevice === false }, s.singleDevice === false ? "One device at a time is on" : "Customers can use several devices") },
@@ -405,6 +411,7 @@ function Settings({ toast }) {
             <button type="button" role="switch" aria-checked={b.on} aria-label={b.title} className={"sw " + (b.on ? "on" : "")} disabled={busy} onClick={b.flip} /></div>
           <span className={"pill " + (b.on ? (b.danger ? "p-bad" : "p-ok") : "p-mute")}>{b.status}</span>
           <div className="muted small grow">{b.text}</div>
+          {b.extra}
         </div>))}</div>
       <div className="panel" style={{ marginTop: 22, maxWidth: 760 }}>
         <b>Maintenance pauses</b>

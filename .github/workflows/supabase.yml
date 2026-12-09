@@ -202,7 +202,7 @@ jobs:
           echo "::add-mask::$(grep CRON_SECRET "$GITHUB_ENV" | cut -d= -f2)"
 
       - name: Deploy the API (3 Supabase functions)
-        env: { DB_POOLER_URL: "${{ secrets.DB_POOLER_URL }}" }
+        env: { DB_POOLER_URL: "${{ secrets.DB_POOLER_URL }}", DB_AUTOSCALE_TOKEN: "${{ secrets.DB_AUTOSCALE_TOKEN }}" }
         run: |
           for s in customer partner admin; do
             rm -rf supabase/functions/$s/server && mkdir -p supabase/functions/$s/server && cp -r server/src supabase/functions/$s/server/
@@ -213,6 +213,9 @@ jobs:
           # optional: connect through Supabase's connection pooler (Supavisor, transaction mode, port 6543) instead of directly
           if [ -n "$DB_POOLER_URL" ]; then npx --yes supabase@latest secrets set --yes --project-ref "$SUPABASE_PROJECT_ID" "DB_POOLER_URL=$DB_POOLER_URL" >/dev/null
           else npx --yes supabase@latest secrets unset --yes --project-ref "$SUPABASE_PROJECT_ID" DB_POOLER_URL >/dev/null 2>&1 || true; fi
+          # optional: automatic database upgrade (a Supabase access token the owner creates; see README)
+          if [ -n "$DB_AUTOSCALE_TOKEN" ]; then npx --yes supabase@latest secrets set --yes --project-ref "$SUPABASE_PROJECT_ID" "DB_AUTOSCALE_TOKEN=$DB_AUTOSCALE_TOKEN" >/dev/null
+          else npx --yes supabase@latest secrets unset --yes --project-ref "$SUPABASE_PROJECT_ID" DB_AUTOSCALE_TOKEN >/dev/null 2>&1 || true; fi
           npx --yes supabase@latest functions deploy customer partner admin --yes --project-ref "$SUPABASE_PROJECT_ID" --no-verify-jwt --use-api
 
       - name: Background jobs every 5 minutes (pg_cron)
