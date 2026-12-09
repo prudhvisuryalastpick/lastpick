@@ -1,6 +1,5 @@
 // Admin panel API. "admin" (super admin) sees all of India. A "moderator" (area agent) sees only their area:
 // the states in users.regions, narrowed to users.area_cities and/or users.area_pincodes when those are set.
-import { AUTO_DEFAULT } from "../loadwatch.js";
 import { partnerAppSignupOn, playBillingOn, setSetting, singleDeviceOn } from "../settings.js";
 import { googlePlayOn } from "../googleplay.js";
 import { needUser } from "../auth.js";
@@ -481,9 +480,7 @@ export function adminRoutes(r) {
   // Super admins: app switches (one device at a time for customers).
   const settingsNow = async () => ({ singleDevice: await singleDeviceOn(), freeMode: await freeMode(), customerPass: await customerPassOn(), maintenance: await maintenanceSetting(), notices: await noticesSetting(), servedStates: await servedStatesNow(),
     partnerAppSignup: await partnerAppSignupOn(), playBilling: await playBillingOn(), playBillingReady: googlePlayOn(),
-    plans: (await loadPacks(), packGroups()), planDefaults: defaultPackGroups(),
-    // automatic database upgrade: on/off, size limit, whether the token is set, and the size now
-    autoScale: { ...AUTO_DEFAULT, ...((await getSetting("auto_scale", null)) || {}), ready: !!({ ...process.env, ...(globalThis.__LP_ENV || {}) }).DB_AUTOSCALE_TOKEN, size: (await getSetting("db_size", null)) || "Micro" } });
+    plans: (await loadPacks(), packGroups()), planDefaults: defaultPackGroups() });
   r.get("/api/admin/settings", async (ctx) => { staff(ctx); return settingsNow(); });
   // What partners name their offers and items, most used first (last 30 days): shows what to add to the dropdowns
   r.get("/api/admin/offer-names", async (ctx) => {
@@ -501,14 +498,7 @@ export function adminRoutes(r) {
 
   r.post("/api/admin/settings", async (ctx) => {
     const me = superAdmin(ctx);
-    const { singleDevice, freeMode: free, customerPass, maintenance, offerLists, partnerAppSignup, playBilling, plans, notices, servedStates, autoScale } = ctx.body || {};
-    if (autoScale && typeof autoScale === "object") {
-      const cur = { ...AUTO_DEFAULT, ...((await getSetting("auto_scale", null)) || {}) };
-      const next = { on: typeof autoScale.on === "boolean" ? autoScale.on : cur.on, max: ["Small", "Medium", "Large", "XL", "2XL", "4XL"].includes(autoScale.max) ? autoScale.max : cur.max };
-      await setSetting("auto_scale", next, me.id);
-      audit("auto_scale_changed", me.id, next);
-      return settingsNow();
-    }
+    const { singleDevice, freeMode: free, customerPass, maintenance, offerLists, partnerAppSignup, playBilling, plans, notices, servedStates } = ctx.body || {};
     // Admin → Settings → App notices: "update available" per app, and a message strip at the top of the apps
     // which states new partners can register in ([] = all of India)
     if (Array.isArray(servedStates)) {

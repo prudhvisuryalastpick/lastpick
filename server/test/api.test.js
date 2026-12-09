@@ -1567,35 +1567,6 @@ test("Andhra Pradesh and Telangana only: new shops elsewhere are refused", async
   assert.match(day31.data.error, /free month has ended/);
 });
 
-test("automatic database upgrade: one size up at a time, at most once a day, never past the limit", async () => {
-  const { nextSize, autoUpgrade } = await import("../src/loadwatch.js");
-  assert.equal(nextSize("Micro"), "Small"); assert.equal(nextSize("Nano"), "Small");
-  assert.equal(nextSize("Small"), "Medium"); assert.equal(nextSize("Large"), null, "default limit is Large");
-  assert.equal(nextSize("Medium", "Medium"), null);
-  // without the key nothing happens
-  assert.deepEqual(await autoUpgrade({}), { skipped: "no token" });
-  // with a key: reads the size, asks for the next one, remembers it, and waits 24 hours before another step
-  globalThis.__LP_ENV = { ...(globalThis.__LP_ENV || {}), DB_AUTOSCALE_TOKEN: "test-token", SUPABASE_URL: "https://abcdefgh.supabase.co" };
-  const mod = await import("../src/loadwatch.js?auto=" + Date.now());
-  const calls = [];
-  const fetchFn = async (url, opts = {}) => {
-    calls.push({ url, method: opts.method || "GET", body: opts.body });
-    return opts.method === "PATCH" ? { ok: true, text: async () => "" } : { ok: true, json: async () => ({ selected_addons: [{ type: "compute_instance", variant: { id: "ci_micro" } }] }) };
-  };
-  const state = {};
-  const r = await mod.autoUpgrade(state, { fetchFn, now: 1_000_000 });
-  assert.deepEqual(r, { from: "Micro", to: "Small" });
-  assert.equal(calls[0].url, "https://api.supabase.com/v1/projects/abcdefgh/billing/addons");
-  assert.deepEqual(JSON.parse(calls[1].body), { addon_type: "compute_instance", addon_variant: "ci_small" });
-  assert.match((await mod.autoUpgrade(state, { fetchFn, now: 1_000_000 + 3600000 })).skipped, /24 hours/);
-  const a = client("admin"); await a.login("admin@test.lastpick.in");
-  const set = await a.post("/api/admin/settings", { autoScale: { on: false, max: "Medium" } });
-  assert.equal(set.status, 200); assert.equal(set.data.autoScale.on, false); assert.equal(set.data.autoScale.max, "Medium");
-  assert.deepEqual(await mod.autoUpgrade({}, { fetchFn }), { skipped: "switched off" });
-  await a.post("/api/admin/settings", { autoScale: { on: true, max: "Large" } });
-  delete globalThis.__LP_ENV.DB_AUTOSCALE_TOKEN;
-});
-
 test("database load alert: 70% for 30 min warns once a day, 85% for 10 min is urgent", async () => {
   const { decide, parseMetrics, cpuTotals } = await import("../src/loadwatch.js");
   const m = parseMetrics('node_cpu_seconds_total{cpu="0",mode="idle"} 80\nnode_cpu_seconds_total{cpu="0",mode="user"} 20\nnode_memory_MemAvailable_bytes 250\nnode_memory_MemTotal_bytes 1000\n');
