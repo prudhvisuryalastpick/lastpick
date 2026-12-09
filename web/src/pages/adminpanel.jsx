@@ -646,7 +646,7 @@ function OfferLists({ toast }) {
 // Admin → Plans: the packs partners can buy on the website, per group. Saved plans show at once on the website
 // (tiles, plan boxes, Plans page) and the server charges exactly these prices. Partners who already paid keep their plan.
 const PLAN_GROUPS = [
-  ["shops", "Food, Bakery, Ice cream, Salon, Makeup, Farm fresh, Fashion, Appliances, Pet care"],
+  ["shops", "Food, Bakery, Ice cream, Salon, Makeup, Farm fresh, Fashion, Home appliances, Pet care"],
   ["rooms", "Hotels and Travel"],
   ["rentals", "Rentals (per listing)"],
 ];
