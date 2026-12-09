@@ -273,8 +273,8 @@ export function PlanCard({ plan, fromDay, p: over }) {
 // Every partner price in one place: who pays what, when they can post, how many posts a day.
 // `mine` marks the partner's own group. Shown on the website only (the Play apps take no payments).
 export const PRICE_GROUPS = [
-  { id: "shops", names: ["Food", "Bakery", "Ice cream", "Salon", "Makeup", "Farm fresh", "Fashion", "Home appliances", "Other discounts"],
-    cats: ["food", "bakery", "icecream", "beauty", "makeup", "farm", "fashion", "appliances", "ads"], hours: "4 AM – 11 PM", allDay: false,
+  { id: "shops", names: ["Food", "Bakery", "Ice cream", "Salon", "Makeup", "Farm fresh", "Fashion", "Home appliances", "Pet care"],
+    cats: ["food", "bakery", "icecream", "beauty", "makeup", "farm", "fashion", "appliances", "pets", "ads"], hours: "4 AM – 11 PM", allDay: false,
     rules: ["3 offers a day", "Ends by 11 PM the same day"], packs: () => PLANS.owner.packs },
   { id: "rooms", names: ["Hotel rooms", "Travel"], cats: ["stay", "bus"], hours: "4 AM – 11 PM", allDay: false,
     rules: ["3 offers a day, up to 6 rooms or routes", "Ends by 11 PM (bus: when it leaves)"], packs: () => BUS_PACKS },

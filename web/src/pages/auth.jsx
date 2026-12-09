@@ -24,7 +24,7 @@ const CFLOAT = [
   { cat: "beauty", t: "Salon slots today", s: "4 – 8 PM · 0.8 km", o: "-50%", style: { left: 0, bottom: 0, animationDelay: "1.6s" } },
   { cat: "farm", t: "Farm tomatoes", s: "Picked today · 2 km", o: "-40%", style: { right: 0, bottom: -14, animationDelay: ".4s" } },
 ];
-const TRAIL = ["food", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "ads"];
+const TRAIL = ["food", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "pets"];
 
 export function Welcome() {
   const { customersFree } = useApp();

@@ -1479,7 +1479,7 @@ test("admin: payment-received packs follow the partner's category; free days let
   const a = client("admin"); await a.login("admin@test.lastpick.in");
   const o = client("partner"); await o.login("owner@test.lastpick.in");
   const me = (await o.get("/api/me")).data;
-  assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "ads", reason: "test packs" })).status, 200);
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "pets", reason: "test packs" })).status, 200);
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "pack", days: 1 })).status, 400, "local ads: no 1-day pack (removed Dec 2026)");
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "pack", days: 15 })).status, 200);
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "bus", reason: "test packs" })).status, 200);
@@ -1493,31 +1493,34 @@ test("admin: payment-received packs follow the partner's category; free days let
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", foodType: "veg", reason: "test done" })).status, 200);
 });
 
-test("other discounts (was local ads): post like every shop, 3 a day, ending by 11 PM, Business Pro prices", async () => {
+test("pet care: posts like every shop, item prices, up to 3 photos; other discounts can't be picked any more", async () => {
   const a = client("admin"); await a.login("admin@test.lastpick.in");
   const o = client("partner"); await o.login("owner@test.lastpick.in");
   const me = (await o.get("/api/me")).data;
-  assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "ads", reason: "test: other discounts" })).status, 200);
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "ads", reason: "test" })).status, 400, "Other discounts was removed");
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "pets", reason: "test: pet care" })).status, 200);
   await o.post("/api/auth/login", { email: "owner@test.lastpick.in", password: PASSWORD }).then((r) => { o.token = r.data.token; });
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "pack", days: 15 })).status, 200);
   const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
   const pool = new Pool({ connectionString: DB });
-  await pool.query("UPDATE offers SET created_at = now() - interval '2 days' WHERE owner_id = $1", [me.id]); // lift today's post limit
-  await pool.query("UPDATE offer_archive SET created_at = now() - interval '2 days' WHERE owner_id = $1", [me.id]);
-  await pool.end();
-  const ad = (n) => ({ title: `Tuition admissions ${n}`, category: "ads", items: [{ n: "Maths tuition", a: 2000, p: 1499 }], endsAt: Date.now() + 3600000 });
-  const r = await o.post("/api/owner/offers", ad(1));
+  try { await pool.query("UPDATE offers SET created_at = now() - interval '2 days' WHERE owner_id = $1", [me.id]); } finally { await pool.end(); }
+  const ends = soon(60);
+  const r = await o.post("/api/owner/offers", { title: "Dog grooming offer", category: "pets", items: [{ n: "Full grooming (Dog)", a: 1200, p: 799 }, { n: "Nail clipping (Cat)", a: 300, p: 199 }], endsAt: ends });
   assert.equal(r.status, 200, JSON.stringify(r.data));
-  const mine = (await o.get("/api/owner/offers")).data.find((x) => x.id === r.data.id);
-  const { startOfDayIST } = await import("../src/util.js");
-  assert.ok(mine.endsAt <= startOfDayIST(Date.now()) + 86400000, "ends today, not at the plan's end");
   assert.equal(r.data.postsLeftToday, 2);
-  for (const n of [2, 3]) assert.equal((await o.post("/api/owner/offers", ad(n))).status, 200);
-  const fourth = await o.post("/api/owner/offers", ad(4));
-  assert.equal(fourth.status, 409); assert.match(fourth.data.error, /3 offers a day/);
-  // priced like every shop: the Business Pro packs (5 / 15 / 30 days)
+  // no selling of animals
+  const sale = await o.post("/api/owner/offers", { title: "Labrador puppies for sale", category: "pets", items: [{ n: "Labrador puppy", a: 20000, p: 15000 }], endsAt: ends });
+  assert.equal(sale.status, 400); assert.match(sale.data.error, /not allowed/);
+  // priced like every shop
   const { packsFor } = await import("../src/routes/revenue.js");
-  assert.deepEqual(packsFor("owner", "ads").map((x) => x.days), packsFor("owner", "food").map((x) => x.days));
+  assert.deepEqual(packsFor("owner", "pets").map((x) => x.days), packsFor("owner", "food").map((x) => x.days));
+  // a new shop can't register as Other discounts
+  const su = await client("partner").post("/api/auth/signup", { email: "petnew@test.lastpick.in", password: "longpassword", name: "Pet New", phone: "9811155584", consent: fullConsent({ items: ["account", "partner"] }), photo: "data:image/jpeg;base64," + "A".repeat(400) });
+  const np = client("partner"); np.token = su.data.token;
+  const shop = { name: "Paws Corner", phone: "9811155584", address: "Main road", city: "Kurnool", state: "Andhra Pradesh", pincode: "518001", lat: 15.83, lng: 78.04 };
+  assert.equal((await np.put("/api/business", { ...shop, category: "ads" })).status, 400);
+  const ok = await np.put("/api/business", { ...shop, category: "pets" });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data)); assert.equal(ok.data.category, "pets");
   await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "end" });
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", foodType: "veg", reason: "test done" })).status, 200);
 });

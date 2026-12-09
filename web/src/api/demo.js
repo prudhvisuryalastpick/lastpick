@@ -405,7 +405,16 @@ export const api = {
       .filter((o) => o.business?.pincode === String(pin) && bizVisible(db, db.businesses.find((b) => b.id === o.businessId)))
       .sort((a, b) => a.endsAt - b.endsAt);
   },
-  async getConfig() { const db = load(); return { freeMode: false, night: night(), hours: { open: 4, close: 23 }, alwaysOpen: ALWAYS_OPEN, packs: demoPlans(db), notices: noticesState(demoNotices(db)) }; },
+  async getConfig() {
+    const db = load();
+    // the same built-in pictures as the real server ("@categories/..." ship inside the app)
+    const five = (n) => [1, 2, 3, 4, 5].map((k) => `@categories/${n}-${k}.webp`);
+    const categoryPhotos = Object.fromEntries(["food", "bakery", "icecream", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus", "rentals", "ads"].map((c) => [c, five(c)]));
+    categoryPhotos.pets = five("pets").slice(0, 4);
+    const offerPhotos = { food: { veg: five("food-veg"), nonveg: five("food-nonveg") }, bakery: five("bakery-offer"), icecream: five("icecream-offer"),
+      ...Object.fromEntries(["stay", "beauty", "makeup", "farm", "fashion", "appliances"].map((c) => [c, `@categories/${c}-offer.webp`])) };
+    return { freeMode: false, night: night(), hours: { open: 4, close: 23 }, alwaysOpen: ALWAYS_OPEN, packs: demoPlans(db), notices: noticesState(demoNotices(db)), categoryPhotos, offerPhotos };
+  },
   async adminSettings() { const db = load(); staff(db); return settingsOut(db); },
   async adminOfferNames() { return []; },
   async signUpAvailable(email, phone) { const db = load(); return { emailTaken: db.users.some((u) => u.email.toLowerCase() === String(email).toLowerCase()), phoneTaken: !!phone && db.users.some((u) => u.phone && u.phone.slice(-10) === String(phone).replace(/\D/g, "").slice(-10)) }; },

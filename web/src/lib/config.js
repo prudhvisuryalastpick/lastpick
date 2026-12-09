@@ -134,8 +134,10 @@ export const CATEGORIES = [
   { id: "farm", label: "Farm fresh", icon: "🥬" },
   { id: "appliances", label: "Home appliances", icon: "📺" },
   { id: "rentals", label: "Rentals (homes and workspaces)", icon: "🏠" },
-  { id: "ads", label: "Other discounts", icon: "📣" },
+  { id: "pets", label: "Pet care", icon: "🐾" },
 ];
+// Other discounts (category "ads") was removed in Dec 2026: old records still show with this label
+const OLD_ADS = { id: "ads", label: "Other discounts", icon: "📣" };
 // Not a business category: any shop can post a job opening for workers at its own shop. Shown only to
 // customers in that local area (10 km / same pincode), like an advertisement.
 // Adding an item to My items: an optional choice that becomes part of the name ("Chicken biryani (full)"),
@@ -152,14 +154,15 @@ export const ITEM_OPTIONS = {
   fashion: { label: "For", options: ["Men", "Women", "Kids", "Unisex"], sizesLabel: "Sizes", sizes: ["XS", "S", "M", "L", "XL", "XXL", "XXXL", "Free size"], units: ["pieces", "sets"], example: "Cotton kurta" },
   appliances: { label: "Condition", options: ["New", "Open box"], units: ["units"], example: "1.5 ton split AC, 3 star" },
   ads: { units: ["seats", "slots"], example: "Spoken English classes, 1 month" },
+  pets: { label: "For", options: ["Dog", "Cat"], units: ["slots", "sessions", "nights", "packs"], example: "Full grooming" },
   rentals: { units: ["seats", "desks", "rooms"], example: "Coworking day pass" },
   other: { units: ["pieces", "units", "slots"], example: "Bike service" },
 };
 export const itemOptions = (category) => ITEM_OPTIONS[category] || ITEM_OPTIONS.other;
 
 export const JOB_CATEGORY = { id: "jobs", label: "Job opening at my shop", icon: "📣" };
-export const normCategory = (id) => (id === "jobs" ? id : CATEGORIES.some((c) => c.id === id) ? id : "ads"); // Gym and Other were removed: unknown counts as Local ads
-export const categoryOf = (id) => (id === "jobs" ? JOB_CATEGORY : CATEGORIES.find((c) => c.id === normCategory(id)));
+export const normCategory = (id) => (id === "jobs" ? id : CATEGORIES.some((c) => c.id === id) ? id : "ads"); // Gym, Other and Other discounts were removed: old records show as "Other discounts"
+export const categoryOf = (id) => (id === "jobs" ? JOB_CATEGORY : CATEGORIES.find((c) => c.id === normCategory(id)) || OLD_ADS);
 
 export const TINTS = {
   food: "#fff1e6", grocery: "#ecf8e6", stay: "#e9f0ff", travel: "#e8f7f1", sports: "#eef8e3", beauty: "#f4ecff",
@@ -211,7 +214,6 @@ export const TEMPLATES = [
   { label: "Tailoring", category: "tailor", emoji: "🧵", title: "Blouse stitching ₹350 (normally ₹500), today's orders", origPrice: 500, price: 350, quantity: "15 orders", hours: 10 },
   { label: "Pet grooming", category: "pets", emoji: "🐾", title: "Dog bath & grooming 40% off today", origPrice: 1000, price: 600, quantity: "6 slots", hours: 9 },
   { label: "Cake orders", category: "food", emoji: "🎂", title: "Custom cakes 25% off for orders placed today", origPrice: 1200, price: 900, quantity: "10 orders", hours: 10 },
-  { label: "Event seats", category: "ads", emoji: "🎟️", title: "Seats left for tonight's event, 50% off", origPrice: 400, price: 200, quantity: "30 seats", hours: 6 },
 ];
 // Job opening templates (any shop can use these). price = pay in rupees; same day only.
 export const JOB_TEMPLATES = [

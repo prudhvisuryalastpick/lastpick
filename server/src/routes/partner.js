@@ -28,9 +28,10 @@ export function servedPlace(state, pincode, states = SERVED_STATES) {
   return !PIN_PREFIX[st] || PIN_PREFIX[st].test(pin);
 }
 
-// item photos: only Fashion, Home appliances and Local ads (one photo per item, up to 6 an offer)
-const OFFER_PHOTO_CATEGORIES = (cat) => ["fashion", "appliances", "ads"].includes(cat);
+// item photos: only Fashion, Home appliances and Pet care (one photo per item; up to 6 an offer, Pet care up to 3)
+const OFFER_PHOTO_CATEGORIES = (cat) => ["fashion", "appliances", "pets", "ads"].includes(cat);
 const OFFER_PHOTOS_MAX = 6;
+export const PETS_PHOTOS_MAX = 3;
 const OFFER_PHOTO_MAX = { card: 60000, full: 170000 }; // data URL length: about 45 KB and 125 KB
 
 // sale line types for shops (fashion, appliances). fixed = the discount the type itself means.
@@ -41,13 +42,15 @@ const SALE_TYPES = { flat: {}, upto: {}, b1g1: { fixed: 50 }, b2g1: { fixed: 33 
 // Keep in sync with CATEGORIES in web/src/lib/config.js (and migration 010).
 // Food is meals only: sweets, cakes and ice cream are posted under Bakery or Ice cream
 const MEAT_WORDS = /\b(chicken|mutton|lamb|goat|fish|prawns?|shrimps?|crabs?|eggs?|omelett?e|keema|meat|beef|pork|seafood|mandi|kebabs?|kababs?|shawarma)\b/i;
+// Pet care is for services and products only: offers that look like selling animals are refused
+const SELLING_PETS = /\b(puppies|kittens|(puppy|kitten|pups?|dogs?|cats?)\s+(for sale|available)|for sale|for adoption)\b/i;
 const NOT_FOOD = /\b(sweets|mithai|cakes?|pastr(y|ies)|ice[ -]?creams?|kulfi|laddus?|jalebis?|gulab jamuns?)\b/i;
 const REVIEW_BAIT = /\b(reviews?|ratings?|rate us|5[ -]?stars?|five[ -]?stars?|google review)\b/i;
 const istDay = (d) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 const HALF_HOUR = 30 * 60000; // every time a partner picks is on :00 or :30 (India is UTC+5:30, so the same marks)
-export const CATEGORY_IDS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus", "rentals", "ads"];
+export const CATEGORY_IDS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus", "rentals", "pets"]; // Dec 2026: Pet care added, Other discounts (ads) removed
 const DAY = 86400000; // everything posted ends the same day (before midnight, India time)
-// Gym and Other were removed (Nov 2026): anything unknown counts as Local ads.
+// Gym and Other (Nov 2026) and Other discounts (Dec 2026) were removed: old records with an unknown category show as "ads".
 export const normCategory = (c) => (CATEGORY_IDS.includes(c) ? c : "ads");
 const MAX_CATEGORIES = 3;
 
@@ -80,6 +83,9 @@ export function partnerRoutes(r) {
     const u = needUser(ctx);
     const b = ctx.body || {};
     const name = str(b.name, 100);
+    // a new shop must pick one of today's categories (Other discounts can't be picked since Dec 2026)
+    const prevCat = (await one("SELECT category FROM businesses WHERE id = $1", [u.id]))?.category;
+    if (!prevCat && !CATEGORY_IDS.includes(b.category)) throw bad("Pick a category for your business");
     const category = normCategory(b.category);
     const categories = [...new Set([category, ...(Array.isArray(b.categories) ? b.categories : []).filter((c) => CATEGORY_IDS.includes(c))])].slice(0, MAX_CATEGORIES);
     const phone = indianPhone(b.phone);
@@ -270,6 +276,8 @@ export function partnerRoutes(r) {
     if (category === "food" && !foodType) throw bad("Choose Veg or Non-veg for this food offer");
     if (foodType === "veg" && MEAT_WORDS.test([title, ...items.map((it) => it.n || "")].join(" ")))
       throw bad("This looks non-veg (chicken, mutton, fish, prawns or egg). Choose Non-veg, or remove those items.");
+    if (category === "pets" && SELLING_PETS.test([title, d.description || "", ...items.map((it) => it.n || "")].join(" ")))
+      throw bad("Selling dogs, cats or any animal is not allowed on LastPick. Post only pet services and products. Posting animals for sale can lead to your account being closed.");
     if (category === "food" && NOT_FOOD.test([title, ...items.map((it) => it.n || "")].join(" "))) throw bad("Sweets, cakes and ice cream aren't posted under Food. Post them under Bakery or Ice cream.");
     const hiring = false;
     // a business posts only in its registered category
@@ -311,6 +319,7 @@ export function partnerRoutes(r) {
       if (!OFFER_PHOTO_CATEGORIES(category)) for (const it of withPhoto) delete it.ph; // other categories: no photos (ignored)
       else {
         if (withPhoto.length > OFFER_PHOTOS_MAX) throw bad(`Add up to ${OFFER_PHOTOS_MAX} photos`);
+        if (category === "pets" && withPhoto.length > PETS_PHOTOS_MAX) throw bad(`Pet care: add up to ${PETS_PHOTOS_MAX} photos an offer`);
         for (const it of withPhoto) if (!mine(it.ph.c) || !mine(it.ph.f)) throw bad(`${it.n}: that photo can't be used. Please add it again.`);
         photoThumb = withPhoto[0].ph.c; photoRef = withPhoto[0].ph.f;
       }

@@ -164,14 +164,18 @@ export async function storageCheck() {
 // Category photos on Home: 5 per category, at fixed keys categories/<id>-<n>.webp (uploaded at deploy; admins
 // can replace one: the new file gets its own key, kept in the "category_photos" setting, so phones load the new
 // photo instead of a cached old one). Links are signed for the whole day (same link all day, kept cached).
-export const CATEGORY_PHOTO_IDS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus", "rentals", "ads"];
+export const CATEGORY_PHOTO_IDS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus", "rentals", "ads", "pets"];
+// Pet care has 4 photos (2 dogs, 2 cats, Unsplash License); the others have 5
+const PHOTO_COUNT = { pets: 4 };
+// Dec 2026: the built-in pictures ship inside the website and apps (fast, cached on the phone, no R2 trip): they are
+// sent as "@categories/<file>" and the app turns that into its own address. Only a photo an admin replaced comes from R2.
+export const builtInPhoto = (key) => `@${key}`;
 export function categoryPhotoUrls(overrides = {}) {
-  if (!R2_ON) return null;
   const now = new Date();
   const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const out = {};
   for (const id of CATEGORY_PHOTO_IDS) {
-    out[id] = [1, 2, 3, 4, 5].map((n) => signedUrl(overrides[`${id}-${n}`] || `categories/${id}-${n}.webp`, 2 * 86400, dayStart));
+    out[id] = [1, 2, 3, 4, 5].slice(0, PHOTO_COUNT[id] || 5).map((n) => (overrides[`${id}-${n}`] && R2_ON ? signedUrl(overrides[`${id}-${n}`], 2 * 86400, dayStart) : builtInPhoto(`categories/${id}-${n}.webp`)));
   }
   return out;
 }
@@ -181,17 +185,17 @@ export function categoryPhotoUrls(overrides = {}) {
 // category_photos setting). Travel (bus pictures), local ads and rentals don't use one.
 export const OFFER_PHOTO_IDS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "farm", "fashion", "appliances"];
 export function offerPhotoUrls(overrides = {}) {
-  if (!R2_ON) return {};
   const now = new Date();
   const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const out = {};
-  const url = (key) => signedUrl(key, 2 * 86400, dayStart);
-  const five = (name) => [1, 2, 3, 4, 5].map((n) => url(`categories/${name}-${n}.webp`));
+  // a built-in picture ships with the app; an admin's replacement (a key saved in category_photos) comes from R2
+  const pick = (override, builtIn) => (override && R2_ON ? signedUrl(override, 2 * 86400, dayStart) : builtInPhoto(builtIn));
+  const five = (name) => [1, 2, 3, 4, 5].map((n) => builtInPhoto(`categories/${name}-${n}.webp`));
   for (const id of OFFER_PHOTO_IDS) {
     // Food, Bakery and Ice cream rotate through 5 combo pictures (Food: 5 veg + 5 non-veg); the rest have one picture
     if (id === "food") out.food = { veg: five("food-veg"), nonveg: five("food-nonveg") };
     else if (id === "bakery" || id === "icecream") out[id] = five(`${id}-offer`);
-    else out[id] = url(overrides[`${id}-offer`] || `categories/${id}-offer.webp`);
+    else out[id] = pick(overrides[`${id}-offer`], `categories/${id}-offer.webp`);
   }
   return out;
 }

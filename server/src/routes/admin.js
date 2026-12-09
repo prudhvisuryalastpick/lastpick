@@ -367,7 +367,7 @@ export function adminRoutes(r) {
     // slot 1-5: the Home tile photos; slot "offer": the one common picture shown on every offer of the category
     const n = slot === "offer" ? "offer" : Number(slot);
     if (n !== "offer" && !(n >= 1 && n <= 5)) throw bad("Pick photo 1 to 5");
-    if (n === "offer" && ["bus", "ads", "rentals", "food", "bakery", "icecream"].includes(category)) throw bad("This category doesn't use a single offer picture");
+    if (n === "offer" && ["bus", "ads", "pets", "rentals", "food", "bakery", "icecream"].includes(category)) throw bad("This category doesn't use a single offer picture");
     if (!isDataImage(photo, 400_000)) throw bad("Choose a JPEG, PNG or WebP photo");
     if (!R2_ON) throw precondition("Photo storage (R2) isn't set up");
     const ext = /^data:image\/webp/.test(photo) ? "webp" : /^data:image\/png/.test(photo) ? "png" : "jpg";

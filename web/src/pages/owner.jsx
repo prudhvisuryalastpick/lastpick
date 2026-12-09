@@ -430,12 +430,13 @@ function SeatsEditor({ offer }) {
 
 // ------------------------------------------------------------------ Post an offer
 // item photos: Fashion, Home appliances and Local ads only (same rule as the server), up to 6 an offer
-export const offerPhotoAllowed = (cat) => ["fashion", "appliances", "ads"].includes(cat);
+export const offerPhotoAllowed = (cat) => ["fashion", "appliances", "pets", "ads"].includes(cat);
+export const photosMaxFor = (cat) => (cat === "pets" ? 3 : OFFER_PHOTOS_MAX); // Pet care: up to 3 photos an offer
 export const OFFER_PHOTOS_MAX = 6;
 
 // One optional photo per offer. The phone shrinks it first (a 4 MB photo becomes about 60 KB), then uploads the two
 // small pictures; the form keeps their references. Kept 7 days after the offer ends, so "Post again" reuses it.
-export function OfferPhotoPicker({ value, onChange, full: noMore }) {
+export function OfferPhotoPicker({ value, onChange, full: noMore, max = OFFER_PHOTOS_MAX }) {
   const [step, setStep] = useState(null); // null | "shrinking" | "uploading"
   const [info, setInfo] = useState(null); // { original, saved }
   const [err, setErr] = useState("");
@@ -473,7 +474,7 @@ export function OfferPhotoPicker({ value, onChange, full: noMore }) {
             <div className="ophoto-acts">{input("Change", "link small")}<button type="button" className="link small bad" onClick={() => { onChange(null); setInfo(null); }}>Remove</button></div></div>
         </div>
       ) : (
-        noMore ? <span className="hint">Up to {OFFER_PHOTOS_MAX} photos in one offer.</span>
+        noMore ? <span className="hint">Up to {max} photos in one offer.</span>
           : <div className="ophoto empty">{input(<><Icon d="camera" size={16} /> Add photo <span className="muted small">(optional)</span></>, "btn sm line")}</div>
       )}
       {err && <div className="err small" role="alert">{err}</div>}
@@ -756,6 +757,7 @@ export function PostOffer() {
             : allDay
               ? "You can post only in your registered category."
               : "You can post only in your registered category. Offers run today only and end by 11 PM (India time)."}</span></div>
+        {f.category === "pets" && <div className="banner warn" role="note" style={{ margin: "0 0 12px" }}>🚫<span><b>Selling dogs, cats or any animal is not allowed.</b> Post only pet services and products (grooming, boarding, vet care, training, food). Posting animals for sale can lead to your account being suspended or closed.</span></div>}
         {f.category === "food" && <FoodTypePick value={f.food} onChange={(v) => setF((p) => (p.food === v ? p : { ...p, food: v, ...(p.food ? { title: "", items: [] } : {}) }))} />}
         {freeText ? <div className="fld"><label>{"Offer name"}</label><input maxLength={120} value={f.title} onChange={(e) => set("title", e.target.value)} placeholder={f.category === "ads" ? "e.g. Spoken English classes, 50% off" : f.category === "food" ? "e.g. Chicken biryani combo" : "e.g. Today's special offer"} /></div>
           : <div className="fld"><label>Offer name</label>
@@ -811,7 +813,7 @@ export function PostOffer() {
             allowOther={f.category !== "stay"} picked={f.items.map((x) => x.n)} full={f.items.length >= (f.category === "stay" ? STAY_MAX_ITEMS : 10)} onAdd={(n) => { if (!picked(n)) togglePick(n); }} />
           <span className="hint">{f.category === "stay" ? "Pick each room type, then enter its prices and rooms left below." : "Pick each item, then enter its prices below. Up to 10 items."}</span></div>}
         {!isSale && f.items.length > 0 && <div className="fld"><label>{f.category === "ads" ? "Actual price and discount price" : "Today's prices"}</label>
-          {offerPhotoAllowed(f.category) && <div className="hint" style={{ margin: "-2px 0 8px" }}>📷 You can add a photo for each item (up to {OFFER_PHOTOS_MAX}). Real photos of the item only, no people's faces.</div>}
+          {offerPhotoAllowed(f.category) && <div className="hint" style={{ margin: "-2px 0 8px" }}>📷 You can add a photo for each item (up to {photosMaxFor(f.category)}). Real photos of the item only, no people's faces.</div>}
           <div className="pitems">
             {f.items.map((x, i) => (
               <div className="pitem" key={x.n}>
@@ -822,7 +824,7 @@ export function PostOffer() {
                   <label>Quantity<input type="number" min="1" inputMode="numeric" value={x.qn} onChange={(e) => setItem(i, "qn", e.target.value)} placeholder="Optional" /></label>
                 </div>
                 {priceBad(x) && <div className="pricebad" role="alert">Offer price must be lower than the actual price (₹{Number(x.a)}).</div>}
-                {offerPhotoAllowed(f.category) && <OfferPhotoPicker value={x.ph || null} onChange={(v) => setItem(i, "ph", v)} full={!x.ph && photoCount >= OFFER_PHOTOS_MAX} />}
+                {offerPhotoAllowed(f.category) && <OfferPhotoPicker value={x.ph || null} onChange={(v) => setItem(i, "ph", v)} full={!x.ph && photoCount >= photosMaxFor(f.category)} max={photosMaxFor(f.category)} />}
                 {units.length > 1 && <div className="chips wrap" style={{ marginTop: 6 }}>{units.map((u) => (
                   <button key={u} type="button" className={"chip small " + ((x.qu || units[0]) === u ? "on" : "")} aria-pressed={(x.qu || units[0]) === u} onClick={() => setItem(i, "qu", u)}>{u}</button>))}</div>}
                 {Number(x.qn) > 0 && <div className="hint">Customers see "{Number(x.qn)} {x.qu || units[0]} left"</div>}

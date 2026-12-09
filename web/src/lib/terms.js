@@ -203,6 +203,11 @@ export const PARTNER_RULES = {
     `I sell only real seats on real buses, at the price and departure time I post. I update or end an offer as soon as seats are sold out or a trip is cancelled.`,
     `I handle booking, payment, cancellation and refunds with the customer myself. ${APP_NAME} only shows my offer and does not sell tickets.`,
   ]],
+  pets: ["Pet care (grooming, boarding, vet care, training, pet food)", [
+    `I offer pet services or products from my own legal business. A vet service is given by a registered veterinarian.`,
+    `I treat every animal with care, and I post only real prices and real free slots.`,
+    `I will not sell or offer dogs, cats or any other animal on ${APP_NAME}. Doing so can lead to my offers being removed and my account being suspended or closed.`,
+  ]],
   ads: ["Other discounts", [
     `My ad is for my own legal business, product or service, with the real price and conditions stated.`,
     `No misleading claims, no political, adult or illegal content, and no ads for other people's businesses.`,
@@ -263,6 +268,7 @@ export const POSTING_RULES = {
     fashion: "Fashion: no fake branded goods or copied labels. Item photos must be real photos of the item on offer, with no people's faces.",
     appliances: "Home appliances: no stolen, smuggled or fake-warranty goods, and nothing sold above MRP. Item photos must be real photos of the item on offer, with no people's faces.",
     rentals: "Rentals: only places you own or may rent out, true photos and rent, no discrimination against tenants, and \"Rented out\" as soon as it's taken.",
+    pets: "Pet care: services and products for pets only (grooming, boarding, vet care, training, food). Selling dogs, cats or any animal is prohibited and can lead to account suspension or closure. Item photos must be real photos of your service or shop, with no people's faces.",
     ads: "Other discounts: discount offers only, with real actual and offer prices. Item photos must be real photos of what's on discount, with no people's faces. No political, religious, adult, betting or gambling ads, and no ads for anyone else's business.",
     bus: "Bus tickets: only real seats on buses you are licensed to sell, with the real departure time and price; update seats left and end the offer if the trip is cancelled.",
     other: "Nothing that needs a licence you don't have.",

@@ -1550,3 +1550,9 @@ input.op.bad { border-color: #C0392B !important; background: #FDECEC !important;
 /* no totals or counts under the banner card (Dec 2026): the card sits at the bottom of the banner */
 .shero.no-foot .shero-card { bottom: 12px; }
 @media (min-width: 760px) { .shero.no-foot .shero-card { bottom: 24px; } }
+
+/* plan popup: 1 month free after KYC */
+.plansheet .psfree { margin: 10px 0 8px; padding: 10px 12px; border-radius: 14px; text-align: center; font-size: 15px; color: #7a3a00; background: linear-gradient(90deg, #fff4d6, #ffe7c2); border: 1px dashed #e8a54b; }
+.plansheet .psfree b { color: #3b1606; }
+.plansheet .psfree small { display: block; margin-top: 2px; font-size: 12px; color: #8a5a2b; }
+.plansheet .psfree small { display: block; font-size: 12px; font-weight: 600; opacity: .85; margin-top: 2px; }

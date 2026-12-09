@@ -32,8 +32,8 @@ const SLIDES = [
     art: [["brush", "#FDE7F3", "#A3245E"], ["star", "#FCE7F3", "#BE185D"], ["spark", "#FFE4E6", "#BE123C"], ["phone", "#DCFCE7", "#15803D"]] },
   { cat: "farm", tag: "For farmers", title: "Sell today's\nharvest, today", sub: "Add your vegetables and fruit with prices. Buyers nearby call you.",
     art: [["leaf", "#DCFCE7", "#15803D"], ["bag", "#FEF3C7", "#92400E"], ["rupeeSave", "#DCFCE7", "#15803D"], ["phone", "#FFEDD5", "#9A3412"]] },
-  { cat: "ads", tag: "Other discounts", title: "Any discount,\nnear you", sub: "Events, classes, services: post today's discount. People within 30 km see it.",
-    art: [["megaphone", "#FFEDD5", "#9A3412"], ["store", "#FEF3C7", "#92400E"], ["place", "#CCFBF1", "#0F766E"], ["heart", "#FCE7F3", "#BE185D"]] },
+  { cat: "pets", tag: "For pet care", title: "Fill today's\ngrooming slots", sub: "Grooming, boarding or vet slots free today? Post a discount. Pet owners nearby call you.",
+    art: [["paw", "#FFEDD5", "#9A3412"], ["heart", "#FCE7F3", "#BE185D"], ["clock", "#FEF3C7", "#92400E"], ["phone", "#DCFCE7", "#15803D"]] },
 ].map((x) => ({ ...x, cta: "Create free account" }));
 
 
@@ -105,8 +105,10 @@ function PlanSheet({ id, onClose, onJoin, closed }) {
           <div><h2>{st.short}</h2>
             <span className={"pshours" + (g.allDay && g.hours === "24×7" ? " allday" : "")}>{g.allDay && g.hours === "24×7" ? "🌙 Open 24×7 · day or night" : g.allDay ? g.hours : `🕓 Post ${g.hours}`}</span></div>
         </div>
-        <ul className="psrules">{(id === "stay" ? ["5 offers a day, day or night", "Each offer runs up to 24 hours"] : id === "bus" ? ["5 offers a day, day or night", "Up to 6 routes · each ends when its bus leaves"] : g.rules).map((r) => <li key={r}>{r}</li>)}</ul>
-        <div className="psfrom">From just <b>₹{cheapestDay(packs)}</b> a day</div>
+        <ul className="psrules">{(id === "stay" ? ["3 offers a day, up to 6 rooms", "Ends by 11 PM the same day"] : id === "bus" ? ["3 offers a day, up to 6 routes", "Each route ends when its bus leaves"] : g.rules).map((r) => <li key={r}>{r}</li>)}</ul>
+        {id === "pets" && <div className="banner warn" role="note" style={{ margin: "0 0 10px" }}>🚫<span>Pet services and products only. <b>Selling dogs, cats or any animal is not allowed</b> and can lead to your account being closed.</span></div>}
+        {g.id !== "rentals" && <div className="psfree">🎁 You can <b>try free for the first month</b><small>Starts when your KYC is done. No payment needed.</small></div>}
+        <div className="psfrom">{g.id !== "rentals" ? "Then from just" : "From just"} <b>₹{cheapestDay(packs)}</b> a day</div>
         <div className="pspacks">{packs.map((o) => { const low = packs.length > 1 && o === lowestPack(packs); return (
           <div key={o.days} className={"pspack" + (low ? " best" : "")}>
             {low && <i>Lowest per day</i>}
@@ -115,7 +117,7 @@ function PlanSheet({ id, onClose, onJoin, closed }) {
             <small>{rupee(o.price)} in total</small>
           </div>); })}</div>
         <button className="btn main" style={{ width: "100%" }} onClick={onJoin}>{closed ? "Log in" : "Create free account"}</button>
-        <div className="muted small center" style={{ marginTop: 8 }}>Free to register. Pay once we verify your business · no auto-renewal.</div>
+        <div className="muted small center" style={{ marginTop: 8 }}>{g.id !== "rentals" ? "Free to register · try free for the first month · then pay only if you want more days · no auto-renewal." : "Free to register. Pay once we verify your business · no auto-renewal."}</div>
       </div>
     </Sheet>
   );

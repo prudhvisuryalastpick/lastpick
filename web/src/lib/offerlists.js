@@ -33,6 +33,7 @@ export const DEFAULT_OFFER_LISTS = {
     farm: ["Fresh vegetables discount", "Fresh fruits discount", "Leafy greens offer", "Farm eggs offer", "Fresh milk offer", "Organic produce offer"],
     fashion: ["Sarees sale", "Kurtis sale", "Men's shirts offer", "Kids wear offer", "Footwear sale", "Festival collection sale", "Clearance sale"],
     appliances: ["TV offer", "Fridge offer", "Washing machine offer", "AC offer", "Mixer grinder offer", "Fan and cooler offer", "Exchange offer"],
+    pets: ["Dog grooming offer", "Cat grooming offer", "Pet bath offer", "Pet boarding offer", "Vet check-up offer", "Vaccination offer", "Pet food offer"],
     bus: ["Last-minute seats offer", "Sleeper bus seats offer", "AC bus seats offer", "Night bus seats offer", "Weekend trip seats offer"],
   },
   items: {
@@ -47,6 +48,7 @@ export const DEFAULT_OFFER_LISTS = {
     farm: ["Tomatoes", "Onions", "Potatoes", "Leafy greens", "Seasonal vegetables", "Bananas", "Mangoes", "Seasonal fruits", "Eggs", "Milk", "Curd", "Ghee"],
     fashion: ["Sarees", "Kurtis", "Dress materials", "Lehengas", "Men's shirts", "T-shirts", "Jeans", "Kids wear", "Footwear", "Bags"],
     appliances: ["TVs", "Fridges", "Washing machines", "ACs", "Air coolers", "Fans", "Mixer grinders", "Microwaves", "Water purifiers", "Iron boxes"],
+    pets: ["Full grooming", "Bath and blow dry", "Haircut and trim", "Nail clipping", "Ear cleaning", "Tick and flea treatment", "Boarding (per night)", "Day care", "Vet check-up", "Vaccination", "Deworming", "Training session", "Pet food", "Pet accessories"],
   },
   brands: {
     fashion: ["Allen Solly", "Peter England", "Van Heusen", "Louis Philippe", "Raymond", "Levi's", "Jockey", "Pepe Jeans", "Biba", "W", "Bata", "Puma", "Adidas", "Nike"],
