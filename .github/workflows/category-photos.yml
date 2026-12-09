@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install --quiet pillow
-      - name: Download and resize (test branch: any number, skip missing, 240 px, no deploy)
+      - name: Download and resize (test branch only, no deploy)
         env: { CAT: "${{ inputs.category }}", IDS: "${{ inputs.photos }}" }
         run: |
           n=0
