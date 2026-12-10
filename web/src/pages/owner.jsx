@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api/index.js";
 import { OwnerRentals } from "./rentals.jsx";
 import { ServedStates, BackButton, ShareCustomerApp, JoinedTicker, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp, VegMark, isNonVeg } from "../components.jsx";
-import { INDIAN_STATES, SERVED_STATES, servedPincode, PARTNER_FREE_DAYS, postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
+import { INDIAN_STATES, SERVED_STATES, servedPincode, PARTNER_FREE_DAYS, postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
 import { RatingBadge } from "./reviews.jsx";
 import { Icon } from "../lib/icons.jsx";
 import { makeOfferPhoto, sizeText } from "../lib/image.js";
@@ -273,7 +273,7 @@ const isCurrent = (o, now) => (o.status === "live" || o.status === "scheduled") 
 const istHHMM = (t) => { const d = new Date(t + 19800000); return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; };
 export function againFrom(o) {
   const base = { category: o.category, title: o.title || "", festival: o.festival || "" };
-  // item photos: live offers carry them on each item; History lists them by item name (kept 7 days)
+  // item photos: live offers carry them on each item; History lists them by item name (photos kept 7 days, records 30 days)
   const photoOf = (x) => x.ph ? { ...x.ph, cardUrl: x.img || x.ph.cardUrl } : (o.photos || []).find((y) => y.n === x.n) || null;
   const list = typeof o.items === "string"
     ? o.items.split("; ").map((t) => { const m = t.match(/^(.*) (\d+(?:\.\d+)?)>(\d+(?:\.\d+)?)$/); return m ? { n: m[1], a: m[2], p: m[3] } : null; }).filter(Boolean)
@@ -312,7 +312,7 @@ export function OwnerOffers() {
       <div className="tabs"><button className={tab === "current" ? "on" : ""} onClick={() => setTab("current")}>Current</button><button className={tab === "history" ? "on" : ""} onClick={() => setTab("history")}>History</button></div>
       {tab === "history" ? (
         <>
-          <div className="banner ok" style={{ margin: "0 16px 10px" }}>Offers end the same day. The last 7 days show here as short one-line records. Older months are kept for 1 year as files you can download below. "Post again" copies one into today's form: check the prices and time, then post ({business?.category === "ads" ? `it counts as your ${ADS_POSTS_PER_DAY} ad today` : `it counts as one of your ${postsPerDayFor(business?.category)} posts today`}).</div>
+          <div className="banner ok" style={{ margin: "0 16px 10px" }}>Offers end the same day. The last 30 days show here as short one-line records (photos for the last 7 days). Older records are deleted. "Post again" copies one into today's form: check the prices and time, then post ({business?.category === "ads" ? `it counts as your ${ADS_POSTS_PER_DAY} ad today` : `it counts as one of your ${postsPerDayFor(business?.category)} posts today`}).</div>
           {(offers || []).filter((o) => !(isCurrent(o, now))).map((o) => (
             <div className="item" key={o.id}>
               <OfferImage offer={o} className="ic" />
@@ -331,7 +331,7 @@ export function OwnerOffers() {
               <button className="btn sm line" onClick={() => postAgain(h)}>Post again</button>
             </div>
           ))}
-          <OlderHistory />
+          
         </>
       ) : !offers ? <Spinner /> : !offers.some((o) => isCurrent(o, now)) ? <Empty icon="🗂️" title="No live offers" action={<a className="btn main" href="#/owner/post">Post an offer</a>}>Ended offers are in History. Anything you need to move: rooms, seats, halls, slots, stock…</Empty>
         : offers.filter((o) => isCurrent(o, now)).map((o) => {
@@ -368,44 +368,6 @@ export function OwnerOffers() {
 }
 
 // Bus tickets: change seats left on a live offer as tickets sell (0 = sold out). Free, doesn't use a post.
-// Records older than 7 days are compressed into monthly files (kept 1 year). Pick how many months to download.
-function OlderHistory() {
-  const { toast } = useApp();
-  const [info, setInfo] = useState(null);
-  const [months, setMonths] = useState(3);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => { (api.olderHistoryMonths ? api.olderHistoryMonths() : Promise.resolve({ months: [] })).then(setInfo).catch(() => setInfo({ months: [] })); }, []);
-  if (!info) return null;
-  const have = info.months || [];
-  const download = async () => {
-    setBusy(true);
-    try {
-      const r = await api.downloadOlderHistory(months);
-      if (!r.rows) { toast("No records in those months"); return; }
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(new Blob([r.csv], { type: "text/csv;charset=utf-8" }));
-      a.download = `lastpick-history-last-${months}-months.csv`;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-      toast(`Downloaded ${r.rows} records`);
-    } catch (e) { toast(errText(e)); } finally { setBusy(false); }
-  };
-  return (
-    <div className="card" style={{ margin: "14px 16px", display: "block" }}>
-      <b style={{ display: "block" }}>Older history</b>
-      <div className="muted small" style={{ margin: "4px 0 10px" }}>
-        {have.length ? `${have.length} month${have.length > 1 ? "s" : ""} saved (${have.reduce((s, m) => s + m.offers, 0)} offers). Opens in Excel or Google Sheets.` : "Nothing older than 7 days yet. Older months will appear here."}
-      </div>
-      {have.length > 0 && <div className="gap" style={{ alignItems: "center", flexWrap: "wrap" }}>
-        <label className="small muted" htmlFor="oh-m">How many months?</label>
-        <select id="oh-m" value={months} onChange={(e) => setMonths(Number(e.target.value))} style={{ maxWidth: 140 }}>
-          {[1, 3, 6, 12].map((n) => <option key={n} value={n}>Last {n} month{n > 1 ? "s" : ""}</option>)}</select>
-        <button type="button" className="btn sm main" disabled={busy} onClick={download}>{busy ? "Preparing…" : "Download"}</button>
-      </div>}
-    </div>
-  );
-}
-
 function SeatsEditor({ offer }) {
   const { toast } = useApp();
   const [seats, setSeats] = useState(() => offer.items.map((x) => String(x.s ?? "")));
@@ -430,7 +392,13 @@ function SeatsEditor({ offer }) {
 
 // ------------------------------------------------------------------ Post an offer
 // item photos: Fashion, Home appliances and Local ads only (same rule as the server), up to 6 an offer
-export const offerPhotoAllowed = (cat) => ["fashion", "appliances", "pets", "ads"].includes(cat);
+// Dec 2026: every category can add item photos except bus tickets (rentals have their own photos and video)
+export const offerPhotoAllowed = (cat) => !!cat && !["bus", "rentals"].includes(cat);
+// items in one offer: hotels 6 rooms, Pet care 3 services, everyone else 10
+// what partners can type themselves (same limits on the server): offer name 60 letters, item name 40
+const TITLE_MAX = 60, ITEM_MAX = 40;
+const Counter = ({ n, max }) => <div className={"small " + (n >= max ? "" : "muted")} style={{ textAlign: "right", marginTop: 2, color: n >= max ? "var(--warn)" : undefined }}>{n}/{max}{n >= max ? " · that's the limit" : ""}</div>;
+export const maxItemsFor = (cat) => (cat === "stay" ? STAY_MAX_ITEMS : cat === "pets" ? PETS_MAX_ITEMS : 10);
 export const photosMaxFor = (cat) => (cat === "pets" ? 3 : OFFER_PHOTOS_MAX); // Pet care: up to 3 photos an offer
 export const OFFER_PHOTOS_MAX = 6;
 
@@ -470,7 +438,9 @@ export function OfferPhotoPicker({ value, onChange, full: noMore, max = OFFER_PH
         <div className="ophoto done">
           <img src={value.cardUrl} alt="Your offer photo" />
           <div><b>✓ Photo added</b>
-            {info && <div className="small muted">{sizeText(info.original)} → {sizeText(info.saved)} ({Math.min(99, Math.max(1, Math.round((1 - info.saved / info.original) * 100)))}% smaller)</div>}
+            {info && <div className="small muted">{info.saved < info.original * 0.95
+              ? `${sizeText(info.original)} → ${sizeText(info.saved)} (${Math.min(99, Math.round((1 - info.saved / info.original) * 100))}% smaller)`
+              : `Ready to upload · ${sizeText(info.saved)}`}</div>}
             <div className="ophoto-acts">{input("Change", "link small")}<button type="button" className="link small bad" onClick={() => { onChange(null); setInfo(null); }}>Remove</button></div></div>
         </div>
       ) : (
@@ -607,7 +577,7 @@ export function PostOffer() {
   const picked = (name) => f.items.some((x) => x.n === name);
   const togglePick = (name) => setF((p) => (p.items.some((x) => x.n === name)
     ? { ...p, items: p.items.filter((x) => x.n !== name) }
-    : p.items.length >= (p.category === "stay" ? STAY_MAX_ITEMS : 10) ? p : { ...p, items: [...p.items, row(name, units[0])] }));
+    : p.items.length >= maxItemsFor(p.category) ? p : { ...p, items: [...p.items, row(name, units[0])] }));
   const removeItem = (i) => setF((p) => ({ ...p, items: p.items.filter((_, j) => j !== i) }));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -759,9 +729,9 @@ export function PostOffer() {
               : "You can post only in your registered category. Offers run today only and end by 11 PM (India time)."}</span></div>
         {f.category === "pets" && <div className="banner warn" role="note" style={{ margin: "0 0 12px" }}>🚫<span><b>Selling dogs, cats or any animal is not allowed.</b> Post only pet services and products (grooming, boarding, vet care, training, food). Posting animals for sale can lead to your account being suspended or closed.</span></div>}
         {f.category === "food" && <FoodTypePick value={f.food} onChange={(v) => setF((p) => (p.food === v ? p : { ...p, food: v, ...(p.food ? { title: "", items: [] } : {}) }))} />}
-        {freeText ? <div className="fld"><label>{"Offer name"}</label><input maxLength={120} value={f.title} onChange={(e) => set("title", e.target.value)} placeholder={f.category === "ads" ? "e.g. Spoken English classes, 50% off" : f.category === "food" ? "e.g. Chicken biryani combo" : "e.g. Today's special offer"} /></div>
+        {freeText ? <div className="fld"><label>{"Offer name"}</label><input maxLength={TITLE_MAX} value={f.title} onChange={(e) => set("title", e.target.value)} placeholder={f.category === "ads" ? "e.g. Spoken English classes, 50% off" : f.category === "food" ? "e.g. Chicken biryani combo" : "e.g. Today's special offer"} /></div>
           : <div className="fld"><label>Offer name</label>
-            <PickOrType value={f.title} options={lists.names[listKey] || []} onChange={(v) => set("title", v)} max={120} placeholder="Type your offer name" pickLabel="Pick an offer name" /></div>}
+            <PickOrType value={f.title} options={lists.names[listKey] || []} onChange={(v) => set("title", v)} max={TITLE_MAX} placeholder="Type your offer name" pickLabel="Pick an offer name" /></div>}
         {!isBus && festivalsNow(lists, f.category).length > 0 && <div className="fld"><label>Festival offer? <span className="muted small">(optional)</span></label>
           <select value={f.festival} onChange={(e) => set("festival", e.target.value)}><option value="">No festival</option>{festivalsNow(lists, f.category).map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}</select>
           <span className="hint">Customers see a 🪔 festival tag on your offer.</span></div>}
@@ -810,8 +780,8 @@ export function PostOffer() {
         </> : <div className="fld"><label>{f.category === "stay" ? "Room types" : "Items"}</label>
           <ItemPicker options={f.category === "stay" ? (lists.items.stay || [])
               : [...(myItems || []).map((x) => x.name).filter((n) => !(lists.items[listKey] || []).includes(n) && !(f.food === "veg" && isNonVeg(n))), ...(lists.items[listKey] || [])]}
-            allowOther={f.category !== "stay"} picked={f.items.map((x) => x.n)} full={f.items.length >= (f.category === "stay" ? STAY_MAX_ITEMS : 10)} onAdd={(n) => { if (!picked(n)) togglePick(n); }} />
-          <span className="hint">{f.category === "stay" ? "Pick each room type, then enter its prices and rooms left below." : "Pick each item, then enter its prices below. Up to 10 items."}</span></div>}
+            allowOther={f.category !== "stay"} picked={f.items.map((x) => x.n)} full={f.items.length >= maxItemsFor(f.category)} max={maxItemsFor(f.category)} onAdd={(n) => { if (!picked(n)) togglePick(n); }} />
+          <span className="hint">{f.category === "stay" ? "Pick each room type, then enter its prices and rooms left below." : `Pick each item, then enter its prices below. Up to ${maxItemsFor(f.category)} items.`}</span></div>}
         {!isSale && f.items.length > 0 && <div className="fld"><label>{f.category === "ads" ? "Actual price and discount price" : "Today's prices"}</label>
           {offerPhotoAllowed(f.category) && <div className="hint" style={{ margin: "-2px 0 8px" }}>📷 You can add a photo for each item (up to {photosMaxFor(f.category)}). Real photos of the item only, no people's faces.</div>}
           <div className="pitems">
@@ -896,16 +866,17 @@ function PickOrType({ value, options, onChange, max = 60, placeholder, pickLabel
         <option value="__other">Other (type your own)</option>
       </select>
       {other && <input style={{ marginTop: 8 }} maxLength={max} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} autoFocus />}
+      {other && <Counter n={value.length} max={max} />}
     </>
   );
 }
 
 // Items for an offer, picked from the category's list (your own earlier "Other" items first); Other adds a typed one.
-function ItemPicker({ options, picked, full, onAdd, allowOther = true }) {
+function ItemPicker({ options, picked, full, onAdd, allowOther = true, max = 10 }) {
   const [other, setOther] = useState(false);
   const [text, setText] = useState("");
   const open = options.filter((o) => !picked.includes(o));
-  if (full) return <div className="hint">You've added 10 items, the most for one offer.</div>;
+  if (full) return <div className="hint">You've added {max} items, the most for one offer.</div>;
   return (
     <>
       <select value="" onChange={(e) => { if (e.target.value === "__other") setOther(true); else if (e.target.value) onAdd(e.target.value); }}>
@@ -914,9 +885,10 @@ function ItemPicker({ options, picked, full, onAdd, allowOther = true }) {
         {allowOther && <option value="__other">Other (type your own)</option>}
       </select>
       {other && <div className="row" style={{ gap: 8, marginTop: 8 }}>
-        <input maxLength={60} value={text} onChange={(e) => setText(e.target.value)} placeholder="Item name" autoFocus style={{ flex: 1 }} />
+        <input maxLength={ITEM_MAX} value={text} onChange={(e) => setText(e.target.value)} placeholder="Item name" autoFocus style={{ flex: 1 }} />
         <button type="button" className="btn sm" disabled={text.trim().length < 2} onClick={() => { onAdd(text.trim().replace(/\s+/g, " ")); setText(""); setOther(false); }}>Add</button>
       </div>}
+      {other && <Counter n={text.length} max={ITEM_MAX} />}
     </>
   );
 }
@@ -1023,7 +995,7 @@ function NewItemForm({ category, onAdded, onCancel }) {
   };
   return (
     <div className="newitem">
-      <input maxLength={40} value={name} onChange={(e) => { setName(e.target.value); setErr(""); }} placeholder={io.example} aria-label="Item name" />
+      <input maxLength={ITEM_MAX} value={name} onChange={(e) => { setName(e.target.value); setErr(""); }} placeholder={io.example} aria-label="Item name" />
       {io.options && <div className="chips wrap" aria-label={io.label}><span className="muted small" style={{ alignSelf: "center" }}>{io.label}:</span>
         {io.options.map((o) => <button key={o} type="button" className={"chip small " + (opt === o ? "on" : "")} aria-pressed={opt === o} onClick={() => setOpt(opt === o ? "" : o)}>{o}</button>)}</div>}
       {io.sizes && <div className="chips wrap" aria-label={io.sizesLabel}><span className="muted small" style={{ alignSelf: "center" }}>{io.sizesLabel} (pick all you have):</span>
@@ -1290,10 +1262,10 @@ function BusinessForm({ first = false }) {
         <div className="two">
           {!pinEditable && <div className="fld"><label>State</label>
             <input value={f.state} readOnly style={{ background: "var(--soft)" }} /></div>}
-          <div className="fld"><label>City / district</label><input value={f.city} readOnly={placeLocked} style={placeLocked ? { background: "var(--soft)" } : undefined} onChange={(e) => set("city", e.target.value)} placeholder="Filled from pincode" /></div>
+          <div className="fld"><label>City / district</label><input maxLength={60} value={f.city} readOnly={placeLocked} style={placeLocked ? { background: "var(--soft)" } : undefined} onChange={(e) => set("city", e.target.value)} placeholder="Filled from pincode" /></div>
         </div>
         {!placeLocked && <ShopLocation pincode={f.pincode} value={spot} onChange={setSpot} />}
-        <div className="fld"><label>Shop address</label><input value={f.address} onChange={(e) => set("address", e.target.value)} placeholder="Shop number, building, street" />
+        <div className="fld"><label>Shop address</label><input maxLength={150} value={f.address} onChange={(e) => set("address", e.target.value)} placeholder="Shop number, building, street" />
           <span className="hint">For our records. Your shop's place on the map comes from the location above.</span></div>
         {needsConsent && <div className="muted small" style={{ marginTop: 4 }}>Please read your Partner Agreement for <b>{categoryOf(f.category)?.label}</b> businesses to the end. It changes with the category you pick.</div>}
         {needsConsent && <TermsBox key={f.category} title={partnerTermsTitle(f.category)} sections={partnerTermsSections(f.category)} getText={() => partnerTermsText(f.category)} read={!!termsDoc && termsDoc.category === f.category} onRead={(doc) => setTermsDoc({ ...doc, category: f.category })} />}

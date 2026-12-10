@@ -468,7 +468,7 @@ function CategoryPhotos({ toast }) {
   );
 }
 
-// Database size, partner history files in R2 and the last nightly move (records older than 7 days).
+// Database size, partner history (last 30 days in the database; older records deleted nightly) and the last clean-up.
 const mb = (b) => (b >= 1073741824 ? `${(b / 1073741824).toFixed(2)} GB` : b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(0.1, (b || 0) / 1024).toFixed(1)} KB`);
 function StorageCard({ toast }) {
   const [st, setSt] = useState(null);
@@ -476,17 +476,17 @@ function StorageCard({ toast }) {
   useEffect(() => { api.adminStorage?.().then(setSt).catch(() => setSt(false)); }, []);
   if (!st) return null;
   const lm = st.lastMove;
-  const moveNow = async () => { setBusy(true); try { setSt(await api.adminStorageMoveNow()); toast("History moved"); } catch (e) { toast(errText(e)); } setBusy(false); };
+  const moveNow = async () => { setBusy(true); try { setSt(await api.adminStorageMoveNow()); toast("Old history cleaned up"); } catch (e) { toast(errText(e)); } setBusy(false); };
   const tiles = [["Database", mb(st.dbBytes), "Free plan 500 MB · Pro 8 GB"], ["Live offers", st.liveOffers, "Removed when the timer ends"],
-    [`Last ${st.dbDays} days`, st.recentRecords, "One-line records in the database"], ["Older history in R2", mb(st.archiveBytes), `${st.archiveFiles} files · ${st.archivedRecords} records · kept ${st.fileMonths} months`]];
+    [`Last ${st.dbDays} days`, st.recentRecords, "One-line records in the database"], ["Old history files in R2", mb(st.archiveBytes), st.archiveFiles ? `${st.archiveFiles} files left from before: deleted tonight` : "None: records older than 30 days are deleted"]];
   return (
     <div className="adm-card" style={{ marginTop: 16 }}>
       <div className="row" style={{ flexWrap: "wrap", gap: 10 }}><b>Storage</b>
-        <button type="button" className="btn ghost sm" disabled={busy} onClick={moveNow}>{busy ? "Moving…" : "Move old history now"}</button></div>
+        <button type="button" className="btn ghost sm" disabled={busy} onClick={moveNow}>{busy ? "Cleaning…" : "Clean up old history now"}</button></div>
       <div className="adm-stats" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10, margin: "10px 0" }}>
         {tiles.map(([k, v, s]) => <div key={k} className="panel" style={{ padding: 12 }}><div className="muted small">{k}</div><b style={{ fontSize: 20 }}>{v}</b><div className="muted small">{s}</div></div>)}</div>
-      {lm?.failed ? <div className="banner warn">Last move had {lm.failed} problem{lm.failed > 1 ? "s" : ""}: {lm.lastError}. Nothing was deleted for those; it tries again tonight.</div>
-        : <div className="muted small">{lm ? `Last move ${new Date(lm.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })}: ${lm.moved} records moved to R2, ${lm.filesDeleted} old files deleted.` : "History moves every night at 2:30 AM. Nothing moved yet."}</div>}
+      {lm?.failed ? <div className="banner warn">Last clean-up had {lm.failed} problem{lm.failed > 1 ? "s" : ""}: {lm.lastError}. Nothing was deleted for those; it tries again tonight.</div>
+        : <div className="muted small">{lm ? `Last clean-up ${new Date(lm.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "short" })}: ${lm.removed ?? lm.moved ?? 0} records older than 30 days deleted, ${lm.filesDeleted} old files deleted.` : "Old history is cleaned up every night at 2:30 AM."}</div>}
     </div>
   );
 }

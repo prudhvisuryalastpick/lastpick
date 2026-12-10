@@ -55,6 +55,7 @@ export const POSTS_PER_DAY = 3;
 // Bus ticket agencies and hotels: 3 posts a day (4 AM – 11 PM), up to 6 routes / rooms each, own prices
 // (keep in sync with server util.js / revenue.js)
 export const BUS_POSTS_PER_DAY = 3, BUS_MAX_ROUTES = 6, STAY_MAX_ITEMS = 6;
+export const PETS_MAX_ITEMS = 3; // Pet care: up to 3 items an offer (one photo each)
 export const BUS_PACKS = [{ days: 15, price: 299 }, { days: 30, price: 499 }]; // bus tickets and rooms (hotels): same as shops
 export const ADS_PACKS = [{ days: 5, price: 149 }, { days: 15, price: 349 }, { days: 30, price: 599 }]; // old Local ads packs (not sold since Dec 2026)
 // Rooms (hotels) and bus tickets: their own prices; 3 posts a day like everyone. Keep in sync with the server.

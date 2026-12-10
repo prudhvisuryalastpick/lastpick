@@ -178,7 +178,7 @@ export function SignUp({ onLogin }) {
         <div className="su-fld"><label>What do you sell?</label>
           <div className="su-tiles" role="radiogroup" aria-label="Business type">
             {CATEGORIES.map((c) => <button type="button" key={c.id} role="radio" aria-checked={bizType === c.id} className={bizType === c.id ? "on" : ""} onClick={() => { if (bizType !== c.id) setConsent((x) => ({ ...x, read: false, adult: false, doc: null })); setBizType(c.id); }}>
-              <CatGlyph category={c.id} size={22} stroke={1.9} /><span>{c.short || c.label.replace(/\s*\(.*\)$/, "").replace("Home appliances", "Appliances")}</span></button>)}
+              <CatGlyph category={c.id} size={22} stroke={1.9} /><span>{c.short || c.label.replace(/\s*\(.*\)$/, "")}</span></button>)}
           </div></div>
         <label className="su-photo">
           {photo ? <img src={photo} alt="Your shop" /> : <span className="ph" aria-hidden="true">📷</span>}

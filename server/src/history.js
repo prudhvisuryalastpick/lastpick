@@ -1,9 +1,6 @@
-// Partner history: the database keeps only the last 7 days of one-line offer records (offer_archive).
-// Every night, records older than that are added to a compressed file per partner per month in R2
-// (history/<partner id>/<YYYY-MM>.csv.gz, Infrequent Access set by the bucket's lifecycle rule) and deleted from
-// the database. partner_months keeps the monthly totals (offers, views, calls) and where the file is.
-// Safe order: write the file, check it, and only then delete the rows. If anything fails, nothing is deleted.
-// Files older than 12 months are deleted (the privacy page promises 1 year).
+// Partner history (Dec 2026): the database keeps the last 30 days of one-line offer records (offer_archive), shown
+// on the partner's History page. Every night older records are deleted; only monthly totals (offers, views, calls;
+// numbers, no details) stay in partner_months. History files from before (R2, history/<id>/<YYYY-MM>.csv.gz) are deleted.
 import { Buffer } from "node:buffer";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { many, one, q, tx } from "./db.js";
@@ -11,7 +8,7 @@ import { log } from "./log.js";
 import { getSetting, setSetting } from "./settings.js";
 import { deleteFile, readFile, saveFile, storedSize } from "./storage.js";
 
-export const HISTORY_DB_DAYS = 7;
+export const HISTORY_DB_DAYS = 30; // the partner page shows the last 30 days; older records are deleted
 export const HISTORY_FILE_MONTHS = 12;
 const HEADER = "Date,Shop,Category,Offer,Items (actual>offer),Views,Calls,Status";
 const MONTH_SQL = "to_char(ends_at AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM')";
@@ -54,21 +51,27 @@ async function moveGroup(ownerId, month, cutoff) {
 }
 
 // Nightly: move records older than 7 days, then delete files older than 12 months. Result kept for the admin panel.
+// Dec 2026 (owner's choice): the partner page keeps the last 30 days and nothing older is kept, not even in R2.
+// Every night: records older than 30 days are added to the monthly totals (numbers only, for "views ever") and
+// deleted; history files from before this change are deleted from R2 (their totals stay).
 export async function moveOldHistory(now = new Date()) {
   const cutoff = new Date(now.getTime() - HISTORY_DB_DAYS * 86400000);
-  const groups = await many(`SELECT DISTINCT owner_id, ${MONTH_SQL} AS month FROM offer_archive WHERE ends_at < $1 LIMIT 2000`, [cutoff]);
-  let moved = 0, failed = 0, lastError = null;
-  for (const g of groups) {
-    try { moved += await moveGroup(g.owner_id, g.month, cutoff); }
-    catch (e) { failed++; lastError = e.message; log.error("history move failed", { owner: g.owner_id, month: g.month, error: e.message }); }
-  }
-  let filesDeleted = 0;
-  const old = await many("SELECT owner_id, month, file_key FROM partner_months WHERE month < $1 AND file_key IS NOT NULL LIMIT 2000", [monthsAgo(HISTORY_FILE_MONTHS, now)]);
-  for (const f of old) {
+  let removed = 0, filesDeleted = 0, failed = 0, lastError = null;
+  try {
+    removed = await tx(async (c) => {
+      await c.query(`INSERT INTO partner_months (owner_id, month, offers, views, leads)
+        SELECT owner_id, ${MONTH_SQL}, count(*)::int, coalesce(sum(views), 0)::int, coalesce(sum(leads), 0)::int
+        FROM offer_archive WHERE ends_at < $1 AND owner_id IS NOT NULL GROUP BY 1, 2
+        ON CONFLICT (owner_id, month) DO UPDATE SET offers = partner_months.offers + EXCLUDED.offers,
+          views = partner_months.views + EXCLUDED.views, leads = partner_months.leads + EXCLUDED.leads, moved_at = now()`, [cutoff]);
+      return (await c.query("DELETE FROM offer_archive WHERE ends_at < $1", [cutoff])).rowCount;
+    });
+  } catch (e) { failed++; lastError = e.message; log.error("history clean-up failed", { error: e.message }); }
+  for (const f of await many("SELECT owner_id, month, file_key FROM partner_months WHERE file_key IS NOT NULL LIMIT 2000")) {
     try { await deleteFile(f.file_key); await q("UPDATE partner_months SET file_key = NULL, bytes = 0 WHERE owner_id = $1 AND month = $2", [f.owner_id, f.month]); filesDeleted++; }
     catch (e) { failed++; lastError = e.message; }
   }
-  const result = { at: Date.now(), groups: groups.length, moved, filesDeleted, failed, lastError };
+  const result = { at: Date.now(), removed, filesDeleted, failed, lastError };
   await setSetting("history_move", result, null);
   return result;
 }

@@ -158,7 +158,8 @@ function inTrial(db, userId, plan) {
   const b = db.businesses.find((x) => x.ownerId === userId);
   return !!b && b.status === "verified" && (b.trialEndsAt || 0) > Date.now();
 }
-const hasPlan = (db, userId, plan) => inTrial(db, userId, plan) || db.subs.some((s) => s.userId === userId && s.plan === plan && ["active", "cancelled"].includes(s.status) && s.currentPeriodEnd > Date.now());
+// like the live app: while the Customer Pass is off (the default), customers see numbers for free
+const hasPlan = (db, userId, plan) => (plan === "customer" && !db.config?.customerPass) || inTrial(db, userId, plan) || db.subs.some((s) => s.userId === userId && s.plan === plan && ["active", "cancelled"].includes(s.status) && s.currentPeriodEnd > Date.now());
 const isAdmin = (db) => { const u = db.users.find((x) => x.id === db.session); return u?.role === "admin"; };
 function staff(db, superOnly = false) {
   const u = db.users.find((x) => x.id === db.session);
@@ -413,7 +414,7 @@ export const api = {
     categoryPhotos.pets = five("pets").slice(0, 4);
     const offerPhotos = { food: { veg: five("food-veg"), nonveg: five("food-nonveg") }, bakery: five("bakery-offer"), icecream: five("icecream-offer"),
       ...Object.fromEntries(["stay", "beauty", "makeup", "farm", "fashion", "appliances"].map((c) => [c, `@categories/${c}-offer.webp`])) };
-    return { freeMode: false, night: night(), hours: { open: 4, close: 23 }, alwaysOpen: ALWAYS_OPEN, packs: demoPlans(db), notices: noticesState(demoNotices(db)), categoryPhotos, offerPhotos };
+    return { freeMode: false, customersFree: !db.config?.customerPass, night: night(), hours: { open: 4, close: 23 }, alwaysOpen: ALWAYS_OPEN, packs: demoPlans(db), notices: noticesState(demoNotices(db)), categoryPhotos, offerPhotos };
   },
   async adminSettings() { const db = load(); staff(db); return settingsOut(db); },
   async adminOfferNames() { return []; },

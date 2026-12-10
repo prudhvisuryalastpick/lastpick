@@ -9,7 +9,7 @@ import { limit } from "../ratelimit.js";
 import { olderHistoryCsv } from "../history.js";
 import { CHANGE_FIELDS, audit, mapBusiness, mapChangeRequest, mapOffer, mapReview, needConsent, offerSelect } from "../shared.js";
 import {
-  POSTING_HOURS, closingTimeIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, postsPerDay, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
+  POSTING_HOURS, closingTimeIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, postsPerDay, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
 } from "../util.js";
 import { locateShop } from "../geocode.js";
 import { newKey, offerPhotoUrl, saveFile } from "../storage.js";
@@ -29,7 +29,8 @@ export function servedPlace(state, pincode, states = SERVED_STATES) {
 }
 
 // item photos: only Fashion, Home appliances and Pet care (one photo per item; up to 6 an offer, Pet care up to 3)
-const OFFER_PHOTO_CATEGORIES = (cat) => ["fashion", "appliances", "pets", "ads"].includes(cat);
+// Dec 2026: every category can add item photos except bus tickets (rentals have their own photos and video)
+const OFFER_PHOTO_CATEGORIES = (cat) => !["bus", "rentals"].includes(cat);
 const OFFER_PHOTOS_MAX = 6;
 export const PETS_PHOTOS_MAX = 3;
 const OFFER_PHOTO_MAX = { card: 60000, full: 170000 }; // data URL length: about 45 KB and 125 KB
@@ -61,7 +62,7 @@ async function myBusiness(uid) {
 
 const MY_ITEMS_MAX = 50;
 // item names and quantities: one line, no ";" or ">" (the one-line History record is "Kaju katli 400>200; Samosa 60>40")
-const cleanItemName = (v, max = 60) => str(v ?? "", max).replace(/[;>]+/g, " ").replace(/\s+/g, " ").trim();
+const cleanItemName = (v, max = 40) => str(v ?? "", max).replace(/[;>]+/g, " ").replace(/\s+/g, " ").trim();
 // My items are kept per category (a partner who changes category, or a bus route, must not show up elsewhere)
 async function saveMyItems(ownerId, names, category) {
   if (!category || category === "bus") return; // bus offers are routes, not items
@@ -210,7 +211,7 @@ export function partnerRoutes(r) {
     if (!b.phone) throw precondition("Add your contact number in Business profile first");
     if (!b.city || !b.state || !b.pincode) throw precondition("Add your city, state and pincode in Business profile first");
 
-    let title = str(d.title, 120);
+    let title = str(d.title, 60); // the app allows 60 letters
     // An offer is a list of items: name, actual price, offer price (up to 10). The offer's own price is its best deal.
     // ";" and ">" are taken out of item names: the one-line History record is "Kaju katli 400>200; Samosa 60>40"
     const items = Array.isArray(d.items) ? d.items.map((x) => {
@@ -253,6 +254,7 @@ export function partnerRoutes(r) {
     if (!items.length && Number(d.origPrice) > 0) items.push({ n: title.replace(/[;>]+/g, " ").slice(0, 60), a: Number(d.origPrice), p: Number(d.price) });
     if (items.length > 10) throw bad("Add up to 10 items");
     if (d.category === "stay" && items.length > STAY_MAX_ITEMS) throw bad(`Hotels: add up to ${STAY_MAX_ITEMS} rooms an offer`);
+    if (d.category === "pets" && items.length > PETS_MAX_ITEMS) throw bad(`Pet care: add up to ${PETS_MAX_ITEMS} items an offer`);
     for (const it of items) {
       if (it.n.length < 2) throw bad("Give every item a name");
       if (it.t && !(it.p >= 0)) throw bad(`${it.n}: enter the discount (1 to 95%)`);
@@ -420,7 +422,7 @@ export function partnerRoutes(r) {
 
   r.get("/api/owner/archive", async (ctx) => {
     const u = needUser(ctx);
-    const rows = await many("SELECT * FROM offer_archive WHERE owner_id = $1 ORDER BY ends_at DESC LIMIT 100", [u.id]);
+    const rows = await many("SELECT * FROM offer_archive WHERE owner_id = $1 ORDER BY ends_at DESC LIMIT 300", [u.id]); // the last 30 days
     return rows.map((a) => ({
       id: a.id, title: a.title, category: a.category, emoji: a.emoji, origPrice: Number(a.orig_price), price: Number(a.price),
       views: a.views, leads: a.leads, items: a.items || "", status: a.status, createdAt: ms(a.created_at), endsAt: ms(a.ends_at),

@@ -1439,39 +1439,32 @@ test("admin: rename a partner when changing category, edit details, every change
   assert.equal(log.data.changes.area.to, "New Area");
 });
 
-test("history: records older than 30 days move to compressed monthly files, totals stay, partners download them", async () => {
+test("history: the last 30 days stay, older records are deleted (only monthly totals stay), no files in R2", async () => {
   const a = client("admin"); await a.login("admin@test.lastpick.in");
   const o = client("partner"); await o.login("owner@test.lastpick.in");
   const me = (await o.get("/api/me")).data;
   const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
   const pool = new Pool({ connectionString: DB });
   const old = (d) => new Date(Date.now() - d * 86400000);
-  for (const [d, t] of [[40, "Old samosa offer"], [41, "Old, \"quoted\" offer"], [75, "Older cake offer"], [5, "Recent offer"]])
+  for (const [d, t] of [[40, "Old samosa offer"], [41, "Old, \"quoted\" offer"], [75, "Older cake offer"], [20, "Recent offer"]])
     await pool.query(`INSERT INTO offer_archive (id, owner_id, business_name, title, category, views, leads, status, created_at, ends_at, items)
                       VALUES (gen_random_uuid(), $1, 'Shop', $2, 'food', 7, 2, 'ended', $3, $3, 'Samosa 60>40')`, [me.id, t, old(d)]);
   const before = (await o.get("/api/owner/insights")).data;
-  const moved = await a.post("/api/admin/storage/move-now", {});
-  assert.equal(moved.status, 200, JSON.stringify(moved.data));
-  assert.equal(moved.data.lastMove.failed, 0, moved.data.lastMove.lastError);
-  assert.ok(moved.data.lastMove.moved >= 3);
+  const res = await a.post("/api/admin/storage/move-now", {});
+  assert.equal(res.status, 200, JSON.stringify(res.data));
+  assert.equal(res.data.lastMove.failed, 0, res.data.lastMove.lastError);
+  assert.ok(res.data.lastMove.removed >= 3);
   const left = (await pool.query("SELECT title FROM offer_archive WHERE owner_id = $1 AND title LIKE ANY(ARRAY['Old%','Older%','Recent%'])", [me.id])).rows.map((r) => r.title);
-  assert.deepEqual(left, ["Recent offer"], "only the last 30 days stay in the database");
-  const totals = (await pool.query("SELECT sum(offers)::int AS n, sum(views)::int AS v FROM partner_months WHERE owner_id = $1", [me.id])).rows[0];
-  assert.ok(totals.n >= 3 && totals.v >= 21);
+  assert.deepEqual(left, ["Recent offer"], "the partner page keeps the last 30 days; older records are deleted");
+  const totals = (await pool.query("SELECT sum(offers)::int AS n, sum(views)::int AS v, count(*) FILTER (WHERE file_key IS NOT NULL)::int AS files FROM partner_months WHERE owner_id = $1", [me.id])).rows[0];
+  assert.ok(totals.n >= 3 && totals.v >= 21, "monthly totals stay (numbers only)");
+  assert.equal(totals.files, 0, "no history files in R2");
   await pool.end();
   const after = (await o.get("/api/owner/insights")).data;
-  assert.equal(after.posts, before.posts, "stats include moved months"); assert.equal(after.views, before.views);
-  const months = (await o.get("/api/owner/archive/older")).data.months;
-  assert.ok(months.length >= 2);
-  const dl = await o.post("/api/owner/archive/download", { months: 12 });
-  assert.equal(dl.status, 200, JSON.stringify(dl.data));
-  assert.ok(dl.data.rows >= 3);
-  assert.match(dl.data.csv, /Old samosa offer/); assert.match(dl.data.csv, /"Old, ""quoted"" offer"/); assert.match(dl.data.csv, /Older cake offer/);
-  assert.doesNotMatch(dl.data.csv, /Recent offer/);
-  // a second move adds to the same month's file instead of replacing it
-  const again = await a.post("/api/admin/storage/move-now", {});
-  assert.equal(again.data.lastMove.failed, 0);
-  assert.match((await o.post("/api/owner/archive/download", { months: 12 })).data.csv, /Old samosa offer/);
+  assert.equal(after.posts, before.posts, "stats still count deleted months"); assert.equal(after.views, before.views);
+  const hist = (await o.get("/api/owner/archive")).data;
+  assert.ok(hist.some((h) => h.title === "Recent offer") && !hist.some((h) => /^Old/.test(h.title)));
+  assert.deepEqual((await o.get("/api/owner/archive/older")).data.months, []);
 });
 
 test("Gym and Other are gone: partners can't register them, unknown categories count as Local ads", async () => {
@@ -1514,6 +1507,9 @@ test("pet care: posts like every shop, item prices, up to 3 photos; other discou
   const r = await o.post("/api/owner/offers", { title: "Dog grooming offer", category: "pets", items: [{ n: "Full grooming (Dog)", a: 1200, p: 799 }, { n: "Nail clipping (Cat)", a: 300, p: 199 }], endsAt: ends });
   assert.equal(r.status, 200, JSON.stringify(r.data));
   assert.equal(r.data.postsLeftToday, 2);
+  // up to 3 items an offer
+  const four = await o.post("/api/owner/offers", { title: "Grooming offer", category: "pets", items: ["Full grooming", "Bath", "Nail clipping", "Ear cleaning"].map((n) => ({ n, a: 500, p: 300 })), endsAt: ends });
+  assert.equal(four.status, 400); assert.match(four.data.error, /up to 3 items/);
   // no selling of animals
   const sale = await o.post("/api/owner/offers", { title: "Labrador puppies for sale", category: "pets", items: [{ n: "Labrador puppy", a: 20000, p: 15000 }], endsAt: ends });
   assert.equal(sale.status, 400); assert.match(sale.data.error, /not allowed/);
@@ -1709,6 +1705,24 @@ test("shop location: a GPS point sent at registration is kept as it is", async (
   assert.equal(r.status, 200, JSON.stringify(r.data));
   const b = (await p.get("/api/business")).data;
   assert.equal(b.lat, 15.478912); assert.equal(b.lng, 78.483601);
+});
+
+test("item photos: every category except bus tickets", async () => {
+  const p = client("partner"); await p.login("owner@test.lastpick.in");
+  const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
+  const pool = new Pool({ connectionString: DB });
+  const tiny = "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
+  const setCat = (c) => pool.query("UPDATE businesses SET category = $1, categories = ARRAY[$1] WHERE id = (SELECT id FROM users WHERE email = 'owner@test.lastpick.in')", [c]);
+  try {
+    for (const c of ["food", "stay", "beauty", "farm", "pets"]) {
+      await setCat(c);
+      const r = await p.post("/api/owner/offer-photo", { card: tiny, full: tiny });
+      assert.notEqual(r.status, 400, `${c} can add photos: ` + JSON.stringify(r.data));
+    }
+    await setCat("bus");
+    const bus = await p.post("/api/owner/offer-photo", { card: tiny, full: tiny });
+    assert.equal(bus.status, 400); assert.match(bus.data.error, /aren't used/);
+  } finally { await setCat("food"); await pool.end(); }
 });
 
 test("offer photo: shrunk pictures upload, only the partner's own files can be posted, kept 7 days then deleted", async () => {

@@ -16,7 +16,7 @@ export const TRIAL_DAYS = 0;
 export const PARTNER_FREE_DAYS = Number(process.env.PARTNER_FREE_DAYS ?? 30);
 export const POSTS_PER_DAY = 3;
 // Every category (Dec 2026): 3 posts a day between 4 AM and 11 PM. Bus tickets and hotels: up to 6 routes / items an offer.
-export const BUS_POSTS_PER_DAY = 3, BUS_MAX_ROUTES = 6, STAY_MAX_ITEMS = 6;
+export const BUS_POSTS_PER_DAY = 3, BUS_MAX_ROUTES = 6, STAY_MAX_ITEMS = 6, PETS_MAX_ITEMS = 3; // Pet care: up to 3 items an offer
 export const ADS_POSTS_PER_DAY = 3; // Other discounts (was Local ads): same as every shop
 export const postsPerDay = () => POSTS_PER_DAY;
 // Every offer must be completed within 24 hours: LastPick is only for same-day offers and discounts.
@@ -25,7 +25,7 @@ export const CONSENT_VERSION = "2026-11-22";
 export const PLANS = ["customer", "owner"];
 export const STATUSES = ["pending", "verified", "rejected", "suspended"];
 // How long things are kept (DPDP Rules 2025: logs of number exchange for 1 year).
-export const RETENTION = { endedOfferVisibleDays: 0, archiveDays: 365, leadsDays: 365, contactsDays: 30, reportsDays: 365, auditDays: 365, closedGrievanceDays: 730 };
+export const RETENTION = { endedOfferVisibleDays: 0, archiveDays: 30, leadsDays: 365, contactsDays: 30, reportsDays: 365, auditDays: 365, closedGrievanceDays: 730 };
 export const GRIEVANCE_TYPES = ["Offer or business", "My account or data (privacy)", "A review", "Payments or plans", "Something else"];
 
 // ---- Working hours (India time). Outside them only ALWAYS_OPEN categories are shown and can be contacted.

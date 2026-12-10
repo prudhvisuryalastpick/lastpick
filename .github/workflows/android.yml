@@ -74,6 +74,11 @@ jobs:
         run: |
           if [ -n "$PROJECT" ]; then export VITE_API_URL="https://$PROJECT.supabase.co/functions/v1/${{ matrix.api }}"; else export VITE_DEMO=1; echo "Demo mode build"; fi
           npx vite build --outDir dist-app --base ./
+          # keep the app small: the guide videos stream from the website, and each app drops the other app's icons
+          rm -f dist-app/*.mp4
+          if [ "${{ matrix.variant }}" = owner ]; then rm -f dist-app/*customer*.png dist-app/manifest.webmanifest dist-app/guide-customer.jpg
+          else rm -f dist-app/*partner*.png dist-app/manifest-partner.webmanifest dist-app/guide-partner.jpg; fi
+          du -sh dist-app; du -a dist-app | sort -rn | head -12
 
       - name: Create Android project
         run: |

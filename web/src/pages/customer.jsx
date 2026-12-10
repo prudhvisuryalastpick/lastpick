@@ -137,7 +137,9 @@ export function Home() {
     : locationStatus === "asking" ? "Finding you…" : "Location is off";
   const top = (
     <div className="shero-top">
-      <span className="tleft"><span className="plogo"><Logo size={38} /></span><WhereChip where={where} /></span>
+      {/* Dec 2026: no area name here (reverse lookup was sometimes wrong); the map is in Explore. The chip shows only
+          when the location is off or still being found, so customers can tap to retry. */}
+      <span className="tleft"><span className="plogo"><Logo size={38} /></span>{!location.exact && <WhereChip where={where} />}</span>
       <span className="gap" style={{ gap: 8 }}>
       <InstallTopButton />
       <SocialLinks className="glassy-icons" />
@@ -422,11 +424,10 @@ export function MapPage() {
 function MapInner() {
   const { location, place, locationStatus, retryLocation } = useApp();
   const { offers, needGps } = useAreaOffers();
-  const here = placeLabel(place) || "your location";
   return (
     <>
       <div className="phead"><span className="cround"><Icon d="map" size={20} stroke={2} /></span><div><h1>Explore</h1>
-        <div className="sub">{needGps ? "Turn on location to see offers near you." : `Deals within 30 km of ${here}.`}</div></div></div>
+        <div className="sub">{needGps ? "Turn on location to see offers near you." : "Deals within 30 km of you."}</div></div></div>
       {needGps ? (locationStatus === "asking" ? <Spinner /> : <LocationScreen status={locationStatus} onRetry={retryLocation} />)
         : offers ? <><MapView offers={offers} center={location} />
           <div className="note" style={{ textAlign: "center" }}>Tap a deal to open it, or to find the shop in Google Maps.</div></> : <Spinner />}
