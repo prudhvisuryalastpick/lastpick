@@ -4,7 +4,7 @@
 // pincode and accurate enough; if not, the partner fixes their phone's location and taps Try again.
 // Any later change is made by the LastPick team in the admin panel. The typed address is kept for records only.
 import { useEffect, useRef, useState } from "react";
-import { addressFromLocation, pincodeCenter } from "../lib/address.js";
+import { pincodeCenter } from "../lib/address.js";
 import { IS_NATIVE } from "../lib/config.js";
 
 const IOS = typeof navigator !== "undefined" && /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
@@ -86,21 +86,13 @@ export function MiniMap({ lat, lng, height = 220 }) {
   return <div ref={ref} className="minimap" style={{ height }} role="img" aria-label="Map with your shop's pin" />;
 }
 
-// "Near Gandhi Road, Srinivasa Nagar, Nandyal": the place around the pin, so the partner can see it's their shop
-// (only shown; never saved). With a link to see the pin in Google Maps.
+// Only the pin and a Google Maps link. We don't print an area name: the free place lookup often names a
+// neighbourhood far from the pin (e.g. "Saleem Nagar" for a shop in Gnanapuram), which confuses partners.
 export function PinPlace({ lat, lng }) {
-  const [near, setNear] = useState(null);
-  useEffect(() => {
-    let live = true;
-    setNear(null);
-    addressFromLocation(lat, lng).then((a) => { if (live) setNear(a && !a.outsideIndia ? [a.address, a.area, a.city].filter(Boolean).filter((x, i, all) => all.indexOf(x) === i).join(", ") : ""); }).catch(() => live && setNear(""));
-    return () => { live = false; };
-  }, [lat, lng]);
   return (
     <div className="pinplace">
       <span aria-hidden="true">📍</span>
-      <span>{near == null ? "Finding the place…" : near ? <>Near <b>{near}</b></> : <>At {lat.toFixed(5)}, {lng.toFixed(5)}</>}
-        <br /><a className="link" href={`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`} target="_blank" rel="noreferrer">View in Google Maps</a></span>
+      <span><a className="link" href={`https://www.google.com/maps/search/?api=1&query=${lat},${lng}`} target="_blank" rel="noreferrer">View in Google Maps</a></span>
     </div>
   );
 }
