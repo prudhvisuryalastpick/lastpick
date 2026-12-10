@@ -172,8 +172,15 @@ export function accountRoutes(r) {
     await q(`INSERT INTO otp_codes (email, code_hash, expires_at) VALUES ($1, $2, now() + interval '10 minutes')
              ON CONFLICT (email) DO UPDATE SET code_hash = $2, expires_at = now() + interval '10 minutes', attempts = 0, created_at = now()`,
       [email, codeHash(email, code)]);
-    await sendEmail(email, `${code} is your LastPick code`,
-      `Your LastPick code is ${code}\n\nIt expires in 10 minutes. Never share it with anyone: LastPick and businesses will never ask for it.\nIf you didn't ask for it, ignore this e-mail.`);
+    try {
+      await sendEmail(email, `${code} is your LastPick code`,
+        `Your LastPick code is ${code}\n\nIt expires in 10 minutes. Never share it with anyone: LastPick and businesses will never ask for it.\nIf you didn't ask for it, ignore this e-mail.`);
+    } catch (e) {
+      if (!e.busy) throw e;
+      // Brevo stayed busy after the retries: say so plainly instead of "Something went wrong".
+      log.error("code e-mail failed, e-mail service busy", { error: e.message });
+      throw tooMany("Our e-mail service is busy right now. Please try again in a minute, or get the code on WhatsApp.");
+    }
     return { sent: true, to: maskEmail(email), expiresIn: 600 };
   }, { limit: "auth" });
 
