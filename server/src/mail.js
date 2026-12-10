@@ -62,8 +62,9 @@ async function sendWith(provider, to, subject, text, delays) {
   throw last;
 }
 
-export async function sendEmail(to, subject, text, { delays = MAIL_RETRY_DELAYS } = {}) {
-  const list = providers();
+// only: "brevo" | "zeptomail" sends through that one sender (used by the "mail_test" job to test the backup)
+export async function sendEmail(to, subject, text, { delays = MAIL_RETRY_DELAYS, only } = {}) {
+  const list = only ? providers().filter((p) => p === only) : providers();
   if (!list.length) throw new Error("E-mail is not set up (MAIL_FROM and BREVO_API_KEY or ZEPTOMAIL_TOKEN missing)");
   const errors = [];
   for (let i = 0; i < list.length; i++) {

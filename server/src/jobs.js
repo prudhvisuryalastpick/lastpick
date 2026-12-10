@@ -10,6 +10,8 @@ import { clearCache } from "./cache.js";
 import { PLAN_END_SQL } from "./plans.js";
 import { cleanOrphanFiles, deleteUserFiles, offerPhotoInUse } from "./userfiles.js";
 import { deleteFile } from "./storage.js";
+import { sendEmail } from "./mail.js";
+import { getSetting } from "./settings.js";
 
 // Ended offers leave the live offers table at once: they are copied to offer_archive (the partner's History, with
 // views and lead counts) and deleted. Customers never see old offers; leads keep their own copy of the offer title.
@@ -57,6 +59,15 @@ export function registerJobs() {
     return { live: live.rowCount, ended: ended.rowCount };
   });
   onJob("load_alert_test", async () => sendTestAlert());
+  // test one e-mail sender on its own, e.g. the backup:
+  // INSERT INTO jobs (type, payload) VALUES ('mail_test', '{"provider":"zeptomail"}');  (goes to the ops alert e-mail)
+  onJob("mail_test", async ({ provider = "zeptomail", to } = {}) => {
+    const dest = to || (await getSetting("ops_alert_email", null)) || process.env.OPS_ALERT_EMAIL;
+    if (!dest) throw new Error("no address to send the test to");
+    await sendEmail(dest, `✅ LastPick: test e-mail through ${provider}`,
+      `This test e-mail was sent through ${provider} only. If you're reading it, ${provider} works for LastPick's e-mails.`, { only: provider, delays: [] });
+    return { sent: provider, to: dest };
+  });
 
   // Removes everything left of a deleted account (its login already stopped working).
   onJob("purge_user", async ({ uid }) => {
