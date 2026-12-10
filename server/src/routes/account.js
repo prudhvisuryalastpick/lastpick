@@ -179,7 +179,7 @@ export function accountRoutes(r) {
       if (!e.busy) throw e;
       // Brevo stayed busy after the retries: say so plainly instead of "Something went wrong".
       log.error("code e-mail failed, e-mail service busy", { error: e.message });
-      throw tooMany("Our e-mail service is busy right now. Please try again in a minute, or get the code on WhatsApp.");
+      throw tooMany("Our e-mail service is busy right now. Please try again in a minute.");
     }
     return { sent: true, to: maskEmail(email), expiresIn: 600 };
   }, { limit: "auth" });

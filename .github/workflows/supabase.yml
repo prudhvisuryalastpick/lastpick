@@ -16,6 +16,9 @@ name: Deploy (Supabase + Cloudflare pages)
 #                             Razorpay Dashboard → Account & Settings → API Keys. Test keys (rzp_test_…) take no real money.
 #   R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY  Cloudflare R2 (photos/videos), with CLOUDFLARE_ACCOUNT_ID; bucket lastpick-photos.
 #   BREVO_API_KEY             Brevo: sends sign-up / reset codes, receipts and account e-mails (the e-mail provider).
+#   ZEPTOMAIL_TOKEN           Zoho ZeptoMail "Send Mail token": backup e-mail sender, used when Brevo is busy or down.
+#                             Optional VARIABLE ZEPTOMAIL_URL (default https://api.zeptomail.in/v1.1/email, India account;
+#                             https://api.zeptomail.com/v1.1/email for an account on zoho.com).
 #   WA_PHONE_NUMBER_ID, WA_ACCESS_TOKEN  WhatsApp Cloud API (Meta). Mobile check at sign-up by WhatsApp code is switched off for now (see the WA_VERIFY line below); WhatsApp login only when WA_LOGIN = on.
 #                             Phone number ID from Meta → WhatsApp → API Setup; a permanent System User token.
 #                             Optional VARIABLES: WA_OTP_TEMPLATE (default lastpick_otp), WA_UPDATE_TEMPLATE (account updates), WA_LANG (default en)
@@ -153,6 +156,15 @@ jobs:
             $S set --yes --project-ref "$SUPABASE_PROJECT_ID" "BREVO_API_KEY=${{ secrets.BREVO_API_KEY }}" >/dev/null
           else
             $S unset --yes --project-ref "$SUPABASE_PROJECT_ID" BREVO_API_KEY >/dev/null 2>&1 || true
+          fi
+          # Zoho ZeptoMail: backup e-mail sender, used automatically when Brevo is busy or down (Dec 2026)
+          if [ -n "${{ secrets.ZEPTOMAIL_TOKEN }}" ]; then
+            $S set --yes --project-ref "$SUPABASE_PROJECT_ID" "ZEPTOMAIL_TOKEN=${{ secrets.ZEPTOMAIL_TOKEN }}" >/dev/null
+          else
+            $S unset --yes --project-ref "$SUPABASE_PROJECT_ID" ZEPTOMAIL_TOKEN >/dev/null 2>&1 || true
+          fi
+          if [ -n "${{ vars.ZEPTOMAIL_URL }}" ]; then
+            $S set --yes --project-ref "$SUPABASE_PROJECT_ID" "ZEPTOMAIL_URL=${{ vars.ZEPTOMAIL_URL }}" >/dev/null
           fi
           # Razorpay payments, only when both keys are saved in GitHub
           if [ -n "${{ secrets.RAZORPAY_KEY_ID }}" ] && [ -n "${{ secrets.RAZORPAY_KEY_SECRET }}" ]; then

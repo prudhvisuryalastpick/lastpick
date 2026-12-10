@@ -53,6 +53,10 @@ export const MAIL_FROM = env.MAIL_FROM || "";
 export const CRON_SECRET = env.CRON_SECRET || "";
 // Brevo: the e-mail provider (sign-up codes, password resets, receipts, account e-mails).
 export const BREVO_API_KEY = env.BREVO_API_KEY || "";
+// Zoho ZeptoMail: backup e-mail sender, used automatically when Brevo is busy or down. The token may be pasted
+// with or without its "Zoho-enczapikey " prefix. India accounts use api.zeptomail.in, zoho.com accounts api.zeptomail.com.
+export const ZEPTOMAIL_TOKEN = String(env.ZEPTOMAIL_TOKEN || "").trim().replace(/^zoho-enczapikey\s+/i, "");
+export const ZEPTOMAIL_URL = env.ZEPTOMAIL_URL || "https://api.zeptomail.in/v1.1/email";
 // WhatsApp login for customer/partner apps: built and kept, switched on only when WA_LOGIN=on
 export const WA_LOGIN = /^(on|true|yes|1)$/i.test(String(env.WA_LOGIN || "").trim());
 // Mobile number check at sign-up with a WhatsApp code (WhatsApp keys needed), switched on with WA_VERIFY=on
