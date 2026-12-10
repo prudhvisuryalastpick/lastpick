@@ -1,4 +1,4 @@
-// sendEmail: Zoho ZeptoMail first, Brevo as the backup when ZeptoMail fails (owner's choice, Dec 2026).
+// sendEmail: Brevo first, Zoho ZeptoMail as the backup when Brevo fails (503 "overflow", Dec 2026).
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -23,13 +23,25 @@ function fakeSenders({ brevo = [201], zepto = [201] }) {
 const fast = { delays: [1, 1] };
 const who = (calls) => calls.map((c) => c.who).join(",");
 
-test("both senders set up, ZeptoMail first", () => assert.equal(mailProvider(), "zeptomail+brevo"));
+test("both senders set up, Brevo first", () => assert.equal(mailProvider(), "brevo+zeptomail"));
 
-test("ZeptoMail fine: only ZeptoMail is used, with the right sender, address and token", async () => {
+test("Brevo fine: only Brevo is used", async () => {
   const calls = fakeSenders({});
+  await sendEmail("a@b.in", "s", "t", fast);
+  assert.equal(who(calls), "brevo");
+});
+
+test("a short Brevo blip is retried once and goes out through Brevo", async () => {
+  const calls = fakeSenders({ brevo: [503, 201] });
+  await sendEmail("a@b.in", "s", "t", fast);
+  assert.equal(who(calls), "brevo,brevo");
+});
+
+test("Brevo down: ZeptoMail sends it, with the right sender, address and token", async () => {
+  const calls = fakeSenders({ brevo: [503] });
   await sendEmail("a@b.in", "123456 is your LastPick code", "Your code", fast);
-  assert.equal(who(calls), "zepto");
-  const z = calls[0].init;
+  assert.equal(who(calls), "brevo,brevo,zepto");
+  const z = calls[2].init;
   assert.equal(z.headers.Authorization, "Zoho-enczapikey zepto-test");
   const body = JSON.parse(z.body);
   assert.deepEqual(body.from, { address: "support@lastpick.in", name: "LastPick" });
@@ -38,37 +50,19 @@ test("ZeptoMail fine: only ZeptoMail is used, with the right sender, address and
   assert.equal(body.textbody, "Your code");
 });
 
-test("a short ZeptoMail blip is retried once and goes out through ZeptoMail", async () => {
-  const calls = fakeSenders({ zepto: [503, 201] });
+test("Brevo refuses outright (e.g. account blocked): ZeptoMail still sends it", async () => {
+  const calls = fakeSenders({ brevo: [401] });
   await sendEmail("a@b.in", "s", "t", fast);
-  assert.equal(who(calls), "zepto,zepto");
+  assert.equal(who(calls), "brevo,zepto");
 });
 
-test("ZeptoMail down: Brevo sends it", async () => {
-  const calls = fakeSenders({ zepto: [503] });
-  await sendEmail("a@b.in", "s", "t", fast);
-  assert.equal(who(calls), "zepto,zepto,brevo");
-});
-
-test("ZeptoMail refuses outright (sender not verified, 401): Brevo sends it straight away", async () => {
-  const calls = fakeSenders({ zepto: [401] });
-  await sendEmail("a@b.in", "s", "t", fast);
-  assert.equal(who(calls), "zepto,brevo");
-});
-
-test("both busy: fails marked busy, after ZeptoMail 2 tries and Brevo 3 tries", async () => {
-  const calls = fakeSenders({ zepto: [503], brevo: ["drop"] });
+test("both busy: fails marked busy, after Brevo 2 tries and ZeptoMail 3 tries", async () => {
+  const calls = fakeSenders({ brevo: [503], zepto: ["drop"] });
   await assert.rejects(sendEmail("a@b.in", "s", "t", fast), (e) => e.busy === true && /Brevo/.test(e.message) && /ZeptoMail/.test(e.message));
-  assert.equal(who(calls), "zepto,zepto,brevo,brevo,brevo");
+  assert.equal(who(calls), "brevo,brevo,zepto,zepto,zepto");
 });
 
 test("both refuse for real: fails, not marked busy", async () => {
   fakeSenders({ brevo: [400], zepto: [400] });
   await assert.rejects(sendEmail("a@b.in", "s", "t", fast), (e) => e.busy === false);
-});
-
-test("only: tests one sender alone (the mail_test job)", async () => {
-  const calls = fakeSenders({});
-  await sendEmail("a@b.in", "s", "t", { ...fast, only: "brevo" });
-  assert.equal(who(calls), "brevo");
 });

@@ -1,7 +1,6 @@
 // Sends e-mail (sign-up codes, password resets, approvals, payment receipts).
-// Zoho ZeptoMail first (ZEPTOMAIL_TOKEN: cheaper, pay per e-mail), Brevo (BREVO_API_KEY) as the backup, used
-// automatically when ZeptoMail fails (owner's choice, 10 Dec 2026, after Brevo refused every e-mail for over
-// half an hour with 503 "overflow" on launch day).
+// Brevo first (BREVO_API_KEY); Zoho ZeptoMail (ZEPTOMAIL_TOKEN) as the backup, used automatically when Brevo
+// fails (Dec 2026: Brevo refused every e-mail for over half an hour with 503 "overflow" on launch day).
 // MAIL_FROM is the sender, e.g. "LastPick <support@lastpick.in>": that domain must be verified in both.
 import { BREVO_API_KEY, MAIL_FROM, MAIL_REPLY_TO, ZEPTOMAIL_TOKEN, ZEPTOMAIL_URL } from "./config.js";
 import { log } from "./log.js";
@@ -12,7 +11,7 @@ function parseFrom(from) {
 }
 
 // the senders that are set up, in the order they are tried
-const providers = () => (MAIL_FROM ? [ZEPTOMAIL_TOKEN && "zeptomail", BREVO_API_KEY && "brevo"].filter(Boolean) : []);
+const providers = () => (MAIL_FROM ? [BREVO_API_KEY && "brevo", ZEPTOMAIL_TOKEN && "zeptomail"].filter(Boolean) : []);
 export const mailProvider = () => providers().join("+");
 
 // SMS codes are not used. Kept so older callers fail clearly.
@@ -39,7 +38,7 @@ function request(provider, to, subject, text) {
 }
 
 // Short blips, rate limits and network drops are tried again; a real refusal (bad key, bad address: 4xx) is not.
-// With a backup set up, the first sender gets one quick second try and then the backup takes over, so the person waits
+// With a backup set up, Brevo gets one quick second try and then the backup takes over, so the person waits
 // a few seconds at most. err.busy = true when the failure looks temporary ("try again in a minute").
 export const MAIL_RETRY_DELAYS = [1000, 2000];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
