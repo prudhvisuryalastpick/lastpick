@@ -1507,6 +1507,13 @@ test("pet care: posts like every shop, item prices, up to 3 photos; other discou
   const r = await o.post("/api/owner/offers", { title: "Dog grooming offer", category: "pets", items: [{ n: "Full grooming (Dog)", a: 1200, p: 799 }, { n: "Nail clipping (Cat)", a: 300, p: 199 }], endsAt: ends });
   assert.equal(r.status, 200, JSON.stringify(r.data));
   assert.equal(r.data.postsLeftToday, 2);
+  // every category: up to 6 items an offer (Pet care 3)
+  await a.post(`/api/admin/businesses/${me.id}/category`, { category: "fashion", reason: "test 6 items" });
+  await o.post("/api/auth/login", { email: "owner@test.lastpick.in", password: PASSWORD }).then((x) => { o.token = x.data.token; });
+  const seven = await o.post("/api/owner/offers", { title: "Festival collection sale", category: "fashion", items: [1, 2, 3, 4, 5, 6, 7].map((i) => ({ n: `Kurti ${i}`, a: 800, p: 500 })), endsAt: ends });
+  assert.equal(seven.status, 400); assert.match(seven.data.error, /up to 6 items/);
+  await a.post(`/api/admin/businesses/${me.id}/category`, { category: "pets", reason: "back to pet care" });
+  await o.post("/api/auth/login", { email: "owner@test.lastpick.in", password: PASSWORD }).then((x) => { o.token = x.data.token; });
   // up to 3 items an offer
   const four = await o.post("/api/owner/offers", { title: "Grooming offer", category: "pets", items: ["Full grooming", "Bath", "Nail clipping", "Ear cleaning"].map((n) => ({ n, a: 500, p: 300 })), endsAt: ends });
   assert.equal(four.status, 400); assert.match(four.data.error, /up to 3 items/);

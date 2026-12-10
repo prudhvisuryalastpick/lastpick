@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api/index.js";
 import { OwnerRentals } from "./rentals.jsx";
 import { ServedStates, BackButton, ShareCustomerApp, JoinedTicker, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp, VegMark, isNonVeg } from "../components.jsx";
-import { INDIAN_STATES, SERVED_STATES, servedPincode, PARTNER_FREE_DAYS, postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
+import { INDIAN_STATES, SERVED_STATES, servedPincode, PARTNER_FREE_DAYS, postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
 import { RatingBadge } from "./reviews.jsx";
 import { Icon } from "../lib/icons.jsx";
 import { makeOfferPhoto, sizeText } from "../lib/image.js";
@@ -398,7 +398,7 @@ export const offerPhotoAllowed = (cat) => !!cat && !["bus", "rentals"].includes(
 // what partners can type themselves (same limits on the server): offer name 60 letters, item name 40
 const TITLE_MAX = 60, ITEM_MAX = 40;
 const Counter = ({ n, max }) => <div className={"small " + (n >= max ? "" : "muted")} style={{ textAlign: "right", marginTop: 2, color: n >= max ? "var(--warn)" : undefined }}>{n}/{max}{n >= max ? " · that's the limit" : ""}</div>;
-export const maxItemsFor = (cat) => (cat === "stay" ? STAY_MAX_ITEMS : cat === "pets" ? PETS_MAX_ITEMS : 10);
+export const maxItemsFor = (cat) => (cat === "pets" ? PETS_MAX_ITEMS : MAX_ITEMS); // 6 items an offer (hotels 6 rooms, Pet care 3)
 export const photosMaxFor = (cat) => (cat === "pets" ? 3 : OFFER_PHOTOS_MAX); // Pet care: up to 3 photos an offer
 export const OFFER_PHOTOS_MAX = 6;
 
@@ -534,7 +534,7 @@ export function PostOffer() {
   const isBusCat = (allowed[0] === "bus");
   const perDay = postsPerDayFor(allowed[0]);
   const postsLeft = postedToday == null ? perDay : Math.max(0, perDay - postedToday);
-  // An offer is a list of items (up to 10). Names come from My items (the partner's own list, names only);
+  // An offer is a list of items (up to 6; Pet care 3). Names come from My items (the partner's own list, names only);
   // each day the partner types the actual price, the offer price and, if they like, a quantity ("10 plates").
   const row = (n, unit) => ({ n, a: "", p: "", qn: "", qu: unit });
   const againRef = useRef(null); // the offer copied by "Post again", if any

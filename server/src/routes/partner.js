@@ -9,7 +9,7 @@ import { limit } from "../ratelimit.js";
 import { olderHistoryCsv } from "../history.js";
 import { CHANGE_FIELDS, audit, mapBusiness, mapChangeRequest, mapOffer, mapReview, needConsent, offerSelect } from "../shared.js";
 import {
-  POSTING_HOURS, closingTimeIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, postsPerDay, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
+  POSTING_HOURS, closingTimeIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, postsPerDay, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
 } from "../util.js";
 import { locateShop } from "../geocode.js";
 import { newKey, offerPhotoUrl, saveFile } from "../storage.js";
@@ -212,7 +212,7 @@ export function partnerRoutes(r) {
     if (!b.city || !b.state || !b.pincode) throw precondition("Add your city, state and pincode in Business profile first");
 
     let title = str(d.title, 60); // the app allows 60 letters
-    // An offer is a list of items: name, actual price, offer price (up to 10). The offer's own price is its best deal.
+    // An offer is a list of items: name, actual price, offer price (up to 6; Pet care 3). The offer's own price is its best deal.
     // ";" and ">" are taken out of item names: the one-line History record is "Kaju katli 400>200; Samosa 60>40"
     const items = Array.isArray(d.items) ? d.items.map((x) => {
       // shop sale lines (fashion, appliances): what is on sale, type of offer, discount %, brands. Kept with an
@@ -252,7 +252,7 @@ export function partnerRoutes(r) {
     }
     // an older app may still send one price pair without items: it becomes a single item named after the offer
     if (!items.length && Number(d.origPrice) > 0) items.push({ n: title.replace(/[;>]+/g, " ").slice(0, 60), a: Number(d.origPrice), p: Number(d.price) });
-    if (items.length > 10) throw bad("Add up to 10 items");
+    if (items.length > MAX_ITEMS) throw bad(`Add up to ${MAX_ITEMS} items an offer`);
     if (d.category === "stay" && items.length > STAY_MAX_ITEMS) throw bad(`Hotels: add up to ${STAY_MAX_ITEMS} rooms an offer`);
     if (d.category === "pets" && items.length > PETS_MAX_ITEMS) throw bad(`Pet care: add up to ${PETS_MAX_ITEMS} items an offer`);
     for (const it of items) {
