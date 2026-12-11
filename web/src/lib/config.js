@@ -1,10 +1,10 @@
 // ---- Change these to rebrand or reprice the app ----
 export const APP_NAME = "LastPick";
 export const SUPPORT_EMAIL = import.meta.env?.VITE_SUPPORT_EMAIL || "support@lastpick.in";
-// LastPick's Instagram pages: one for partners (Partner app and partner.lastpick.in), one for customers
-// (customer app and lastpick.in). VITE_INSTAGRAM_URL overrides both.
+// LastPick's Instagram page, one for both apps since 11 Dec 2026 (Partner app, partner.lastpick.in, customer app
+// and lastpick.in): @lastpick_partner_customer. VITE_INSTAGRAM_URL overrides it.
 export const SOCIAL = {
-  instagram: import.meta.env?.VITE_INSTAGRAM_URL || (import.meta.env?.VITE_APP_VARIANT === "owner" ? "https://www.instagram.com/lastpick_partner/" : "https://www.instagram.com/lastpick_customer/"),
+  instagram: import.meta.env?.VITE_INSTAGRAM_URL || "https://www.instagram.com/lastpick_partner_customer/",
 };
 // Shown in the footer of the apps and lastpick.in (lower case on purpose, as the owner asked).
 // From the Udyam Registration Certificate (Ministry of MSME). Shown on the About page.
