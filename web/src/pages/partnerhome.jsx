@@ -65,11 +65,11 @@ export function PartnerLanding() {
       {stats?.joined?.length > 0 && <JoinedTicker joined={stats.joined} />}
       <SectionHead title={noPay ? "Who it's for" : "Who it's for · tap to see the plan"} />
       <div className="catgrid">
-        {HOME_TILES.map((t, k) => { const st = catStyle(t.id); const g = groupFor(t.id); const from = cheapestDay(g.packs()); return (
+        {HOME_TILES.map((t, k) => { const st = catStyle(t.id); const g = groupFor(t.id); return (
           <button key={t.id} className="cattile" onClick={() => (noPay ? join(t.id) : setPick(t.id))}>
             {g.allDay && g.hours === "24×7" && <em className="ct247">24×7</em>}
             <PhotoSticker photos={config?.categoryPhotos?.[t.id]} icon={st.icon} bg={st.tint} fg={st.ink} size={54} rot={[-6, 4, -3, 6][k % 4]} offset={k} />
-            <b>{st.short}</b><span>{noPay ? (closed ? "Log in" : "Join free") : <>just <strong>₹{from}</strong>/day</>}</span>
+            <b>{st.short}</b>{noPay && <span>{closed ? "Log in" : "Join free"}</span>}
           </button>); })}
       </div>
       {pick && <PlanSheet id={pick} onClose={() => setPick(null)} onJoin={() => { const id = pick; setPick(null); join(id); }} closed={closed} />}
