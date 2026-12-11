@@ -132,14 +132,12 @@ export function AppProvider({ children }) {
         last = Date.now();
         down = !!c?.unreachable;
         // keep the last good settings while the connection is down
-        // local ads never use photos: they show a newspaper picture instead
         if (c?.packs) applyPackGroups(c.packs); // plans saved in Admin → Plans
-        const noAdsPics = (x) => (x?.categoryPhotos ? { ...x, categoryPhotos: { ...x.categoryPhotos, ads: [`${import.meta.env.BASE_URL || "/"}newspaper.svg`] } } : x);
         // built-in pictures ("@categories/food-1.webp") ship inside the website and apps: use the app's own address
         const own = (v) => (typeof v === "string" ? (v.startsWith("@") ? `${import.meta.env.BASE_URL || "/"}${v.slice(1)}` : v)
           : Array.isArray(v) ? v.map(own) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, own(x)])) : v);
         if (c && !c.unreachable) { c.categoryPhotos = own(c.categoryPhotos); c.offerPhotos = own(c.offerPhotos); }
-        setConfig((prev) => (c?.unreachable ? { ...prev, unreachable: true, ok: !!prev.ok } : { ...noAdsPics(c), ok: true }));
+        setConfig((prev) => (c?.unreachable ? { ...prev, unreachable: true, ok: !!prev.ok } : { ...c, ok: true }));
         clearTimeout(retry);
         if (down) { retry = setTimeout(() => { if (visible()) load(true); }, BACKOFF[Math.min(fails, BACKOFF.length - 1)]); fails += 1; }
         else fails = 0;

@@ -115,7 +115,7 @@ export const catStyle = (id) => CAT_STYLE[id] || CAT_STYLE.other;
 // Category tiles on the customer home (Food, Hotels first), with small tags.
 export const HOME_TILES = [
   { id: "food" }, { id: "bus" }, { id: "stay" }, { id: "fashion" }, { id: "bakery" }, { id: "icecream" },
-  { id: "beauty" }, { id: "makeup" }, { id: "farm" }, { id: "appliances" }, { id: "rentals" }, { id: "pets" },
+  { id: "beauty" }, { id: "makeup" }, { id: "farm" }, { id: "appliances" }, { id: "rentals" }, { id: "ads" },
 ];
 
 // Category icon tile (used instead of emoji when an offer has no photo)

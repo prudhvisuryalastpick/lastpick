@@ -28,11 +28,12 @@ export function servedPlace(state, pincode, states = SERVED_STATES) {
   return !PIN_PREFIX[st] || PIN_PREFIX[st].test(pin);
 }
 
-// item photos: only Fashion, Home appliances and Pet care (one photo per item; up to 6 an offer, Pet care up to 3)
+// item photos: one photo per item, up to 6 an offer (Other discounts: one photo an offer); not for bus tickets or rentals
 // Dec 2026: every category can add item photos except bus tickets (rentals have their own photos and video)
 const OFFER_PHOTO_CATEGORIES = (cat) => !["bus", "rentals"].includes(cat);
 const OFFER_PHOTOS_MAX = 6;
 export const PETS_PHOTOS_MAX = 3;
+export const ADS_PHOTOS_MAX = 1; // Other discounts (Dec 2026): one photo an offer
 const OFFER_PHOTO_MAX = { card: 60000, full: 170000 }; // data URL length: about 45 KB and 125 KB
 
 // sale line types for shops (fashion, appliances). fixed = the discount the type itself means.
@@ -49,9 +50,9 @@ const NOT_FOOD = /\b(sweets|mithai|cakes?|pastr(y|ies)|ice[ -]?creams?|kulfi|lad
 const REVIEW_BAIT = /\b(reviews?|ratings?|rate us|5[ -]?stars?|five[ -]?stars?|google review)\b/i;
 const istDay = (d) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 const HALF_HOUR = 30 * 60000; // every time a partner picks is on :00 or :30 (India is UTC+5:30, so the same marks)
-export const CATEGORY_IDS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus", "rentals", "pets"]; // Dec 2026: Pet care added, Other discounts (ads) removed
+export const CATEGORY_IDS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus", "rentals", "ads"]; // 11 Dec 2026: Other discounts (ads) is back in place of Pet care
 const DAY = 86400000; // everything posted ends the same day (before midnight, India time)
-// Gym and Other (Nov 2026) and Other discounts (Dec 2026) were removed: old records with an unknown category show as "ads".
+// Gym and Other (Nov 2026) and Pet care (Dec 2026) were removed: old records with an unknown category show as Other discounts ("ads").
 export const normCategory = (c) => (CATEGORY_IDS.includes(c) ? c : "ads");
 const MAX_CATEGORIES = 3;
 
@@ -84,7 +85,7 @@ export function partnerRoutes(r) {
     const u = needUser(ctx);
     const b = ctx.body || {};
     const name = str(b.name, 100);
-    // a new shop must pick one of today's categories (Other discounts can't be picked since Dec 2026)
+    // a new shop must pick one of today's categories (Pet care can't be picked since 11 Dec 2026)
     const prevCat = (await one("SELECT category FROM businesses WHERE id = $1", [u.id]))?.category;
     if (!prevCat && !CATEGORY_IDS.includes(b.category)) throw bad("Pick a category for your business");
     const category = normCategory(b.category);
@@ -322,6 +323,7 @@ export function partnerRoutes(r) {
       else {
         if (withPhoto.length > OFFER_PHOTOS_MAX) throw bad(`Add up to ${OFFER_PHOTOS_MAX} photos`);
         if (category === "pets" && withPhoto.length > PETS_PHOTOS_MAX) throw bad(`Pet care: add up to ${PETS_PHOTOS_MAX} photos an offer`);
+        if (category === "ads" && withPhoto.length > ADS_PHOTOS_MAX) throw bad("Other discounts: add one photo an offer");
         for (const it of withPhoto) if (!mine(it.ph.c) || !mine(it.ph.f)) throw bad(`${it.n}: that photo can't be used. Please add it again.`);
         photoThumb = withPhoto[0].ph.c; photoRef = withPhoto[0].ph.f;
       }

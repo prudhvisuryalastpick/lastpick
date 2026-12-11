@@ -135,7 +135,7 @@ export const CATEGORIES = [
   { id: "farm", label: "Farm fresh", icon: "🥬" },
   { id: "appliances", label: "Home appliances", icon: "📺" },
   { id: "rentals", label: "Rentals (homes and workspaces)", icon: "🏠" },
-  { id: "pets", label: "Pet care", icon: "🐾" },
+  { id: "ads", label: "Other discounts", icon: "🏷️" },
 ];
 // Other discounts (category "ads") was removed in Dec 2026: old records still show with this label
 const OLD_ADS = { id: "ads", label: "Other discounts", icon: "📣" };
@@ -154,7 +154,7 @@ export const ITEM_OPTIONS = {
   // clothes: who it's for, then every size the shop has (several can be picked)
   fashion: { label: "For", options: ["Men", "Women", "Kids", "Unisex"], sizesLabel: "Sizes", sizes: ["XS", "S", "M", "L", "XL", "XXL", "XXXL", "Free size"], units: ["pieces", "sets"], example: "Cotton kurta" },
   appliances: { label: "Condition", options: ["New", "Open box"], units: ["units"], example: "1.5 ton split AC, 3 star" },
-  ads: { units: ["seats", "slots"], example: "Spoken English classes, 1 month" },
+  ads: { units: ["pieces", "units", "slots"], example: "Mobile covers" },
   pets: { label: "For", options: ["Dog", "Cat"], units: ["slots", "sessions", "nights", "packs"], example: "Full grooming" },
   rentals: { units: ["seats", "desks", "rooms"], example: "Coworking day pass" },
   other: { units: ["pieces", "units", "slots"], example: "Bike service" },
@@ -213,7 +213,7 @@ export const TEMPLATES = [
   { label: "Decoration offer", category: "decor", emoji: "🎈", title: "Balloon & flower decoration, 35% off for bookings today", origPrice: 4000, price: 2600, quantity: "3 bookings", hours: 8 },
   { label: "Makeup / mehendi", category: "makeup", emoji: "💄", title: "Party makeup at home, 30% off this evening", origPrice: 2500, price: 1750, quantity: "2 slots", hours: 8 },
   { label: "Tailoring", category: "tailor", emoji: "🧵", title: "Blouse stitching ₹350 (normally ₹500), today's orders", origPrice: 500, price: 350, quantity: "15 orders", hours: 10 },
-  { label: "Pet grooming", category: "pets", emoji: "🐾", title: "Dog bath & grooming 40% off today", origPrice: 1000, price: 600, quantity: "6 slots", hours: 9 },
+  { label: "Other discount", category: "ads", emoji: "🏷️", title: "Mobile covers & screen guards 40% off", origPrice: 500, price: 300, quantity: "20 pieces", hours: 9 },
   { label: "Cake orders", category: "food", emoji: "🎂", title: "Custom cakes 25% off for orders placed today", origPrice: 1200, price: 900, quantity: "10 orders", hours: 10 },
 ];
 // Job opening templates (any shop can use these). price = pay in rupees; same day only.

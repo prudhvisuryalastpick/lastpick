@@ -76,8 +76,8 @@ export const CUSTOMER_SLIDES = [
     art: [["tv", "#E0F2FE", "#0369A1"], ["phoneDevice", "#DBEAFE", "#1D4ED8"], ["rupeeSave", "#DCFCE7", "#15803D"]] },
   { cat: "farm", tag: "Picked today", title: "Fresh from\nthe farm", sub: "Vegetables, fruit, milk and eggs straight from farmers near you.", cta: "See farm deals",
     art: [["leaf", "#DCFCE7", "#15803D"], ["bag", "#FEF3C7", "#92400E"], ["heart", "#FCE7F3", "#BE185D"]] },
-  { cat: "pets", tag: "For your pet", title: "Pamper your\npet for less", sub: "Grooming, boarding and vet visits for dogs and cats near you, at today's prices.", cta: "See pet care",
-    art: [["paw", "#FFEDD5", "#9A3412"], ["heart", "#FCE7F3", "#BE185D"], ["star", "#FEF3C7", "#92400E"]] },
+  { cat: "ads", tag: "Near you", title: "Every other\ndiscount, today", sub: "Mobiles, gifts, stationery, classes and more: today's discounts from shops around you.", cta: "See other discounts",
+    art: [["megaphone", "#FFEDD5", "#9A3412"], ["store", "#FEF3C7", "#92400E"], ["place", "#CCFBF1", "#0F766E"]] },
 ];
 
 const shuffle = (n) => { const a = Array.from({ length: n }, (_, i) => i); for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };

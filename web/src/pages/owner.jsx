@@ -399,7 +399,7 @@ export const offerPhotoAllowed = (cat) => !!cat && !["bus", "rentals"].includes(
 const TITLE_MAX = 60, ITEM_MAX = 40;
 const Counter = ({ n, max }) => <div className={"small " + (n >= max ? "" : "muted")} style={{ textAlign: "right", marginTop: 2, color: n >= max ? "var(--warn)" : undefined }}>{n}/{max}{n >= max ? " · that's the limit" : ""}</div>;
 export const maxItemsFor = (cat) => (cat === "pets" ? PETS_MAX_ITEMS : MAX_ITEMS); // 6 items an offer (hotels 6 rooms, Pet care 3)
-export const photosMaxFor = (cat) => (cat === "pets" ? 3 : OFFER_PHOTOS_MAX); // Pet care: up to 3 photos an offer
+export const photosMaxFor = (cat) => (cat === "ads" ? 1 : cat === "pets" ? 3 : OFFER_PHOTOS_MAX); // Other discounts: one photo an offer
 export const OFFER_PHOTOS_MAX = 6;
 
 // One optional photo per offer. The phone shrinks it first (a 4 MB photo becomes about 60 KB), then uploads the two
@@ -444,7 +444,7 @@ export function OfferPhotoPicker({ value, onChange, full: noMore, max = OFFER_PH
             <div className="ophoto-acts">{input("Change", "link small")}<button type="button" className="link small bad" onClick={() => { onChange(null); setInfo(null); }}>Remove</button></div></div>
         </div>
       ) : (
-        noMore ? <span className="hint">Up to {max} photos in one offer.</span>
+        noMore ? <span className="hint">{max === 1 ? "One photo per offer." : `Up to ${max} photos in one offer.`}</span>
           : <div className="ophoto empty">{input(<><Icon d="camera" size={16} /> Add photo <span className="muted small">(optional)</span></>, "btn sm line")}</div>
       )}
       {err && <div className="err small" role="alert">{err}</div>}
@@ -783,7 +783,7 @@ export function PostOffer() {
             allowOther={f.category !== "stay"} picked={f.items.map((x) => x.n)} full={f.items.length >= maxItemsFor(f.category)} max={maxItemsFor(f.category)} onAdd={(n) => { if (!picked(n)) togglePick(n); }} />
           <span className="hint">{f.category === "stay" ? "Pick each room type, then enter its prices and rooms left below." : `Pick each item, then enter its prices below. Up to ${maxItemsFor(f.category)} items.`}</span></div>}
         {!isSale && f.items.length > 0 && <div className="fld"><label>{f.category === "ads" ? "Actual price and discount price" : "Today's prices"}</label>
-          {offerPhotoAllowed(f.category) && <div className="hint" style={{ margin: "-2px 0 8px" }}>📷 You can add a photo for each item (up to {photosMaxFor(f.category)}). Real photos of the item only, no people's faces.</div>}
+          {offerPhotoAllowed(f.category) && <div className="hint" style={{ margin: "-2px 0 8px" }}>{photosMaxFor(f.category) === 1 ? "📷 You can add one photo to this offer: your product, shop board or discount poster. No people's faces." : `📷 You can add a photo for each item (up to ${photosMaxFor(f.category)}). Real photos of the item only, no people's faces.`}</div>}
           <div className="pitems">
             {f.items.map((x, i) => (
               <div className="pitem" key={x.n}>
