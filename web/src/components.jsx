@@ -749,8 +749,11 @@ export function RefreshButton({ busy, at, onClick, className = "cround glassy" }
   const now = useNow(30000);
   const mins = at ? Math.floor((now - at) / 60000) : null;
   const ago = mins == null ? "" : mins < 1 ? "updated just now" : mins < 60 ? `updated ${mins} min ago` : `updated ${Math.floor(mins / 60)} h ago`;
+  const [spin, setSpin] = useState(false);
+  const go = async () => { if (spin) return; setSpin(true); try { await onClick(); } finally { setSpin(false); } };
+  busy = busy || spin;
   return (
-    <button type="button" className={className + " refbtn" + (busy ? " busy" : "")} disabled={busy} onClick={onClick}
+    <button type="button" className={className + " refbtn" + (busy ? " busy" : "")} disabled={busy} onClick={go}
       aria-label={busy ? "Refreshing offers" : `Refresh offers${ago ? ", " + ago : ""}`} title={busy ? "Refreshing…" : `Refresh offers${ago ? " (" + ago + ")" : ""}`}>
       <Icon d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" size={19} stroke={2.2} />
     </button>

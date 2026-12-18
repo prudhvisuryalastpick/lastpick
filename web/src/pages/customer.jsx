@@ -37,7 +37,15 @@ function useFresh(load, key, enabled = true) {
     window.addEventListener("lp:refresh", run);
     return () => { alive = false; clearTimeout(again); document.removeEventListener("visibilitychange", back); window.removeEventListener("lp:refresh", run); };
   }, [key, enabled]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { offers, error, busy, at, refresh: () => reload.current?.() };
+  // Refresh button: spins for at least 0.8 s and says "Offers updated", so a tap always shows it worked (one request only)
+  const refresh = async (toast) => {
+    if (busy) return;
+    const t0 = Date.now();
+    await reload.current?.();
+    await new Promise((r) => setTimeout(r, Math.max(0, 800 - (Date.now() - t0))));
+    toast?.("Offers updated");
+  };
+  return { offers, error, busy, at, refresh };
 }
 
 function useLiveOffers(city) {
@@ -145,7 +153,7 @@ export function Home() {
       <span className="tleft"><span className="plogo"><Logo size={38} /></span>{!location.exact && <WhereChip where={where} />}</span>
       <span className="gap" style={{ gap: 8 }}>
       <InstallTopButton />
-      {session && !needGps && <RefreshButton busy={busy} at={at} onClick={refresh} />}
+      {session && !needGps && <RefreshButton busy={busy} at={at} onClick={() => refresh(toast)} />}
       <SocialLinks className="glassy-icons" />
       <NoticeBell />
       {session
