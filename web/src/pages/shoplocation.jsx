@@ -6,6 +6,8 @@
 import { useEffect, useRef, useState } from "react";
 import { pincodeCenter } from "../lib/address.js";
 import { IS_NATIVE } from "../lib/config.js";
+import { useApp } from "../state.jsx";
+import { AtShopNote } from "../components.jsx";
 
 const IOS = typeof navigator !== "undefined" && /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
 const MAX_FROM_PINCODE_KM = 25; // farther than this from the typed pincode: not at the shop (or a wrong pincode)
@@ -60,6 +62,11 @@ export async function phonePosition() {
 // A small map with the shop's pin (OpenStreetMap, like the customers' map). The partner can move around and zoom
 // in or out to see where the pin is; the pin itself stays where the phone's GPS put it.
 export function MiniMap({ lat, lng, height = 220 }) {
+  const { config } = useApp();
+  if (config?.mapsOn === false) return <div className="minimap mapsoff" role="note">📍 Map paused for now. Your shop's pin is saved.</div>;
+  return <LeafletMini lat={lat} lng={lng} height={height} />;
+}
+function LeafletMini({ lat, lng, height }) {
   const ref = useRef(null);
   const m = useRef(null);
   useEffect(() => {
@@ -148,6 +155,7 @@ export function ShopLocation({ pincode, value, onChange }) {
   return (
     <div className="shoploc">
       <b className="sl-h">Shop location on the map</b>
+      {!value && <AtShopNote />}
       {value ? (
         <>
           <MiniMap lat={value.lat} lng={value.lng} />

@@ -1,6 +1,6 @@
 // Admin panel API. "admin" (super admin) sees all of India. A "moderator" (area agent) sees only their area:
 // the states in users.regions, narrowed to users.area_cities and/or users.area_pincodes when those are set.
-import { partnerAppSignupOn, playBillingOn, setSetting, singleDeviceOn } from "../settings.js";
+import { mapsOn, partnerAppSignupOn, playBillingOn, setSetting, singleDeviceOn } from "../settings.js";
 import { googlePlayOn } from "../googleplay.js";
 import { needUser } from "../auth.js";
 import { PLAN_NAMES, notify } from "../notify.js";
@@ -18,8 +18,9 @@ import { platformImpact } from "./insights.js";
 import { CATEGORY_IDS } from "./partner.js";
 import { defaultPackGroups, loadPacks, packGroups, packsFor, PAY_PACKS, planPrice } from "./revenue.js";
 import { recomputeRating } from "./reviews.js";
-import { DAY, PARTNER_FREE_DAYS, PLANS, STATUSES, TRIAL_DAYS, bad, cityKey, denied, maskEmail, maskPhone, ms, needUuid, normEmail, notFound, precondition, startOfDayIST, str, isDataImage, indianPhone } from "../util.js";
+import { DAY, PLANS, STATUSES, TRIAL_DAYS, bad, cityKey, denied, maskEmail, maskPhone, ms, needUuid, normEmail, notFound, precondition, startOfDayIST, str, isDataImage, indianPhone } from "../util.js";
 import { locateShop } from "../geocode.js";
+import { enqueue } from "../queue.js";
 
 function staff(ctx, { superOnly = false } = {}) {
   const u = needUser(ctx);
@@ -145,6 +146,28 @@ export function adminRoutes(r) {
   r.get("/api/admin/storage-check", async (ctx) => { superAdmin(ctx); return storageCheck(); });
   // Storage card in Settings: database size, partner history files in R2, last nightly move (history.js).
   r.get("/api/admin/storage", async (ctx) => { superAdmin(ctx); return storageStats(); });
+  // E-mail all partners (super admins): every verified partner with an e-mail gets the same message, one e-mail each
+  // (queued, so a slow e-mail service never stops the page). The send must name how many it expects (no surprises).
+  const PARTNER_MAIL_SQL = `SELECT u.id, u.name, u.email FROM businesses b JOIN users u ON u.id = b.id
+                            WHERE b.status = 'verified' AND u.email IS NOT NULL AND u.email <> '' ORDER BY b.name`;
+  r.get("/api/admin/partner-email", async (ctx) => {
+    superAdmin(ctx);
+    const list = await many(PARTNER_MAIL_SQL);
+    return { count: list.length, sample: list.slice(0, 5).map((x) => ({ name: x.name, email: maskEmail(x.email) })) };
+  });
+  r.post("/api/admin/partner-email", async (ctx) => {
+    const me = superAdmin(ctx);
+    const subject = str(ctx.body?.subject, 120).trim(), message = String(ctx.body?.message ?? "").trim().slice(0, 4000);
+    if (subject.length < 3) throw bad("Write a subject");
+    if (message.length < 10) throw bad("Write the message (at least a sentence)");
+    const list = await many(PARTNER_MAIL_SQL);
+    if (Number(ctx.body?.expect) !== list.length) throw precondition(`The number of partners changed to ${list.length}. Check the preview and send again.`);
+    if (!list.length) throw precondition("No verified partners with an e-mail yet");
+    for (const x of list) await enqueue("partner_email", { uid: x.id, subject, message });
+    audit("admin_partner_email", me.id, { subject, count: list.length });
+    return { queued: list.length };
+  });
+
   r.post("/api/admin/storage/move-now", async (ctx) => {
     const me = superAdmin(ctx);
     const res = await moveOldHistory();
@@ -345,11 +368,10 @@ export function adminRoutes(r) {
     // a verified shop without a map point is invisible to customers near it: set the point first
     if (status === "verified" && (b.lat == null || b.lng == null)) throw precondition("This shop has no map point, so customers near it won't see its offers. Set its map point first (Find location again, or paste its Google Maps link).");
     const note = str(ctx.body.note, 300);
-    // the partner's 30 free days start the first time it is verified (KYC completed)
-    await q(`UPDATE businesses SET status = $2, status_note = $3, reviewed_by = $4, reviewed_at = now(),
-             trial_ends_at = CASE WHEN $2 = 'verified' AND trial_ends_at IS NULL THEN now() + make_interval(days => $5) ELSE trial_ends_at END,
-             trial_started_at = CASE WHEN $2 = 'verified' AND trial_ends_at IS NULL THEN now() ELSE trial_started_at END
-             WHERE id = $1`, [id, status, note, me.id, PARTNER_FREE_DAYS]);
+    // No automatic free days at verification: while Free mode is on every verified partner posts; otherwise a plan
+    // (or extra days an admin gives by hand) is needed.
+    await q(`UPDATE businesses SET status = $2, status_note = $3, reviewed_by = $4, reviewed_at = now()
+             WHERE id = $1`, [id, status, note, me.id]);
     clearCache("feed:"); clearCache("cities:");
     audit("admin_business_status", me.id, { businessId: id, status });
     // tell the partner (only when the status really changes)
@@ -478,7 +500,7 @@ export function adminRoutes(r) {
   });
 
   // Super admins: app switches (one device at a time for customers).
-  const settingsNow = async () => ({ singleDevice: await singleDeviceOn(), freeMode: await freeMode(), customerPass: await customerPassOn(), maintenance: await maintenanceSetting(), notices: await noticesSetting(), servedStates: await servedStatesNow(),
+  const settingsNow = async () => ({ singleDevice: await singleDeviceOn(), mapsOn: await mapsOn(), freeMode: await freeMode(), customerPass: await customerPassOn(), maintenance: await maintenanceSetting(), notices: await noticesSetting(), servedStates: await servedStatesNow(),
     partnerAppSignup: await partnerAppSignupOn(), playBilling: await playBillingOn(), playBillingReady: googlePlayOn(),
     plans: (await loadPacks(), packGroups()), planDefaults: defaultPackGroups() });
   r.get("/api/admin/settings", async (ctx) => { staff(ctx); return settingsNow(); });
@@ -498,7 +520,7 @@ export function adminRoutes(r) {
 
   r.post("/api/admin/settings", async (ctx) => {
     const me = superAdmin(ctx);
-    const { singleDevice, freeMode: free, customerPass, maintenance, offerLists, partnerAppSignup, playBilling, plans, notices, servedStates } = ctx.body || {};
+    const { singleDevice, mapsOn: maps, freeMode: free, customerPass, maintenance, offerLists, partnerAppSignup, playBilling, plans, notices, servedStates } = ctx.body || {};
     // Admin → Settings → App notices: "update available" per app, and a message strip at the top of the apps
     // which states new partners can register in ([] = all of India)
     if (Array.isArray(servedStates)) {
@@ -539,7 +561,7 @@ export function adminRoutes(r) {
       audit("offer_lists_changed", me.id, {});
       return { ...(await settingsNow()), offerLists };
     }
-    if (typeof singleDevice !== "boolean" && typeof free !== "boolean" && typeof customerPass !== "boolean" && typeof partnerAppSignup !== "boolean" && typeof playBilling !== "boolean" && !maintenance) throw bad("Say which switch to turn on or off");
+    if (typeof singleDevice !== "boolean" && typeof free !== "boolean" && typeof customerPass !== "boolean" && typeof partnerAppSignup !== "boolean" && typeof playBilling !== "boolean" && typeof maps !== "boolean" && !maintenance) throw bad("Say which switch to turn on or off");
     if (typeof partnerAppSignup === "boolean") await setSetting("partner_app_signup", partnerAppSignup, me.id);
     if (typeof playBilling === "boolean") {
       if (playBilling && !googlePlayOn()) throw precondition("Google Play payments aren't set up on the server yet (service account missing)");
@@ -548,12 +570,13 @@ export function adminRoutes(r) {
     if (typeof customerPass === "boolean") await setSetting("customer_pass", customerPass, me.id);
     if (maintenance && typeof maintenance === "object") { await setMaintenance(maintenance, me.id); audit("maintenance_changed", me.id, maintenance); }
     if (typeof singleDevice === "boolean") await setSetting("single_device", singleDevice, me.id);
+    if (typeof maps === "boolean") await setSetting("maps_on", maps, me.id);
     if (typeof free === "boolean") await setFreeMode(free, me.id);
-    audit("setting_changed", me.id, { singleDevice, freeMode: free, customerPass, partnerAppSignup, playBilling });
+    audit("setting_changed", me.id, { singleDevice, mapsOn: maps, freeMode: free, customerPass, partnerAppSignup, playBilling });
     return settingsNow();
   });
 
-  // Super admins: unlock Business Pro (1/3/6/12 months), extend the free month, or end both.
+  // Super admins: unlock Business Pro (1/3/6/12 months), give extra days, or end both.
   r.post("/api/admin/businesses/:id/plan", async (ctx) => {
     const me = superAdmin(ctx);
     const id = needUuid(ctx.params.id, "business");
@@ -577,7 +600,7 @@ export function adminRoutes(r) {
       await notify(id, "plan_active", { planName: PLAN_NAMES.owner, days: pack.days, amount: pack.price, until: s2?.current_period_end });
     } else if (action === "extendTrial") {
       const days = Number(ctx.body.days);
-      if (!(Number.isInteger(days) && days >= 1 && days <= 365)) throw bad("Give 1 to 365 free days");
+      if (!(Number.isInteger(days) && days >= 1 && days <= 365)) throw bad("Give 1 to 365 extra days");
       const t = await one(`UPDATE businesses SET trial_started_at = CASE WHEN trial_ends_at IS NULL OR trial_ends_at <= now() THEN now() ELSE trial_started_at END,
         trial_ends_at = greatest(now(), coalesce(trial_ends_at, now())) + make_interval(days => $2) WHERE id = $1 RETURNING trial_ends_at`, [id, days]);
       await notify(id, "trial_extended", { until: t.trial_ends_at });

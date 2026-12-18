@@ -186,7 +186,7 @@ export function Refund() {
         <h1 className="title">Refund & cancellation policy</h1>
         <p className="muted">Template text: have a lawyer review it before launch.</p>
         <h2>Subscriptions</h2>
-        <p>You pay once through Razorpay (UPI, card or netbanking): Business Pro ₹299 for 15 days or ₹499 for 30 days (every category). You are never charged without choosing a plan and confirming the payment.</p>
+        <p>Paid plans, when LastPick offers them, are paid once through Razorpay (UPI, card or netbanking). The price and days are shown before you pay, and you are never charged without choosing a plan and confirming the payment.</p>
         <h2>No auto-renewal</h2>
         <p>Plans do not renew automatically and no mandate is set up. When your days end, the plan stops unless you pay again. Paying again before the end adds the new days to your current end date.</p>
         <h2>Refunds</h2>

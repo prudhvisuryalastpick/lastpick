@@ -119,7 +119,7 @@ export function StickerHero({ top, liveCount, onOpen, counts, slides = CUSTOMER_
         </div>
         <div className="row2">
           <button className="pill dark" onClick={() => onOpen(s.cat)}>{s.cta}</button>
-          {pill || <span className="pill light">{liveCount != null ? `${liveCount} live near you` : "Live near you"}</span>}
+          {pill === false ? null : pill || <span className="pill light">{liveCount != null ? `${liveCount} live near you` : "Live near you"}</span>}
         </div>
       </div>
       {totals && <div className="shero-totals">{totals}</div>}

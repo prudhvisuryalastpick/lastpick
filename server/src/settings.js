@@ -16,6 +16,11 @@ export async function setSetting(key, value, by) {
 // (Partner and admin logins are always one device at a time.)
 export const singleDeviceOn = async () => (await getSetting("single_device", true)) !== false;
 
+// ---- Maps (OpenStreetMap) ----
+// The map pictures and the address lookup (Nominatim) come from OpenStreetMap's free servers. If they are slow or
+// down, an admin switches this off: the apps then show lists instead of maps and partners type their address.
+export const mapsOn = async () => (await getSetting("maps_on", true)) !== false;
+
 // ---- Partner app on Google Play ----
 // Registration from the Partner Play Store app (the website always allows it). On unless an admin switches it off.
 export const partnerAppSignupOn = async () => (await getSetting("partner_app_signup", true)) !== false;

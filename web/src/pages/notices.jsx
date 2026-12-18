@@ -46,6 +46,14 @@ function UpdateButton({ className = "btn main" }) {
   return <a className={className} href={PLAY} target="_blank" rel="noreferrer"><Icon d="M12 4v11M7 10l5 5 5-5M5 20h14" size={18} stroke={2.2} />Update</a>;
 }
 
+// A strip on top of the home page while the Play Store has a newer version of this app: "Update now".
+export function UpdateStrip() {
+  const { config } = useApp();
+  const update = useUpdate(config);
+  if (!update) return null;
+  return <a className="updstrip" href={PLAY} target="_blank" rel="noreferrer"><span>🎉 New version {update.latest} is ready</span><b>Update now</b></a>;
+}
+
 // Is this the website on an Android phone? (there the Play Store app is worth mentioning)
 const onAndroidWeb = () => !IS_NATIVE && typeof navigator !== "undefined" && /android/i.test(navigator.userAgent || "");
 

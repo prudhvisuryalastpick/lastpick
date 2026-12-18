@@ -1,13 +1,10 @@
 // Help (FAQ) shown in the help button of the customer and partner apps. Plain answers, kept in step with the
-// product rules (README "Product rules built in") and the prices in config.js (PLANS packs).
-import { PLANS } from "./config.js";
+// product rules (README "Product rules built in").
 
-const packs = (p) => PLANS[p].packs.map((x) => `₹${x.price} for ${x.days} days`).join(", ").replace(/, ([^,]*)$/, " or $1");
-const perDayBest = (p) => { const b = PLANS[p].packs[PLANS[p].packs.length - 1]; return `₹${Math.round((b.price / b.days) * 10) / 10}`; };
 
 export const CUSTOMER_FAQ = [
   ["How LastPick works", [
-    ["What is LastPick?", "LastPick shows same-day deals from verified local businesses near you: food, hotels, salons, makeup, farm-fresh produce, fashion, home appliances and other discounts. LastPick runs in Andhra Pradesh and Telangana for now."],
+    ["What is LastPick?", "LastPick shows same-day deals from verified local businesses near you: food, hotels, salons, makeup, farm-fresh produce, fashion, electronics, home appliances and other discounts. LastPick runs in Andhra Pradesh and Telangana for now."],
     ["Are deals really for today only?", "Yes. Every offer is valid for today only, ends by 11 PM and is removed at 12 midnight."],
     ["What time are offers shown?", "From 4 AM to 11 PM (India time), every category."],
     ["How far away are the deals?", "Within 30 km of your live location. The top of the home screen shows your area and pincode."],
@@ -26,7 +23,7 @@ export const CUSTOMER_FAQ = [
   ]],
   ["My account", [
     ["Can I use LastPick on two phones?", "You can be logged in on one device at a time. Logging in on a new device logs out the old one."],
-    ["Why was I logged out?", "For your safety, the app logs out after 15 minutes without activity, or if you logged in on another device."],
+    ["Why was I logged out?", "You stay logged in for up to 30 days. You are logged out if you log in to the same app on another phone, or change your password. The customer app and the partner app can both stay logged in on the same phone."],
     ["I forgot my password", "On the login screen tap Forgot password. We'll e-mail you a 6-digit code to set a new one."],
     ["How do I change my mobile number?", "Account → Your details → Phone number. It must be a valid 10-digit Indian mobile number."],
     ["How do I delete my account?", "Account → Privacy & your data → Delete my account."],
@@ -57,12 +54,9 @@ export const PARTNER_FAQ = [
     ["Do I add photos?", "No. Each offer shows its category icon, which keeps the app fast."],
     ["How is the discount worked out?", "Enter the normal price and the offer price; the % off is calculated for you."],
   ]],
-  ["Plans & days left", [
-    ["What does Business Pro cost?", `${packs("owner")}. The 30-day pack is just ${perDayBest("owner")} a day.`],
-    ["Does it renew automatically?", "No. You pay once for the days you choose. Nothing is charged again unless you pay again."],
-    ["How do I see how many days are left?", "At the top of your home screen: Business Pro · N days left."],
-    ["Can I add more days?", "Yes, any pack, any number of times. New days are added to your current end date."],
-    ["When can I buy Business Pro?", "Once your business is verified."],
+  ["Plans", [
+    ["Do I need to pay to post offers?", "Posting is open to every verified business. If LastPick ever introduces plans, we'll tell you in the app first, and nothing is charged unless you choose to pay."],
+    ["Does anything renew automatically?", "No. LastPick never charges you automatically."],
   ]],
   ["Leads & reviews", [
     ["Who are interested customers?", "Customers who tapped I'm interested. You see their names; their numbers stay private."],

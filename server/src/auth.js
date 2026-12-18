@@ -1,7 +1,7 @@
 // Passwords (scrypt) and sign-in tokens (JWT, HS256). Built on node:crypto, no extra packages.
 import { Buffer } from "node:buffer";
 import crypto from "node:crypto";
-import { JWT_SECRET, PRODUCTION, TOKEN_DAYS } from "./config.js";
+import { JWT_SECRET, PRODUCTION, SERVICE, TOKEN_DAYS } from "./config.js";
 import { one } from "./db.js";
 import { unauth } from "./util.js";
 
@@ -37,7 +37,9 @@ const sign = (data) => {
 export function issueToken(user) {
   const now = Math.floor(Date.now() / 1000);
   const head = b64u(JSON.stringify({ alg: "HS256", typ: "JWT" }));
-  const body = b64u(JSON.stringify({ sub: user.id, tv: user.token_version || 0, iat: now, exp: now + TOKEN_DAYS * 86400 }));
+  // svc/dv: which app this login is for and that app's device counter (one device per app, not per account)
+  const dv = Number((user.device_versions || {})[SERVICE] || 0);
+  const body = b64u(JSON.stringify({ sub: user.id, tv: user.token_version || 0, svc: SERVICE, dv, iat: now, exp: now + TOKEN_DAYS * 86400 }));
   return `${head}.${body}.${sign(`${head}.${body}`)}`;
 }
 function verifyToken(token) {
@@ -53,19 +55,23 @@ function verifyToken(token) {
 }
 
 // Returns { user } for a valid login, or { reason } saying why the token no longer works.
-// Only ONE device can be logged in: each new login bumps token_version, so older tokens end with "signed_in_elsewhere".
+// One device per app: each new login to an app bumps that app's counter (device_versions[app]), so an older login to the
+// SAME app ends with "signed_in_elsewhere". The customer app and the partner app have separate counters, so one phone can
+// stay logged into both. token_version still ends every login (password change, role change, account deleted).
 export async function userFromRequest(req) {
   const h = req.headers.authorization || "";
   if (!h.startsWith("Bearer ")) return {};
   const p = verifyToken(h.slice(7));
   if (!p) return { reason: "expired" };
-  const u = await one("SELECT id, email, name, phone, role, regions, area_cities, area_pincodes, token_version, consent, partner_consent FROM users WHERE id = $1", [p.sub]);
+  const u = await one("SELECT id, email, name, phone, role, regions, area_cities, area_pincodes, token_version, device_versions, consent, partner_consent FROM users WHERE id = $1", [p.sub]);
   if (!u) return { reason: "expired" };
   if (u.token_version !== p.tv) return { reason: "signed_in_elsewhere" };
+  if (p.svc && Number((u.device_versions || {})[p.svc] || 0) !== Number(p.dv || 0)) return { reason: "signed_in_elsewhere" };
+  delete u.device_versions;
   return { user: u };
 }
 const REASONS = {
-  signed_in_elsewhere: "You were logged out because your account was logged in on another device. Only one device can be logged in at a time.",
+  signed_in_elsewhere: "You were logged out because your account was logged in to this app on another device. Each app can be logged in on one device at a time.",
   expired: "Your login has expired. Please log in again.",
 };
 export function needUser(ctx) {

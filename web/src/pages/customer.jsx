@@ -4,7 +4,7 @@ import { SponsoredBanner } from "./revenue.jsx";
 import { StickerHero, IconSticker, PhotoSticker } from "./hero.jsx";
 import { ContactCard } from "./contactus.jsx";
 import { Logo } from "../lib/brand.jsx";
-import { ServedStates, LocationHelp, copyText, shareAnywhere, useNoPayApp, InstallTopButton, useCanInstall, useInstall, JoinedTicker, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, daysAfterToday, Disclaimer, Empty, MapView, NeedLogin, WaReplyBox, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip, PlayCard } from "../components.jsx";
+import { RefreshButton, ServedStates, LocationHelp, copyText, shareAnywhere, useNoPayApp, InstallTopButton, useCanInstall, useInstall, JoinedTicker, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, daysAfterToday, Disclaimer, Empty, MapView, NeedLogin, WaReplyBox, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip, PlayCard } from "../components.jsx";
 import { APP_NAME, CATEGORIES, IS_CUSTOMER_APP, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, PARTNER_URL, PLANS, PLAY_URLS, REPORT_REASONS, categoryOf, cityKey } from "../lib/config.js";
 import { HOME_TILES, Icon, catStyle } from "../lib/icons.jsx";
 import { RatingBadge, ReviewSheet, ReviewsBlock } from "./reviews.jsx";
@@ -12,21 +12,36 @@ import { ago, clockIST, day, daysLeft, discount, itemsSummary, multiItem, hoursT
 import { navigate, useApp, useNow } from "../state.jsx";
 import { placeLabel } from "../lib/address.js";
 import { saleTypeOf } from "../lib/offerlists.js";
-import { NoticeBell } from "./notices.jsx";
+import { NoticeBell, UpdateStrip } from "./notices.jsx";
 
-function useLiveOffers(city) {
+// Offers load when the page opens, when the customer taps Refresh or pulls the page down, and when the app comes
+// back on screen after 10 minutes or more. No timer in the background: that keeps the database work low.
+const STALE_MS = 10 * 60 * 1000;
+function useFresh(load, key, enabled = true) {
   const [offers, setOffers] = useState(null);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [at, setAt] = useState(0);
+  const reload = useRef(null);
   useEffect(() => {
-    let alive = true;
+    if (!enabled) { setOffers(null); return undefined; }
+    let alive = true, again = null, last = 0;
     setOffers(null); setError("");
-    let again = null;
-    const load = () => api.listLive(city).then((o) => { if (alive) { setOffers(o); setError(""); } })
-      .catch((e) => { if (!alive) return; if (e?.offline) { again = setTimeout(load, 10000); return; } setError(errText(e)); });
-    load();
-    const i = setInterval(load, 120000);
-    return () => { alive = false; clearInterval(i); clearTimeout(again); };
-  }, [city]);
+    const run = () => { setBusy(true); return load().then((o) => { if (!alive) return; last = Date.now(); setAt(last); setOffers(o); setError(""); })
+      .catch((e) => { if (!alive) return; if (e?.offline) { again = setTimeout(run, 10000); return; } setError(errText(e)); })
+      .finally(() => { if (alive) setBusy(false); }); };
+    reload.current = run;
+    run();
+    const back = () => { if (document.visibilityState === "visible" && last && Date.now() - last >= STALE_MS) run(); };
+    document.addEventListener("visibilitychange", back);
+    window.addEventListener("lp:refresh", run);
+    return () => { alive = false; clearTimeout(again); document.removeEventListener("visibilitychange", back); window.removeEventListener("lp:refresh", run); };
+  }, [key, enabled]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { offers, error, busy, at, refresh: () => reload.current?.() };
+}
+
+function useLiveOffers(city) {
+  const { offers, error } = useFresh(() => api.listLive(city), city);
   return { offers, error };
 }
 
@@ -34,31 +49,19 @@ function useLiveOffers(city) {
 // Logged out there are no offers, only how many are live (counts: { total, byCategory }).
 function useAreaOffers() {
   const { area, location, locationStatus, city, session } = useApp();
-  const [offers, setOffers] = useState(null);
-  const [counts, setCounts] = useState(null);
-  const [error, setError] = useState("");
   const needGps = area.mode === "near" && !location.exact;
   const loggedIn = !!session;
   const key = (area.mode === "near" ? `near:${area.radius}:${location.lat.toFixed(3)},${location.lng.toFixed(3)}:${location.exact}`
     : area.mode === "pincode" ? `pin:${area.pincode}` : `city:${city.key}`) + (loggedIn ? ":in" : ":out");
-  useEffect(() => {
-    if (needGps) { setOffers(null); setCounts(null); return; }
-    let alive = true;
-    setOffers(null); setCounts(null); setError("");
-    let again = null;
-    const where = area.mode === "near" ? { lat: location.lat, lng: location.lng, radius: area.radius }
-      : area.mode === "pincode" ? { pincode: area.pincode } : { city: city.key };
-    // no connection: keep what's on screen and try again quietly every 10 seconds (the "Reconnecting…" strip shows)
-    const load = () => (!loggedIn ? api.liveCount(where).then((n) => { if (alive) { setCounts(n); setError(""); } })
-      : (area.mode === "near" ? api.listNearby(location.lat, location.lng, area.radius)
-      : area.mode === "pincode" ? api.listByPincode(area.pincode) : api.listLive(city.key))
-      .then((o) => { if (alive) { setOffers(o); setError(""); } }))
-      .catch((e) => { if (!alive) return; if (e?.offline) { again = setTimeout(load, 10000); return; } setError(errText(e)); });
-    load();
-    const i = setInterval(load, 120000);
-    return () => { alive = false; clearInterval(i); clearTimeout(again); };
-  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { offers, counts, error, needGps, locationStatus };
+  const where = area.mode === "near" ? { lat: location.lat, lng: location.lng, radius: area.radius }
+    : area.mode === "pincode" ? { pincode: area.pincode } : { city: city.key };
+  // logged out: only how many offers are live (counts: { total, byCategory })
+  const loadOffers = () => (area.mode === "near" ? api.listNearby(location.lat, location.lng, area.radius)
+    : area.mode === "pincode" ? api.listByPincode(area.pincode) : api.listLive(city.key));
+  const f = useFresh(() => (loggedIn ? loadOffers() : api.liveCount(where)), key, !needGps);
+  const counts = !loggedIn && f.offers && !Array.isArray(f.offers) ? f.offers : null;
+  const offers = loggedIn && Array.isArray(f.offers) ? f.offers : null;
+  return { offers, counts, error: f.error, needGps, locationStatus, refresh: f.refresh, busy: f.busy, at: f.at };
 }
 
 export function areaLabel(area, city) {
@@ -113,7 +116,7 @@ function ComingSoonBanner({ place }) {
 
 export function Home() {
   const { location, isCustomer, session, loading, profile, config, place, retryLocation, toast } = useApp();
-  const { offers, counts, error, needGps, locationStatus } = useAreaOffers();
+  const { offers, counts, error, needGps, locationStatus, refresh, busy, at } = useAreaOffers();
   const [allCats, setAllCats] = useState(false);
   const [q, setQ] = useState("");
   const now = useNow(30000);
@@ -142,6 +145,7 @@ export function Home() {
       <span className="tleft"><span className="plogo"><Logo size={38} /></span>{!location.exact && <WhereChip where={where} />}</span>
       <span className="gap" style={{ gap: 8 }}>
       <InstallTopButton />
+      {session && !needGps && <RefreshButton busy={busy} at={at} onClick={refresh} />}
       <SocialLinks className="glassy-icons" />
       <NoticeBell />
       {session
@@ -152,6 +156,7 @@ export function Home() {
   );
   return (
     <>
+      <UpdateStrip />
       <StickerHero top={top} liveCount={liveTotal} onOpen={open}
         pill={!session && !loading ? <a className="pill light locked" href="#/login"><b>{liveTotal != null ? `${liveTotal} live near you` : "Live near you"}</b><small><Icon d="lock" size={11} stroke={2.4} /> Log in to see</small></a> : null} />
       {known && liveTotal === 0 && !noLocation && stats?.partners?.area === 0 && <ComingSoonBanner place={place} />}
@@ -422,7 +427,7 @@ export function MapPage() {
   return <NeedLogin why="Log in to see offers on the map"><MapInner /></NeedLogin>;
 }
 function MapInner() {
-  const { location, place, locationStatus, retryLocation } = useApp();
+  const { location, place, locationStatus, retryLocation, config } = useApp();
   const { offers, needGps } = useAreaOffers();
   return (
     <>
@@ -430,7 +435,7 @@ function MapInner() {
         <div className="sub">{needGps ? "Turn on location to see offers near you." : "Deals within 30 km of you."}</div></div></div>
       {needGps ? (locationStatus === "asking" ? <Spinner /> : <LocationScreen status={locationStatus} onRetry={retryLocation} />)
         : offers ? <><MapView offers={offers} center={location} />
-          <div className="note" style={{ textAlign: "center" }}>Tap a deal to open it, or to find the shop in Google Maps.</div></> : <Spinner />}
+          {config?.mapsOn !== false && <div className="note" style={{ textAlign: "center" }}>Tap a deal to open it, or to find the shop in Google Maps.</div>}</> : <Spinner />}
     </>
   );
 }

@@ -1,9 +1,9 @@
 import { createContext, useRef, useCallback, useContext, useEffect, useState } from "react";
 import { api, finishGooglePurchases } from "./api/index.js";
-import { DEFAULT_LOCATION, IS_OWNER_APP, MAJOR_CITIES, cityKey, applyPackGroups } from "./lib/config.js";
+import { DEFAULT_LOCATION, IS_ADMIN_APP, IS_OWNER_APP, MAJOR_CITIES, cityKey, applyPackGroups } from "./lib/config.js";
 import { distanceKm } from "./lib/format.js";
 import { DEFAULT_RADIUS_KM } from "./lib/geo.js";
-import { addressFromLocation } from "./lib/address.js";
+import { addressFromLocation, setMapsOff } from "./lib/address.js";
 import { LAST_ACTIVE_KEY } from "./lib/activity.js";
 
 // ---------------- tiny hash router ----------------
@@ -137,6 +137,7 @@ export function AppProvider({ children }) {
         const own = (v) => (typeof v === "string" ? (v.startsWith("@") ? `${import.meta.env.BASE_URL || "/"}${v.slice(1)}` : v)
           : Array.isArray(v) ? v.map(own) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, own(x)])) : v);
         if (c && !c.unreachable) { c.categoryPhotos = own(c.categoryPhotos); c.offerPhotos = own(c.offerPhotos); }
+        if (c && !c.unreachable) setMapsOff(c.mapsOn === false);
         setConfig((prev) => (c?.unreachable ? { ...prev, unreachable: true, ok: !!prev.ok } : { ...c, ok: true }));
         clearTimeout(retry);
         if (down) { retry = setTimeout(() => { if (visible()) load(true); }, BACKOFF[Math.min(fails, BACKOFF.length - 1)]); fails += 1; }
@@ -206,10 +207,10 @@ export function AppProvider({ children }) {
   }, [signedIn, refresh]);
 
   const loggedIn = !!state.session;
-  // Idle timeout: after 15 minutes without any tap, typing or scrolling, log out automatically (also when the app is
-  // reopened after more than 15 minutes). The last activity time is shared by all tabs of the app.
+  // Idle timeout (admin panel and Support Desk only): after 15 minutes without any tap, typing or scrolling, log out
+  // automatically. The customer and partner apps stay logged in (a login lasts 30 days) so people aren't logged out every time.
   useEffect(() => {
-    if (!loggedIn) return undefined;
+    if (!loggedIn || !IS_ADMIN_APP) return undefined;
     const KEY = LAST_ACTIVE_KEY;
     const IDLE_MS = 15 * 60 * 1000;
     const mark = () => { try { localStorage.setItem(KEY, String(Date.now())); } catch { /* ignore */ } };
@@ -328,15 +329,16 @@ export function AppProvider({ children }) {
   }, [retryLocation]);
   // pincode and town of the live location (OpenStreetMap), for the chip on Home: "Nandyal - 518501".
   // Tries again after 5 s if the lookup fails; keeps the last answer meanwhile.
+  const mapsOn = config?.mapsOn !== false;
   useEffect(() => {
-    if (!location.exact) return undefined;
+    if (!location.exact || !mapsOn) return undefined;
     let alive = true, t = null;
     const look = (left) => addressFromLocation(location.lat, location.lng)
       .then((a) => { if (alive && a && !a.outsideIndia) setPlace({ area: a.area, city: a.city, region: a.region, pincode: a.pincode }); })
       .catch(() => { if (alive && left > 0) t = setTimeout(() => look(left - 1), 5000); });
     look(2);
     return () => { alive = false; clearTimeout(t); };
-  }, [location.exact, location.lat, location.lng]);
+  }, [location.exact, location.lat, location.lng, mapsOn]);
 
   useEffect(() => { if (!toastMsg) return; const t = setTimeout(() => setToastMsg(""), 2600); return () => clearTimeout(t); }, [toastMsg]);
 

@@ -70,6 +70,13 @@ export function registerJobs() {
   });
 
   // Removes everything left of a deleted account (its login already stopped working).
+  // one e-mail of an "E-mail all partners" send (Admin → Settings); a partner who deleted the account is skipped
+  onJob("partner_email", async ({ uid, subject, message }) => {
+    const u = (await many("SELECT name, email FROM users WHERE id = $1 AND email IS NOT NULL AND email <> ''", [uid]))[0];
+    if (!u) return;
+    const hi = (u.name || "").split(" ")[0] || "there";
+    await sendEmail(u.email, subject, `Hi ${hi},\n\n${message}\n\nQuestions? Just reply to this e-mail or write to support@lastpick.in.\n\nTeam LastPick\nToday's deals near you`);
+  });
   onJob("purge_user", async ({ uid }) => {
     const reviewed = await many("SELECT DISTINCT business_id FROM reviews WHERE customer_id = $1", [uid]);
     await deleteHistoryFiles(uid); // compressed history files in R2 (the rows go with the account)

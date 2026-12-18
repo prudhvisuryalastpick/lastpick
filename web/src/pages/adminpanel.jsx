@@ -145,7 +145,7 @@ const STATUS_CHIPS = [["all", "All"], ["nomap", "📍 No map point"], ["app", "R
 const planText = (b) => {
   const now = Date.now();
   if (b.planUntil && b.planUntil > now) { const d = Math.ceil((b.planUntil - now) / 86400000); return [b.plan === "expiring" ? "warn" : "ok", d <= 3 ? `Ends in ${d} day${d === 1 ? "" : "s"}` : `Active · ${d} days`]; }
-  if (b.trialEndsAt && b.trialEndsAt > now) return ["ok", `Free days till ${day(b.trialEndsAt)}`];
+  if (b.trialEndsAt && b.trialEndsAt > now) return ["ok", `Extra days till ${day(b.trialEndsAt)}`];
   return ["mute", "No plan"];
 };
 
@@ -302,12 +302,12 @@ function ManagePartner({ b, isAdmin, toast, onClose, onDone }) {
       </div>
       {isAdmin && <>
         <h3 style={{ margin: "16px 0 4px" }}>{b.category === "bus" ? "Bus agency plan" : "Business Pro"} · {ptxt}</h3>
-        <div className="muted small">Payment received (UPI or cash). Days are added after the current last day; the partner gets a receipt e-mail. Free days let the partner post the same way, with no payment.</div>
+        <div className="muted small">Payment received (UPI or cash). Days are added after the current last day; the partner gets a receipt e-mail. Extra days let the partner post the same way, with no payment.</div>
         <div className="adm-packs">{packsForCategory(b.category).map((p) => (
           <button key={p.days} type="button" className="btn ghost" disabled={busy} onClick={() => plan("pack", { days: p.days }, `${p.days === 1 ? "1 day" : `${p.days} days`} added`)}>{p.days === 1 ? "1 day" : `${p.days} days`} · {rupee(p.price)}</button>))}</div>
         <div className="gap" style={{ marginTop: 10, alignItems: "center" }}>
-          <input type="number" min="1" max="365" value={free} onChange={(e) => setFree(Number(e.target.value))} aria-label="Free days" style={{ width: 90 }} />
-          <button type="button" className="btn ghost sm" disabled={busy || !(free >= 1 && free <= 365)} onClick={() => plan("extendTrial", { days: free }, `${free} free days given`)}>Give free days</button>
+          <input type="number" min="1" max="365" value={free} onChange={(e) => setFree(Number(e.target.value))} aria-label="Extra days" style={{ width: 90 }} />
+          <button type="button" className="btn ghost sm" disabled={busy || !(free >= 1 && free <= 365)} onClick={() => plan("extendTrial", { days: free }, `${free} extra days given`)}>Give extra days</button>
           <button type="button" className="btn ghost sm bc-danger" disabled={busy} onClick={() => plan("end", {}, "Plan ended")}>End plan</button>
         </div>
       </>}
@@ -390,9 +390,9 @@ function Settings({ toast }) {
     { key: "appsignup", title: "Registration in Partner app", on: s.partnerAppSignup !== false, status: s.partnerAppSignup !== false ? "ON · partners can register in the Play Store app" : "OFF · register button hidden in the app",
       text: "Partners who register in the Play Store app see \"Our team will contact you soon to complete your registration\" and can't post until you complete it. The website always allows registration.",
       flip: () => save({ partnerAppSignup: s.partnerAppSignup === false }, s.partnerAppSignup === false ? "Registration in the Partner app is on" : "Registration in the Partner app is off") },
-    { key: "playbilling", title: "Google Play payments in the apps", on: !!s.playBilling, status: s.playBilling ? "ON · plans can be bought in the Play Store apps" : "OFF · no prices or payments in the apps",
-      text: s.playBillingReady ? "Turn ON only after the Google payments profile (BillDesk) is approved. While OFF, the apps show no plans or prices; partners pay on the website (Razorpay)." : "Not set up on the server yet (Google Play service account missing). The apps show no plans or prices; partners pay on the website (Razorpay).",
-      flip: () => save({ playBilling: !s.playBilling }, s.playBilling ? "Google Play payments are off: no prices in the apps" : "Google Play payments are on") },
+    { key: "maps", title: "Maps (OpenStreetMap)", on: s.mapsOn !== false, status: s.mapsOn !== false ? "ON · maps and address lookup working" : "OFF · \"Map is paused now\" shown",
+      text: "Maps and the automatic address lookup come from OpenStreetMap's free servers. If they are slow or not working, turn this OFF: Explore shows \"Map is paused now\", partners type their address and use GPS, and nothing is looked up on OpenStreetMap.",
+      flip: () => save({ mapsOn: s.mapsOn === false }, s.mapsOn === false ? "Maps are on" : "Maps are off") },
     { key: "device", title: "One device at a time", on: s.singleDevice !== false, status: s.singleDevice !== false ? "ON · one login per customer" : "OFF · several devices allowed",
       text: "Logging in on a new phone logs the customer out of the old one. Partners always stay one device.",
       flip: () => save({ singleDevice: s.singleDevice === false }, s.singleDevice === false ? "One device at a time is on" : "Customers can use several devices") },
@@ -421,9 +421,43 @@ function Settings({ toast }) {
       </div>
       {sched && <MaintenanceSchedule m={m} busy={busy} save={save} />}
       <AppNotices n={s.notices} busy={busy} save={save} toast={toast} />
+      <PartnerEmail toast={toast} />
       <StorageCard toast={toast} />
       <CategoryPhotos toast={toast} />
     </>
+  );
+}
+
+// E-mail all partners (super admins): subject + message, preview who gets it, then send. Each partner gets one e-mail
+// starting "Hi <first name>," and ending with the LastPick signature.
+function PartnerEmail({ toast }) {
+  const [subject, setSubject] = useState(""); const [message, setMessage] = useState("");
+  const [pv, setPv] = useState(null); const [busy, setBusy] = useState(false); const [sent, setSent] = useState(null);
+  const ready = subject.trim().length >= 3 && message.trim().length >= 10;
+  const preview = async () => { setBusy(true); try { setPv(await api.adminPartnerEmailPreview()); } catch (e) { toast(errText(e)); } setBusy(false); };
+  const send = async () => {
+    setBusy(true);
+    try { const r = await api.adminPartnerEmail(subject.trim(), message.trim(), pv.count); setSent(r.queued); setPv(null); setSubject(""); setMessage(""); toast(`Sending to ${r.queued} partners`); }
+    catch (e) { toast(errText(e)); setPv(null); }
+    setBusy(false);
+  };
+  return (
+    <div className="panel" style={{ marginTop: 22, maxWidth: 760 }}>
+      <b>E-mail all partners</b>
+      <div className="muted small" style={{ margin: "4px 0 10px" }}>Goes to every verified partner with an e-mail, one e-mail each, starting "Hi &lt;name&gt;," and ending with the LastPick signature. Use it to announce changes (for example before switching Free mode off).</div>
+      <div style={{ display: "grid", gap: 10 }}>
+        <label className="small" style={{ display: "grid", gap: 4 }}><b>Subject</b><input maxLength={120} value={subject} style={{ font: "inherit", padding: 10, borderRadius: 10, border: "1px solid var(--line)" }} placeholder="New on LastPick: invite customers in one tap" onChange={(e) => { setSubject(e.target.value); setPv(null); }} /></label>
+        <label className="small" style={{ display: "grid", gap: 4 }}><b>Message</b><textarea rows={6} maxLength={4000} value={message} placeholder="Write your message here…" onChange={(e) => { setMessage(e.target.value); setPv(null); }} style={{ width: "100%", font: "inherit", padding: 10, borderRadius: 10, border: "1px solid var(--line)" }} /></label>
+      </div>
+      {!pv ? <button type="button" className="btn dark sm" style={{ marginTop: 10 }} disabled={busy || !ready} onClick={preview}>Preview recipients</button>
+        : <div style={{ marginTop: 10 }}>
+          <div className="small"><b>{pv.count} verified partner{pv.count === 1 ? "" : "s"}</b> will get this e-mail{pv.sample?.length ? `, for example ${pv.sample.map((x) => `${x.name} (${x.email})`).join(", ")}` : ""}.</div>
+          <div className="gap" style={{ marginTop: 8 }}>
+            <button type="button" className="btn main sm" disabled={busy || !pv.count} onClick={send}>Send to {pv.count} partner{pv.count === 1 ? "" : "s"}</button>
+            <button type="button" className="btn ghost sm" disabled={busy} onClick={() => setPv(null)}>Cancel</button>
+          </div></div>}
+      {sent != null && <div className="banner ok" style={{ marginTop: 10 }}>✓ Sending to {sent} partners. It takes a few minutes; each send is recorded in the audit log.</div>}
+    </div>
   );
 }
 
@@ -646,7 +680,7 @@ function OfferLists({ toast }) {
 // Admin → Plans: the packs partners can buy on the website, per group. Saved plans show at once on the website
 // (tiles, plan boxes, Plans page) and the server charges exactly these prices. Partners who already paid keep their plan.
 const PLAN_GROUPS = [
-  ["shops", "Food, Bakery, Ice cream, Salon, Makeup, Farm fresh, Fashion, Home appliances, Other discounts"],
+  ["shops", "Food, Bakery, Ice cream, Salon, Makeup, Farm fresh, Fashion, Electronics & Home appliances, Other discounts"],
   ["rooms", "Hotels and Travel"],
   ["rentals", "Rentals (per listing)"],
 ];

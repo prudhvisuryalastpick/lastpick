@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, isLive } from "./api/index.js";
-import { Empty, LocationHelp, QuoteStrip, Spinner } from "./components.jsx";
+import { Empty, LocationHelp, PullToRefresh, QuoteStrip, Spinner } from "./components.jsx";
 import { Account, Contacts, Home, MapPage, OfferPage, CategoryPage } from "./pages/customer.jsx";
 import { OwnerRentals, RentalDetail, RentalForm, RentalsPage } from "./pages/rentals.jsx";
 import { CompressHelp } from "./pages/compresshelp.jsx";
@@ -9,7 +9,6 @@ import { Help, Login, Plans, Refund, Subscribe } from "./pages/account.jsx";
 import { Admin } from "./pages/adminpanel.jsx";
 import { CompleteProfile, Welcome, welcomed } from "./pages/auth.jsx";
 import { About } from "./pages/about.jsx";
-import { Guide } from "./pages/guide.jsx";
 import { ContactUs } from "./pages/contactus.jsx";
 import { MaintenanceBanner, MaintenancePage } from "./pages/maintenance.jsx";
 import { PartnerLanding } from "./pages/partnerhome.jsx";
@@ -36,10 +35,10 @@ const I = {
 };
 const Icon = ({ d }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 // customer bottom bar: Home, Explore (map), History (businesses contacted), Account, About
-const CUSTOMER_NAV = [["/", "home", "Home"], ["/map", "map", "Explore"], ["/contacts", "phone", "History"], ["/account", "user", "Account"], ["/guide", "M5 4l14 8-14 8z", "Guide"], ["/about", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01", "About"]];
-const OWNER_NAV = [["/owner", I.home, "Home"], ["/owner/post", I.post, "Post"], ["/owner/leads", I.leads, "Leads"], ["/owner/offers", I.myoffers, "Offers"], ["/account", I.account, "Account"], ["/guide", "M5 4l14 8-14 8z", "Guide"], ["/about", I.about, "About"]];
+const CUSTOMER_NAV = [["/", "home", "Home"], ["/map", "map", "Explore"], ["/contacts", "phone", "History"], ["/account", "user", "Account"], ["/about", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01", "About"]];
+const OWNER_NAV = [["/owner", I.home, "Home"], ["/owner/post", I.post, "Post"], ["/owner/leads", I.leads, "Leads"], ["/owner/offers", I.myoffers, "Offers"], ["/account", I.account, "Account"], ["/about", I.about, "About"]];
 // pages anyone can open without accepting the privacy notice first
-const OPEN_PAGES = ["/rentals", "/help/compress", "/about", "/guide", "/get-help", "/privacy", "/terms", "/contact", "/help", "/refund", "/grievance", "/delete-account", "/account/privacy", "/login", "/plans", "/rules", "/support"];
+const OPEN_PAGES = ["/rentals", "/help/compress", "/about", "/get-help", "/privacy", "/terms", "/contact", "/help", "/refund", "/grievance", "/delete-account", "/account/privacy", "/login", "/plans", "/rules", "/support"];
 
 function Page({ path, query }) {
   const { session } = useApp();
@@ -84,7 +83,6 @@ function Page({ path, query }) {
   if (path === "/refund") return <Refund />;
   if (path === "/contact") return <Contact />;
   if (path === "/about") return <About />;
-  if (path === "/guide") return <Guide />;
   if (path === "/get-help") return <ContactUs />;
   return <Empty icon="🧭" title="Page not found" action={<a className="btn main" href="#/">Go to offers</a>}>The link may be broken.</Empty>;
 }
@@ -175,6 +173,7 @@ export default function App() {
       {lostConn && !serverDown && <div className="conn-strip" role="status"><span className="spin" aria-hidden="true" />{typeof navigator !== "undefined" && navigator.onLine === false ? "You're offline. Waiting for internet…" : "Reconnecting…"}</div>}
       {!isLive && <div className="demo-bar">Demo mode · data stays in this browser · no real payments</div>}
       {!IS_ADMIN_APP && biz && !fullScreen && !loading && !(IS_OWNER_APP && !session) && <QuoteStrip partner />}
+      {!IS_ADMIN_APP && !loading && <PullToRefresh />}
       <main className={"main" + (!biz && !IS_ADMIN_APP ? " custmain" : "")} style={fullScreen ? { paddingBottom: 0 } : IS_OWNER_APP && !session ? { paddingBottom: 8 } : null}>{loading ? <Spinner /> : profile?.loadError && !OPEN_PAGES.includes(path) ? <LoadError /> : firstVisit ? <Welcome /> : needsProfile ? <CompleteProfile /> : needsConsent ? <ConsentGate /> : <Page key={path + (at || "") + ":" + (session?.user?.id || "guest")} path={path} query={query} />}</main>
       {!IS_ADMIN_APP && !IS_OWNER_APP && !loading && !fullScreen && <LocationPrompt partner={biz} />}
       {showNav && !needsConsent && !loading && <HelpButton partner={biz} />}

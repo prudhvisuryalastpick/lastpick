@@ -101,7 +101,7 @@ export const CAT_STYLE = {
   makeup: { icon: "brush", tint: "#FDEAF3", ink: "#A3245E", short: "Makeup" },
   fashion: { icon: "bag", tint: "#FFF6D6", ink: "#8A6100", short: "Fashion" },
   farm: { icon: "leaf", tint: "#EAF3DE", ink: "#3B6D11", short: "Farm fresh" },
-  appliances: { icon: "tv", tint: "#EEF0F6", ink: "#3B4654", short: "Home appliances" },
+  appliances: { icon: "tv", tint: "#EEF0F6", ink: "#3B4654", short: "Electronics & Home appliances" },
   rentals: { icon: "venue", tint: "#E0F2F1", ink: "#0F5E58", short: "Rentals" },
   ads: { icon: "megaphone", tint: "#FFF3D6", ink: "#8A5A00", short: "Other discounts" },
   pets: { icon: "paw", tint: "#FFF0E3", ink: "#9A4A12", short: "Pet care" },

@@ -61,7 +61,7 @@ const publicGet = (p) => call("GET", p, undefined, { anonymous: true });
 const post = (p, b = {}) => call("POST", p, b);
 
 // ---------- Google Play payments (Android partner app). Same packs and prices as the website. ----------
-const playBilling = () => (IS_NATIVE && window.Capacitor?.Plugins?.PlayBilling) || null;
+const playBilling = () => null; // Google Play billing removed (Dec 2026): no in-app purchases in the Play Store apps
 export const canBuyInApp = () => !!playBilling();
 const PENDING_TEXT = "Your payment is still processing with Google. Your plan switches on by itself as soon as it's confirmed.";
 async function googleBuy(plan, days, extra = {}) {
@@ -237,6 +237,7 @@ export const api = {
   // a short Google Maps link (maps.app.goo.gl/…) → { lat, lng }: opened by our server
   async resolveMapLink(url) { return post("/api/map-link", { url }); },
   async saveBusiness(b) { const r = await call("PUT", "/api/business", b); clearCache(); return r.id; },
+  async setPlaceName(city) { const r = await call("PATCH", "/api/business/place-name", { city }); clearCache(); return r; },
 
   // ---------- offers ----------
   // offer lists need a login; logged out the apps show only the counts (liveCount)
@@ -337,6 +338,8 @@ export const api = {
   async adminSetPlan(email, plan, months) { await post("/api/admin/plans", { email, plan, months }); },
   async adminSetConfig(cfg) { clearCache(); return post("/api/admin/config", cfg); },
   async adminSettings() { return get("/api/admin/settings"); },
+  async adminPartnerEmailPreview() { return get("/api/admin/partner-email"); },
+  async adminPartnerEmail(subject, message, expect) { return post("/api/admin/partner-email", { subject, message, expect }); },
   async adminStorage() { return get("/api/admin/storage"); },
   async adminStorageMoveNow() { return post("/api/admin/storage/move-now"); },
   async signUpAvailable(email, phone) { return post("/api/auth/available", { email, phone }); },

@@ -164,7 +164,7 @@ test("one account per mobile number", async () => {
   assert.equal(a.status, 200, JSON.stringify(a.data));
   const b = await client("customer").post("/api/auth/signup", { email: "phone2@test.lastpick.in", password: "longpassword", name: "Phone Two", phone: "+91 98111 22233", consent: fullConsent() });
   assert.equal(b.status, 409);
-  assert.match(b.data.error, /already registered/);
+  assert.match(b.data.error, /already have a LastPick account with this mobile number/);
 });
 
 test("e-mail codes: refused cleanly while e-mail isn't set up", async () => {
@@ -240,9 +240,8 @@ test("partner: business, verification, offers, daily limit", async () => {
   const list = await a.get("/api/admin/businesses?status=pending");
   assert.ok(list.data.some((x) => x.id === bizId));
   assert.equal((await a.post(`/api/admin/businesses/${bizId}/status`, { status: "verified", note: "ok" })).status, 200);
-  // KYC done: 30 free days of Business Pro start now (Dec 2026)
-  const freeUntil = (await p.get("/api/business")).data.trialEndsAt;
-  assert.ok(freeUntil > Date.now() + 29.9 * 86400000 && freeUntil < Date.now() + 30.1 * 86400000, `30 free days after KYC (${freeUntil})`);
+  // KYC done: no automatic free days any more (Dec 2026: Free mode switch or a plan decides)
+  assert.ok(!((await p.get("/api/business")).data.trialEndsAt > Date.now()), "no free days are given at verification");
   // the partner pays (e.g. UPI) and a super admin activates Business Pro for 1 month
   const sa = client("admin");
   await sa.login("admin@test.lastpick.in");
@@ -407,6 +406,13 @@ test("only one device can be logged in", async () => {
   assert.equal((await a.post("/api/admin/settings", { singleDevice: true })).data.singleDevice, true);
   await phone.login("customer@test.lastpick.in");
   assert.equal((await tab.get("/api/me")).status, 401);
+  // one device PER APP: the same account stays logged into the customer app and the partner app on one phone
+  const inPartner = client("partner"), inCustomer = client("customer");
+  await inPartner.login("owner@test.lastpick.in"); await inCustomer.login("owner@test.lastpick.in");
+  assert.equal((await inPartner.get("/api/me")).status, 200);
+  assert.equal((await inCustomer.get("/api/me")).status, 200);
+  await inPartner.login("owner@test.lastpick.in");
+  assert.equal((await inCustomer.get("/api/me")).status, 200);
 });
 
 test("consent is checked on the server", async () => {
@@ -1559,21 +1565,58 @@ test("Andhra Pradesh and Telangana only: new shops elsewhere are refused", async
   const kb = await p.put("/api/business", { ...shop, state: "Andhra Pradesh", pincode: "518001" });
   assert.equal(kb.status, 200);
   assert.equal((await sa.post("/api/admin/settings", { servedStates: [] })).status, 200);
-  // KYC done → posts free for 30 days; on day 31 posting asks for a plan
+  // KYC done: no automatic free days. Without Free mode or a plan, posting is refused (no prices, no "free month" text);
+  // Free mode lets every verified partner post; extra days given by an admin also work.
   assert.equal((await sa.post(`/api/admin/businesses/${kb.data.id}/status`, { status: "verified", note: "ok" })).status, 200);
   assert.equal((await p.post("/api/consent", { kind: "partner", version: TERMS_V, ...fullConsent({ items: ["partner"] }) })).status, 200);
   const deal = { title: "Evening laddus", category: "bakery", origPrice: 200, price: 120, endsAt: soon(120) };
-  const day1 = await p.post("/api/owner/offers", deal);
-  assert.equal(day1.status, 200, "free days let a new partner post: " + JSON.stringify(day1.data));
-  const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
-  const pool = new Pool({ connectionString: DB });
-  try {
-    await pool.query("UPDATE businesses SET trial_ends_at = now() - interval '1 minute' WHERE id = $1", [kb.data.id]);
-    await pool.query("UPDATE offers SET created_at = now() - interval '2 days' WHERE owner_id = $1", [kb.data.id]);
-  } finally { await pool.end(); }
-  const day31 = await p.post("/api/owner/offers", { ...deal, title: "Morning laddus" });
-  assert.equal(day31.status, 403, "after the 30 free days a plan is needed: " + JSON.stringify(day31.data));
-  assert.match(day31.data.error, /free month has ended/);
+  const noPlan = await p.post("/api/owner/offers", deal);
+  assert.equal(noPlan.status, 403, "no free days after KYC: " + JSON.stringify(noPlan.data));
+  assert.match(noPlan.data.error, /plan isn't active/); assert.doesNotMatch(noPlan.data.error, /free|₹/i);
+  assert.equal((await sa.post("/api/admin/settings", { freeMode: true })).data.freeMode, true);
+  const inFree = await p.post("/api/owner/offers", deal);
+  assert.equal(inFree.status, 200, "Free mode: every verified partner posts: " + JSON.stringify(inFree.data));
+  assert.equal((await sa.post("/api/admin/settings", { freeMode: false })).data.freeMode, false);
+  assert.equal((await sa.post(`/api/admin/businesses/${kb.data.id}/plan`, { action: "extendTrial", days: 3 })).status, 200);
+  const extra = await p.post("/api/owner/offers", { ...deal, title: "Morning laddus" });
+  assert.equal(extra.status, 200, "extra days from an admin: " + JSON.stringify(extra.data));
+});
+
+test("Partner can change the town name; the map pin, pincode and state stay", async () => {
+  const p = client("partner"); await p.login("owner@test.lastpick.in");
+  const before = (await p.get("/api/business")).data;
+  assert.equal((await p.patch("/api/business/place-name", { city: "x" })).status, 400);
+  const r = await p.patch("/api/business/place-name", { city: "  Nandyal  " });
+  assert.equal(r.status, 200); assert.equal(r.data.city, "Nandyal");
+  const after = (await p.get("/api/business")).data;
+  assert.equal(after.city, "Nandyal");
+  assert.equal(after.lat, before.lat); assert.equal(after.lng, before.lng); assert.equal(after.pincode, before.pincode); assert.equal(after.state, before.state);
+  await p.patch("/api/business/place-name", { city: before.city }); // put it back for the other tests
+  assert.equal((await client("partner").patch("/api/business/place-name", { city: "Nandyal" })).status, 401);
+});
+
+test("Maps switch: on by default, super admin turns it off, /api/config tells the apps", async () => {
+  const sa = client("admin"); await sa.login("admin@test.lastpick.in");
+  assert.equal((await client("customer").get("/api/config")).data.mapsOn, true);
+  const off = await sa.post("/api/admin/settings", { mapsOn: false });
+  assert.equal(off.status, 200); assert.equal(off.data.mapsOn, false);
+  assert.equal((await client("customer").get("/api/config")).data.mapsOn, false);
+  const m = client("admin"); await m.login("moderator@test.lastpick.in");
+  assert.equal((await m.post("/api/admin/settings", { mapsOn: true })).status, 403);
+  assert.equal((await sa.post("/api/admin/settings", { mapsOn: true })).data.mapsOn, true);
+});
+
+test("E-mail all partners: super admins only, preview count must match, one e-mail job each", async () => {
+  const m = client("admin"); await m.login("moderator@test.lastpick.in");
+  assert.equal((await m.get("/api/admin/partner-email")).status, 403);
+  const sa = client("admin"); await sa.login("admin@test.lastpick.in");
+  const pv = await sa.get("/api/admin/partner-email");
+  assert.equal(pv.status, 200); assert.ok(pv.data.count >= 1); assert.ok(pv.data.sample[0].email.includes("•••"), "e-mails are masked in the preview");
+  assert.equal((await sa.post("/api/admin/partner-email", { subject: "Hi", message: "Short" })).status, 400);
+  const wrong = await sa.post("/api/admin/partner-email", { subject: "New feature", message: "Invite customers from your home screen.", expect: pv.data.count + 1 });
+  assert.equal(wrong.status, 409); assert.match(wrong.data.error, /changed/);
+  const ok = await sa.post("/api/admin/partner-email", { subject: "New feature", message: "Invite customers from your home screen.", expect: pv.data.count });
+  assert.equal(ok.status, 200); assert.equal(ok.data.queued, pv.data.count);
 });
 
 test("database load alert: 70% for 30 min warns once a day, 85% for 10 min is urgent", async () => {

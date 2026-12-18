@@ -3,7 +3,7 @@
 // acceptance (server: consent_documents + consent_log), so it can be shown later if there is ever a dispute.
 // Changing anything here: bump CONSENT_VERSION in lib/config.js AND server/src/util.js, so everyone accepts again.
 // Template wording written for an Indian intermediary platform. Have a lawyer review it before launch.
-import { APP_NAME, CONSENT_VERSION, LEGAL, PLANS, RETENTION, SUPPORT_EMAIL, WEBSITE_URL } from "./config.js";
+import { APP_NAME, CONSENT_VERSION, LEGAL, RETENTION, SUPPORT_EMAIL, WEBSITE_URL } from "./config.js";
 
 const operator = LEGAL.operator || `the operator of ${APP_NAME}`;
 const courts = LEGAL.jurisdiction || "Hyderabad, Telangana";
@@ -34,9 +34,9 @@ export const TERMS_SECTIONS = [
   ]],
   ["4. Your account and security", [
     [
-      `You log in with your e-mail or mobile number and a password. Your e-mail is checked with a one-time code when you sign up. Keep your password secret and never share a code with anyone, including people who say they are from ${APP_NAME} or a business. Only one device can be logged in at a time. You must be logged in to see offers and rentals; without logging in you only see how many offers are live near you. You are responsible for everything done through your account.`,
-      `For security, an account may be logged in on only one device at a time: logging in on a new device logs out the old one. Partner and admin accounts are always limited to one device.`,
-      `You are logged out automatically after 15 minutes without activity, and must log in again.`,
+      `You log in with your e-mail or mobile number and a password. Your e-mail is checked with a one-time code when you sign up. Keep your password secret and never share a code with anyone, including people who say they are from ${APP_NAME} or a business. Each app can be logged in on one device at a time. You must be logged in to see offers and rentals; without logging in you only see how many offers are live near you. You are responsible for everything done through your account.`,
+      `For security, each app (customer and partner) may be logged in on only one device at a time: logging in to the same app on a new device logs out the old one. The same account can stay logged into the customer app and the partner app on one phone. Admin accounts are limited to one device.`,
+      `You stay logged in on your phone for up to 30 days. Each app (customer and partner) can be logged in on one device at a time.`,
       `If you think someone else used your account, tell us at once at ${SUPPORT_EMAIL}; we will log out every device on the account.`,
     ],
   ]],
@@ -74,10 +74,11 @@ export const TERMS_SECTIONS = [
     ],
   ]],
   ["9. Plans and payments", [
-    `Customers use the Platform free of charge: logged-in Customers can see the contact numbers Partners choose to share. Business Pro lets verified Partners post offers; it is sold as packs of 15 or 30 days (₹299 or ₹499, the same for every category) at the prices shown on the Plans page, which include any taxes that apply. If ${APP_NAME} ever introduces a paid plan for Customers, it will be announced in the app beforehand and never charged without the Customer choosing to pay. Every Partner gets 30 free days of Business Pro, counted from the day their KYC is completed; after that a paid plan is needed to keep posting. ${APP_NAME} may offer other free periods; they are announced in the app.`,
-    `Plans are paid online through Razorpay (UPI, card or netbanking) and a receipt is e-mailed to you. Each payment gives the days of the pack you chose, counted from the day of payment and ending at 11:59 PM on the last day. Plans never renew automatically: a plan runs for the period paid and is not renewed without a new payment from you. Fees are for access to the Platform and are not linked to any deal. See the Refund policy for when a refund is possible.`,
+    `Customers use the Platform free of charge: logged-in Customers can see the contact numbers Partners choose to share. Verified Partners can post offers. ${APP_NAME} may offer paid plans for Partners (Business Pro, sold as packs of days); when it does, the prices are shown in the app and on the Plans page before anything is charged, they include any taxes that apply, and nothing is charged without the Partner choosing to pay. If ${APP_NAME} ever introduces a paid plan for Customers, it will be announced in the app beforehand and never charged without the Customer choosing to pay.`,
+    `Paid plans, when offered, are paid online through Razorpay (UPI, card or netbanking) and a receipt is e-mailed to you. Each payment gives the days of the pack you chose, counted from the day of payment and ending at 11:59 PM on the last day. Plans never renew automatically: a plan runs for the period paid and is not renewed without a new payment from you. Fees are for access to the Platform and are not linked to any deal. See the Refund policy for when a refund is possible.`,
   ]],
   ["10. Reviews, reports and action we may take", [
+    `LastPick gives priority to Partners with good Customer reviews. A Partner whose reviews stay poor may be removed from the Platform after our team looks into it.`,
     `Reviews belong to the Partner's shop and the category they were given in; if a shop's category is changed, reviews from its old category stop counting in its rating.`,
     `Anyone can report an offer, a review or a user. We review reports, reviews and ratings. If a Partner or Customer breaks these Terms or the law, misleads others or behaves badly, we may, with or without notice: warn them, hide or remove their posts or reviews, pause or remove their business, suspend or close their account, and keep records needed by law. We also act on valid orders from courts and government agencies.`,
   ]],
@@ -142,7 +143,7 @@ const COMMON_PARTNER = [
   `I can post between 4 AM and 11 PM (India time), up to 3 posts a day; every offer (hotel rooms and bus tickets too) ends by 11 PM and is closed automatically.`,
   `Customers' names and details shared with me are only for replying about my offer. I will not misuse, sell or share them.`,
   `I am solely responsible for my goods, services, staff, premises, licences, taxes and my dealings with customers. ${APP_NAME} is only a platform and is not liable for them.`,
-  `Business Pro costs ${rupee(PLANS.owner.price)} a month and is needed to post. ${APP_NAME} may pause or remove my business for breaking these rules, without refund for the period lost.`,
+  `${APP_NAME} may pause or remove my business for breaking these rules, without refund for any paid period lost.`,
 ];
 
 // Rules for each kind of business (category id -> [title, [rules]]).
@@ -173,7 +174,7 @@ export const PARTNER_RULES = {
     `Products are genuine and as described (brand, fabric, size). No counterfeit or copied branded goods.`,
     `The normal price is the real price I sell at; the offer price is final. I will state my exchange / return policy clearly before sale.`,
   ]],
-  appliances: ["Home appliances and electronics", [
+  appliances: ["Electronics & Home appliances", [
     `Products are genuine, new unless clearly marked otherwise, and carry the manufacturer's warranty where applicable; I will give a proper GST invoice.`,
     `I will not sell above MRP, and I follow the Legal Metrology rules for packaged goods.`,
     `Refurbished or open-box items are clearly labelled as such.`,
@@ -255,6 +256,7 @@ export const POSTING_RULES = {
   common: [
     "Post only genuine offers for your own business. Do not post anything that breaks Indian law, harms public order or national security, promotes hatred or violence, or is obscene, false or misleading.",
     "Do not ask for reviews or ratings (on LastPick, Google or anywhere else) in return for a discount, gift or payment.",
+    "Give good service: LastPick gives priority to partners with good customer reviews, and partners whose reviews stay poor may be removed.",
     "If you do, we will remove the offer at once. Depending on how serious it is, we may suspend or cancel your partnership, and report it to the police or the right authority for legal action. Your account details and posts may be shared with them as the law requires.",
   ],
   byCategory: {
@@ -266,7 +268,7 @@ export const POSTING_RULES = {
     icecream: "Ice cream: nothing melted and re-frozen or past its date, and frozen desserts not sold as ice cream.",
     farm: "Farm fresh: no spoiled produce, banned pesticides or short weights.",
     fashion: "Fashion: no fake branded goods or copied labels. Item photos must be real photos of the item on offer, with no people's faces.",
-    appliances: "Home appliances: no stolen, smuggled or fake-warranty goods, and nothing sold above MRP. Item photos must be real photos of the item on offer, with no people's faces.",
+    appliances: "Electronics & Home appliances: no stolen, smuggled or fake-warranty goods, and nothing sold above MRP. Item photos must be real photos of the item on offer, with no people's faces.",
     rentals: "Rentals: only places you own or may rent out, true photos and rent, no discrimination against tenants, and \"Rented out\" as soon as it's taken.",
     pets: "Pet care: services and products for pets only (grooming, boarding, vet care, training, food). Selling dogs, cats or any animal is prohibited and can lead to account suspension or closure. Item photos must be real photos of your service or shop, with no people's faces.",
     ads: "Other discounts: discount offers only, with real actual and offer prices. One photo an offer: a real photo of your product, shop board or discount poster, with no people's faces. No political, religious, adult, betting or gambling ads, and no ads for anyone else's business.",

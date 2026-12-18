@@ -24,7 +24,7 @@ export function audit(type, actor, data = {}) {
 }
 
 // An offer is shown to customers when it's live, not past its end, its business is verified,
-// and the business's free month or Business Pro plan is active (or the app is in free launch mode).
+// and the business's Business Pro plan (or extra days) is active (or the app is in free launch mode).
 export const visibleSql = (free) => `(o.status = 'live' AND o.ends_at > now() AND b.status = 'verified' AND ${OWNER_ACTIVE_SQL("b", free)})`;
 
 export const offerSelect = (free) => `

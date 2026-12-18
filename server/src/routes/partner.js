@@ -81,6 +81,22 @@ export function partnerRoutes(r) {
   // ---------- business profile ----------
   r.get("/api/business", async (ctx) => myBusiness(needUser(ctx).id));
 
+  // The partner can correct the town / city name shown on their offers (the pincode's district is sometimes old, e.g.
+  // "Kurnool" for a shop in Nandyal). Only the name: the map pin, pincode and state stay locked.
+  r.patch("/api/business/place-name", async (ctx) => {
+    const u = needUser(ctx);
+    const city = str(ctx.body?.city, 80).replace(/\s+/g, " ");
+    if (city.length < 2 || !/[a-z\u0C00-\u0C7F]/i.test(city)) throw bad("Type your town or city name");
+    await limit("u:" + u.id, "place-name", 10, 86400);
+    const prev = await one("SELECT city FROM businesses WHERE id = $1", [u.id]);
+    if (!prev) throw notFound("Register your shop first");
+    if (prev.city === city) return myBusiness(u.id);
+    await q("UPDATE businesses SET city = $2, city_key = $3, updated_at = now() WHERE id = $1", [u.id, city, cityKey(city)]);
+    audit("partner_place_name", u.id, { from: prev.city, to: city });
+    clearCache("feed:"); clearCache("cities:");
+    return myBusiness(u.id);
+  });
+
   r.put("/api/business", async (ctx) => {
     const u = needUser(ctx);
     const b = ctx.body || {};
@@ -208,7 +224,7 @@ export function partnerRoutes(r) {
       e.code = "not_verified";
       throw e;
     }
-    if (!(await planActive(u.id, "owner"))) throw denied("Your free month has ended. Pick a Business Pro plan to post offers.");
+    if (!(await planActive(u.id, "owner"))) throw denied("Your plan isn't active right now, so you can't post offers. Contact the LastPick team to continue posting.");
     if (!b.phone) throw precondition("Add your contact number in Business profile first");
     if (!b.city || !b.state || !b.pincode) throw precondition("Add your city, state and pincode in Business profile first");
 

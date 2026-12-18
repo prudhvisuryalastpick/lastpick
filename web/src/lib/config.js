@@ -47,7 +47,7 @@ export const LEGAL = {
   jurisdiction: env.VITE_LEGAL_JURISDICTION || "", // courts for disputes; default in lib/terms.js: Hyderabad, Telangana
 };
 // Bump when the privacy notice or terms change: everyone is asked to accept again. Keep in sync with functions/index.js.
-export const CONSENT_VERSION = "2026-11-22";
+export const CONSENT_VERSION = "2026-12-18";
 // A business picks a main category plus up to 2 more, and can post only in those (plus job openings at its shop).
 export const MAX_CATEGORIES = 3;
 // Each business can post this many offers per day (India time). Keep in sync with functions/index.js.
@@ -64,8 +64,6 @@ export const ROOMS_TRAVEL = ["stay", "bus"];
 export const packsForCategory = (cat) => (ROOMS_TRAVEL.includes(cat) ? BUS_PACKS : PLANS.owner.packs);
 export const postsPerDayFor = () => POSTS_PER_DAY;
 export const ADS_POSTS_PER_DAY = 3; // other discounts: 3 a day like everyone
-// Partners: 30 free days from KYC completion (keep in sync with PARTNER_FREE_DAYS on the server)
-export const PARTNER_FREE_DAYS = 30;
 // LastPick runs only in these states for now (Dec 2026). Telangana pincodes start 50, Andhra Pradesh 51–53.
 export const SERVED_STATES = ["Andhra Pradesh", "Telangana"];
 export const servedPincode = (pin) => /^5[0-3]\d{4}$/.test(String(pin || ""));
@@ -133,7 +131,7 @@ export const CATEGORIES = [
   { id: "beauty", label: "Salon", icon: "💇" },
   { id: "makeup", label: "Makeup", icon: "💄" },
   { id: "farm", label: "Farm fresh", icon: "🥬" },
-  { id: "appliances", label: "Home appliances", icon: "📺" },
+  { id: "appliances", label: "Electronics & Home appliances", icon: "📺" },
   { id: "rentals", label: "Rentals (homes and workspaces)", icon: "🏠" },
   { id: "ads", label: "Other discounts", icon: "🏷️" },
 ];

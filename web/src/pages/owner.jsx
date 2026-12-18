@@ -1,5 +1,5 @@
 import { Plans } from "./account.jsx";
-import { NoticeBell } from "./notices.jsx";
+import { NoticeBell, UpdateStrip } from "./notices.jsx";
 import { BIZ_TYPE_KEY } from "./auth.jsx";
 import { ContactCard } from "./contactus.jsx";
 import { TermsBox } from "./privacy.jsx";
@@ -7,8 +7,8 @@ import { POSTING_RULES, POSTING_RULES_VERSION, partnerTermsSections, partnerTerm
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/index.js";
 import { OwnerRentals } from "./rentals.jsx";
-import { ServedStates, BackButton, ShareCustomerApp, JoinedTicker, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp, VegMark, isNonVeg } from "../components.jsx";
-import { INDIAN_STATES, SERVED_STATES, servedPincode, PARTNER_FREE_DAYS, postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
+import { ServedStates, BackButton, ShareCustomerApp, JoinedTicker, QualityNote, useLive, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp, VegMark, isNonVeg } from "../components.jsx";
+import { INDIAN_STATES, SERVED_STATES, servedPincode, postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
 import { RatingBadge } from "./reviews.jsx";
 import { Icon } from "../lib/icons.jsx";
 import { makeOfferPhoto, sizeText } from "../lib/image.js";
@@ -71,7 +71,6 @@ function KycCard() {
         <b style={{ fontSize: 15 }}>We're checking your business</b>
         <div className="small" style={{ marginTop: 6, lineHeight: 1.5 }}>Your KYC is in progress. You can finish your shop profile now. Your offers go live for customers once we verify you. We'll e-mail you as soon as it's done.</div>
         <div className="small" style={{ marginTop: 6, lineHeight: 1.5, fontWeight: 600 }}>🎥 {VIDEO_KYC_TEXT}</div>
-        <div className="freekyc">🎁 <b>{PARTNER_FREE_DAYS} days free</b> once your KYC is done. Your free days start counting from that day.</div>
       </div>
       <div style={{ background: "#fff", borderRadius: 16, padding: "4px 14px" }}>
         {rows.map(([a, b, c]) => <div key={a} className="row" style={{ padding: "11px 0", borderBottom: "1px solid var(--soft)", fontSize: 13.5 }}><span>{a}</span><b style={{ color: c }}>{b}</b></div>)}
@@ -109,7 +108,7 @@ function OfferDashboard() {
   const [leads, setLeads] = useState(null);
   const now = useNow(30000);
   const load = () => { api.myOffers().then(setOffers).catch(() => setOffers([])); api.ownerLeads().then(setLeads).catch(() => setLeads([])); };
-  useEffect(() => { load(); const i = setInterval(load, 30000); return () => clearInterval(i); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useLive(load, [], 30000); // every 30 s, on coming back to the screen, and on pull to refresh
 
   const live = (offers || []).filter((o) => o.status === "live" && o.endsAt > now);
   const monthLeads = (leads || []).filter((l) => l.createdAt > now - 30 * 86400000).length;
@@ -156,6 +155,8 @@ function OfferDashboard() {
       </div>
       {business.status === "verified" && <PlanBar />}
       <StatusBanner />
+      <UpdateStrip />
+      <QualityNote />
       {stats && <>
         <JoinedTicker joined={stats.joined} />
       </>}
@@ -236,11 +237,11 @@ const fmtN = (n) => (n >= 1000 ? `${Math.round(n / 100) / 10}k` : String(n));
 export function OwnerLeads() {
   const [leads, setLeads] = useState(null);
   const [offers, setOffers] = useState(null);
-  useEffect(() => {
-    api.ownerLeads().then(setLeads).catch(() => setLeads([]));
+  useLive(() => {
+    api.ownerLeads().then(setLeads).catch(() => setLeads((l) => l || []));
     // live offers plus ended ones from History, so an ended offer keeps its views
     Promise.all([api.myOffers().catch(() => []), api.myArchive().catch(() => [])]).then(([a, b]) => setOffers([...a, ...b.filter((x) => !a.some((y) => y.id === x.id))]));
-  }, []);
+  }, [], 300000); // every 5 minutes, on coming back to the app, and on pull to refresh
   const c = leads && offers ? leadCounts(leads, offers) : null;
   return (
     <>
@@ -296,8 +297,8 @@ export function OwnerOffers() {
   const postAgain = (o) => { try { sessionStorage.setItem("lp-post-again", JSON.stringify(againFrom(o))); } catch { /* ignore */ } navigate("/owner/post"); };
   const [ending, setEnding] = useState(null);
   const now = useNow(30000);
-  const load = () => api.myOffers().then(setOffers).catch(() => setOffers([]));
-  useEffect(() => { load(); }, []);
+  const load = () => api.myOffers().then(setOffers).catch(() => setOffers((o) => o || []));
+  useLive(load, [], 300000);
   useEffect(() => { if (tab === "history" && !history) api.myArchive().then(setHistory).catch(() => setHistory([])); }, [tab, history]);
   const end = async () => {
     try { await api.endOffer(ending.id); toast("Offer ended"); load(); } catch (e) { toast(errText(e)); }
@@ -1051,6 +1052,30 @@ export function BusinessPage() {
 export const VIDEO_KYC_TEXT = "Video KYC will be done by the LastPick team for the trust of customers.";
 const CHANGE_OPTIONS = [["address", "Shop address"], ["name", "Business name"], ["phone", "Contact number for customers"], ["area", "Area"], ["other", "Something else"]];
 const CHANGE_HINTS = { address: "New shop number, street, area, city, pincode", name: "New business name, as on your name board", phone: "New contact number for customers", area: "New area or locality", other: "What should change?" };
+// Town / city name: the partner can correct it (the pincode list sometimes gives an old district, e.g. Kurnool for a
+// shop in Nandyal). Only the name changes: the map pin, pincode and state stay as registered.
+function PlaceNameRow({ business }) {
+  const { refresh, toast } = useApp();
+  const [edit, setEdit] = useState(false); const [v, setV] = useState(business.city || ""); const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try { await api.setPlaceName(v.trim()); await refresh(); toast("Town name saved"); setEdit(false); } catch (e) { toast(errText(e)); }
+    setBusy(false);
+  };
+  if (!edit) return (
+    <div className="fld"><label>Town / city</label>
+      <div className="locked-field placename"><span>{business.city || "–"}</span><button type="button" className="link" onClick={() => { setV(business.city || ""); setEdit(true); }}>✎ Change</button></div></div>
+  );
+  return (
+    <div className="fld"><label>Town / city</label>
+      <input autoFocus maxLength={80} value={v} onChange={(e) => setV(e.target.value)} placeholder="e.g. Nandyal" />
+      <span className="hint">Shown to customers on your offers. Your shop's pin on the map stays the same.</span>
+      <div className="gap" style={{ marginTop: 6 }}>
+        <button type="button" className="btn main sm" disabled={busy || v.trim().length < 2 || v.trim() === business.city} onClick={save}>Save</button>
+        <button type="button" className="btn ghost sm" disabled={busy} onClick={() => setEdit(false)}>Cancel</button>
+      </div></div>
+  );
+}
 function LockedRow({ label, value }) {
   return <div className="fld"><label>{label}</label><div className="locked-field" aria-label={`${label} (locked)`}><span>{value || "–"}</span><span aria-hidden="true">🔒</span></div></div>;
 }
@@ -1084,7 +1109,7 @@ function LockedProfile({ business, needsConsent, termsDoc, setTermsDoc, agree, s
         <LockedRow label="Contact number for customers" value={phone ? prettyPhone(phone) : ""} />
         <LockedRow label="Shop address" value={business.address} />
         <div className="two">
-          <LockedRow label="City / district" value={business.city} />
+          <PlaceNameRow business={business} />
           <LockedRow label="State" value={business.state} />
         </div>
         <LockedRow label="Pincode" value={business.pincode} />
@@ -1262,7 +1287,7 @@ function BusinessForm({ first = false }) {
         <div className="two">
           {!pinEditable && <div className="fld"><label>State</label>
             <input value={f.state} readOnly style={{ background: "var(--soft)" }} /></div>}
-          <div className="fld"><label>City / district</label><input maxLength={60} value={f.city} readOnly={placeLocked} style={placeLocked ? { background: "var(--soft)" } : undefined} onChange={(e) => set("city", e.target.value)} placeholder="Filled from pincode" /></div>
+          <div className="fld"><label>Town / city</label><input maxLength={60} value={f.city} readOnly={placeLocked} style={placeLocked ? { background: "var(--soft)" } : undefined} onChange={(e) => set("city", e.target.value)} placeholder="Filled from pincode" />{!placeLocked && <span className="hint">Filled from the pincode. If it's wrong (for example an old district name), type your town.</span>}</div>
         </div>
         {!placeLocked && <ShopLocation pincode={f.pincode} value={spot} onChange={setSpot} />}
         <div className="fld"><label>Shop address</label><input maxLength={150} value={f.address} onChange={(e) => set("address", e.target.value)} placeholder="Shop number, building, street" />

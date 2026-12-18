@@ -48,7 +48,14 @@ export async function lookupPincode(pin) {
 const FINE = ["neighbourhood", "quarter", "locality", "hamlet"];
 const locCache = new Map();
 const OVERPASS = ["https://overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+// Admin → Settings → "Maps (OpenStreetMap)": when switched off, no OpenStreetMap lookups at all (the apps call
+// setMapsOff from the server's config).
+let mapsOff = false;
+export const setMapsOff = (v) => { mapsOff = !!v; };
+export const mapsAreOff = () => mapsOff;
+
 export async function nearbyLocalities(lat, lng, radiusM = 2000) {
+  if (mapsOff) return [];
   const key = `${lat.toFixed(3)},${lng.toFixed(3)},${radiusM}`;
   if (locCache.has(key)) return locCache.get(key);
   const q = `[out:json][timeout:8];node(around:${radiusM},${lat},${lng})[place~"^(neighbourhood|quarter|locality|hamlet|suburb|village)$"][name];out tags;`;
@@ -140,6 +147,7 @@ async function pincodeByName(names, district) {
 
 // Reverse lookup (OpenStreetMap / Nominatim): pincode, region and address parts for a point.
 export async function addressFromLocation(lat, lng) {
+  if (mapsOff) throw new Error("Address lookup is switched off");
   const j = await getJson(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&accept-language=en&lat=${lat}&lon=${lng}`);
   const a = j?.address || {};
   if (a.country_code && a.country_code !== "in") return { outsideIndia: true };
@@ -162,6 +170,7 @@ export const placeLabel = (p) => p?.region || p?.city || ""; // area name only: 
 // found inside that area (within 25 km), else the pincode area itself, else area + city.
 // Returns { lat, lng, exact } (exact = the street or area was found) or null.
 const osm = async (params) => {
+  if (mapsOff) return null;
   try {
     const j = await getJson(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=in&${params}`);
     return Array.isArray(j) && j[0] ? { lat: Number(j[0].lat), lng: Number(j[0].lon) } : null;

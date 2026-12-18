@@ -5,7 +5,7 @@ import { BIZ_TYPE_KEY } from "./auth.jsx";
 import { ContactCard } from "./contactus.jsx";
 import { SectionHead } from "./customer.jsx";
 import { IconSticker, PhotoSticker, StickerHero } from "./hero.jsx";
-import { ServedStates, InstallTopButton, JoinedTicker, PlayCard, PRICE_GROUPS, QuoteStrip, Sheet, SocialLinks, useStats, priceGroupOf } from "../components.jsx";
+import { ServedStates, InstallTopButton, JoinedTicker, PlayCard, QualityNote, PRICE_GROUPS, QuoteStrip, Sheet, SocialLinks, useStats, priceGroupOf } from "../components.jsx";
 import { IS_NATIVE, PLANS, PLAY_URLS, packCompare, perDay } from "../lib/config.js";
 import { rupee } from "../lib/format.js";
 import { HOME_TILES, Icon, catStyle } from "../lib/icons.jsx";
@@ -18,7 +18,7 @@ const signup = (type) => {
 };
 
 // Banner lines: one per kind of business plus a few for everyone. The banner moves to the next every few
-// seconds, in a new random order for each visitor; "Create free account" starts sign-up for that business type.
+// seconds, in a new random order for each visitor; "Create account" starts sign-up for that business type.
 const SLIDES = [
   { tag: "No commission · verified shops only", title: "Fill today's\nempty slots", sub: "Post leftover stock, empty rooms and free chairs. Customers within 30 km call you directly.",
     art: [["store", "#FFEDD5", "#9A3412"], ["bed", "#DBEAFE", "#1D4ED8"], ["scissors", "#FCE7F3", "#BE185D"], ["rupeeSave", "#DCFCE7", "#15803D"]] },
@@ -34,7 +34,7 @@ const SLIDES = [
     art: [["leaf", "#DCFCE7", "#15803D"], ["bag", "#FEF3C7", "#92400E"], ["rupeeSave", "#DCFCE7", "#15803D"], ["phone", "#FFEDD5", "#9A3412"]] },
   { cat: "ads", tag: "Other discounts", title: "Any shop,\nany discount", sub: "Mobiles, gifts, stationery, hardware, classes: post today's discount with one photo. People within 30 km see it.",
     art: [["megaphone", "#FFEDD5", "#9A3412"], ["store", "#FEF3C7", "#92400E"], ["place", "#CCFBF1", "#0F766E"], ["heart", "#FCE7F3", "#BE185D"]] },
-].map((x) => ({ ...x, cta: "Create free account" }));
+].map((x) => ({ ...x, cta: "Create account" }));
 
 
 export function PartnerLanding() {
@@ -58,10 +58,10 @@ export function PartnerLanding() {
   const [pick, setPick] = useState(null); // the category whose plan is open
   return (
     <>
-      <StickerHero top={top} variant="partner" slides={closed ? SLIDES.map((x) => ({ ...x, cta: "Log in" })) : SLIDES} badge="NO · COMMISSION · VERIFIED · " badgeIcon="check" onOpen={(type) => join(type)}
-        pill={<a className="pill light" href="#/guide">Watch 1-min guide</a>} />
+      <StickerHero top={top} variant="partner" slides={closed ? SLIDES.map((x) => ({ ...x, cta: "Log in" })) : SLIDES} badge="NO · COMMISSION · VERIFIED · " badgeIcon="check" onOpen={(type) => join(type)} pill={false} />
       <ServedStates partner />
       <QuoteStrip variant="inline" partner />
+      <QualityNote />
       {stats?.joined?.length > 0 && <JoinedTicker joined={stats.joined} />}
       <SectionHead title={noPay ? "Who it's for" : "Who it's for · tap to see the plan"} />
       <div className="catgrid">
@@ -97,6 +97,7 @@ const groupFor = (id) => PRICE_GROUPS.find((g) => g.id === priceGroupOf(id));
 function PlanSheet({ id, onClose, onJoin, closed }) {
   const { config } = useApp();
   const g = groupFor(id); const st = catStyle(id); const packs = g.packs();
+  const hidePrices = !!config?.freeMode && g.id !== "rentals";
   return (
     <Sheet onClose={onClose}>
       <div className="plansheet">
@@ -107,17 +108,19 @@ function PlanSheet({ id, onClose, onJoin, closed }) {
         </div>
         <ul className="psrules">{(id === "stay" ? ["3 offers a day, up to 6 rooms", "Ends by 11 PM the same day"] : id === "bus" ? ["3 offers a day, up to 6 routes", "Each route ends when its bus leaves"] : g.rules).map((r) => <li key={r}>{r}</li>)}</ul>
         {id === "pets" && <div className="banner warn" role="note" style={{ margin: "0 0 10px" }}>🚫<span>Pet services and products only. <b>Selling dogs, cats or any animal is not allowed</b> and can lead to your account being closed.</span></div>}
-        {g.id !== "rentals" && <div className="psfree">🎁 You can <b>try free for the first month</b><small>Starts when your KYC is done. No payment needed.</small></div>}
-        <div className="psfrom">{g.id !== "rentals" ? "Then from just" : "From just"} <b>₹{cheapestDay(packs)}</b> a day</div>
-        <div className="pspacks">{packs.map((o) => { const low = packs.length > 1 && o === lowestPack(packs); return (
-          <div key={o.days} className={"pspack" + (low ? " best" : "")}>
-            {low && <i>Lowest per day</i>}
-            <span>{o.days === 1 ? "1 day" : `${o.days} days`}</span>
-            <b>₹{dayRate(o)}<em>/day</em></b>
-            <small>{rupee(o.price)} in total</small>
-          </div>); })}</div>
-        <button className="btn main" style={{ width: "100%" }} onClick={onJoin}>{closed ? "Log in" : "Create free account"}</button>
-        <div className="muted small center" style={{ marginTop: 8 }}>{g.id !== "rentals" ? "Free to register · try free for the first month · then pay only if you want more days · no auto-renewal." : "Free to register. Pay once we verify your business · no auto-renewal."}</div>
+        {/* While Free mode is on (admin switch) no prices are shown at all; with payments on, the packs are shown. */}
+        {!hidePrices && <>
+          <div className="psfrom">From just <b>₹{cheapestDay(packs)}</b> a day</div>
+          <div className="pspacks">{packs.map((o) => { const low = packs.length > 1 && o === lowestPack(packs); return (
+            <div key={o.days} className={"pspack" + (low ? " best" : "")}>
+              {low && <i>Lowest per day</i>}
+              <span>{o.days === 1 ? "1 day" : `${o.days} days`}</span>
+              <b>₹{dayRate(o)}<em>/day</em></b>
+              <small>{rupee(o.price)} in total</small>
+            </div>); })}</div>
+        </>}
+        <button className="btn main" style={{ width: "100%" }} onClick={onJoin}>{closed ? "Log in" : "Create account"}</button>
+        <div className="muted small center" style={{ marginTop: 8 }}>{hidePrices ? "Free to register · only verified businesses can post." : g.id !== "rentals" ? "Free to register · pay only for the days you choose · no auto-renewal." : "Free to register. Pay once we verify your business · no auto-renewal."}</div>
       </div>
     </Sheet>
   );

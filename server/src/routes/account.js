@@ -1,7 +1,7 @@
 // Login (test accounts for now), profile, plans, consent, privacy rights and complaints. Served by every server.
 import { loadPacks, packGroups } from "./revenue.js";
 import { Buffer } from "node:buffer";
-import { partnerAppSignupOn, playBillingOn, singleDeviceOn } from "../settings.js";
+import { mapsOn, partnerAppSignupOn, playBillingOn, singleDeviceOn } from "../settings.js";
 import { notify } from "../notify.js";
 import crypto from "node:crypto";
 import { checkPassword, hashPassword, issueToken, needUser } from "../auth.js";
@@ -81,8 +81,11 @@ async function startSession(u, userAgent, how) {
   if (u.role === "support" && SERVICE !== "admin") throw denied("This is a Support Desk account. Log in at support.lastpick.in");
   const oneDevice = SERVICE !== "customer" || await singleDeviceOn();
   const device = deviceName(userAgent);
-  const fresh = await one(`UPDATE users SET token_version = token_version + $3, last_login_at = now(), last_login_device = $2
-                           WHERE id = $1 RETURNING id, token_version`, [u.id, device, oneDevice ? 1 : 0]);
+  // one device per app: bump only this app's counter (the other app on the same phone stays logged in)
+  const fresh = await one(`UPDATE users SET device_versions = jsonb_set(device_versions, ARRAY[$4::text],
+                             to_jsonb(coalesce((device_versions->>$4)::int, 0) + $3)),
+                           last_login_at = now(), last_login_device = $2
+                           WHERE id = $1 RETURNING id, token_version, device_versions`, [u.id, device, oneDevice ? 1 : 0, SERVICE]);
   audit("login", u.id, { service: SERVICE, device, how });
   return issueToken(fresh);
 }
@@ -248,7 +251,7 @@ export function accountRoutes(r) {
     const bad1 = mobileProblem(body?.phone);
     if (bad1) throw bad(bad1);
     const phone = indianPhone(body.phone);
-    if (await one("SELECT 1 FROM users WHERE phone = $1", [phone])) throw precondition("This mobile number is already registered. Log in instead (the same account works in the customer and partner apps).");
+    if (await one("SELECT 1 FROM users WHERE phone = $1", [phone])) throw precondition("You already have a LastPick account with this mobile number. Log in with the same number and password (one account works in both the customer and partner apps).");
     await limit("ip:" + ip, "sms", 10, 3600);
     await limit("phone:" + phone, "sms", 4, 3600, "Too many codes for this number. Try again in an hour.");
     await limit("phone:" + phone, "smsGap", 1, 30, "Please wait 30 seconds before asking for another code.");
@@ -294,7 +297,7 @@ export function accountRoutes(r) {
     await limit("ip:" + ip, "signup", 10, 3600);
     // say "already registered" BEFORE using up the e-mail code, so a mistake doesn't waste the code
     if (await one("SELECT 1 FROM users WHERE lower(email) = $1", [email])) throw precondition("An account with this e-mail already exists. Log in instead (the same account works in the customer and partner apps).");
-    if (phone && await one("SELECT 1 FROM users WHERE phone = $1", [phone])) throw precondition("This mobile number is already registered. Log in instead (the same account works in the customer and partner apps).");
+    if (phone && await one("SELECT 1 FROM users WHERE phone = $1", [phone])) throw precondition("You already have a LastPick account with this mobile number. Log in with the same number and password (one account works in both the customer and partner apps).");
     if (!phone) throw bad("Please enter your mobile number");
     // partner app: a photo of the shop is required (stored in R2, private to the partner and admins)
     const photo = body.photo == null || body.photo === "" ? null : body.photo;
@@ -319,7 +322,7 @@ export function accountRoutes(r) {
       }
       const { rows } = await c.query(
         `INSERT INTO users (email, password_hash, name, phone, trial_ends_at) VALUES ($1, $2, $3, $4, now() + make_interval(days => $5))
-         RETURNING id, email, token_version`, [email, hash, name, phone || "", TRIAL_DAYS]);
+         RETURNING id, email, token_version, device_versions`, [email, hash, name, phone || "", TRIAL_DAYS]);
       if (body.consent) await recordConsent(c, rows[0].id, { kind: "user", version: CONSENT_VERSION, ...body.consent }, userAgent, ip);
       if (photo) await c.query("INSERT INTO user_photos (user_id, data) VALUES ($1, $2)", [rows[0].id, await saveFile(`shops/${rows[0].id}/${newKey("shop")}`, photo)]);
       if (channel && !waSkipped) await c.query("UPDATE users SET phone_verified_at = now() WHERE id = $1", [rows[0].id]);
@@ -530,7 +533,7 @@ export function accountRoutes(r) {
     return releaseUploaded(String(ctx.body?.app || ""), ctx.body?.version);
   });
   r.get("/api/config", async () => ({
-    freeMode: await freeMode(), customersFree: await customersFree(), maintenance: await maintenanceNow(), notices: await noticesNow(), servedStates: await servedStatesNow(),
+    freeMode: await freeMode(), customersFree: await customersFree(), mapsOn: await mapsOn(), maintenance: await maintenanceNow(), notices: await noticesNow(), servedStates: await servedStatesNow(),
     categoryPhotos: categoryPhotoUrls(await getSetting("category_photos", {})), offerPhotos: offerPhotoUrls(await getSetting("category_photos", {})), offerLists: await getSetting("offer_lists", null), night: isNight(), hours: BUSINESS_HOURS, alwaysOpen: ALWAYS_OPEN, emailCodes: !!(MAIL_FROM && mailProvider()), phoneCodes: !!phoneChannel(), phoneChannel: phoneChannel(), phoneMode: phoneMode(), whatsappLogin: waLogin(), payments: paymentsOn(), googlePlay: googlePlayOn() && await playBillingOn(), partnerAppSignup: await partnerAppSignupOn(), packs: (await loadPacks(), packGroups()),
   }), { cache: "public, max-age=5" }); // short: a maintenance switch must reach the apps quickly
 

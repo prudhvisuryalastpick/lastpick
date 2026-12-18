@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { APP_NAME, IS_ADMIN_APP, IS_NATIVE, IS_OWNER_APP, PLANS, PLAY_URLS, SOCIAL, SUPPORT_EMAIL, categoryOf, BUS_PACKS, ADS_PACKS, RENTALS, ROOMS_TRAVEL, runs24x7, PARTNER_FREE_DAYS } from "./lib/config.js";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { APP_NAME, IS_ADMIN_APP, IS_NATIVE, IS_OWNER_APP, PLANS, PLAY_URLS, SOCIAL, SUPPORT_EMAIL, categoryOf, BUS_PACKS, ADS_PACKS, RENTALS, ROOMS_TRAVEL, runs24x7 } from "./lib/config.js";
 import { install, isInstalled, onInstallChange } from "./lib/install.js";
 import { api } from "./api/index.js";
 import { Icon, catStyle } from "./lib/icons.jsx";
@@ -8,6 +8,7 @@ import { goBack, navigate, useApp, useNow } from "./state.jsx";
 import { msToNextSlot, quoteForOffer, stripQuotes } from "./lib/quotes.js";
 import { PhotoSticker } from "./pages/hero.jsx";
 import { Logo } from "./lib/brand.jsx";
+import { qrSvg } from "./lib/qr.js";
 
 export const Spinner = () => <div className="spinner" aria-label="Loading" />;
 
@@ -273,7 +274,7 @@ export function PlanCard({ plan, fromDay, p: over }) {
 // Every partner price in one place: who pays what, when they can post, how many posts a day.
 // `mine` marks the partner's own group. Shown on the website only (the Play apps take no payments).
 export const PRICE_GROUPS = [
-  { id: "shops", names: ["Food", "Bakery", "Ice cream", "Salon", "Makeup", "Farm fresh", "Fashion", "Home appliances", "Other discounts"],
+  { id: "shops", names: ["Food", "Bakery", "Ice cream", "Salon", "Makeup", "Farm fresh", "Fashion", "Electronics & Home appliances", "Other discounts"],
     cats: ["food", "bakery", "icecream", "beauty", "makeup", "farm", "fashion", "appliances", "ads"], hours: "4 AM – 11 PM", allDay: false,
     rules: ["3 offers a day", "Ends by 11 PM the same day"], packs: () => PLANS.owner.packs },
   { id: "rooms", names: ["Hotel rooms", "Travel"], cats: ["stay", "bus"], hours: "4 AM – 11 PM", allDay: false,
@@ -407,24 +408,75 @@ export async function copyText(text) {
   document.body.appendChild(t); t.select(); try { document.execCommand("copy"); } catch { /* ignore */ } t.remove();
 }
 
-// Partner home: invite your customers, in the same style as the customer app's "LastPick will be live soon" card.
+// Partner home: invite your customers to the LastPick customer app on the Play Store: one tap to WhatsApp (Telugu +
+// English message with the shop's name), the phone's share menu, copy, or a QR poster to print or keep at the counter.
+export const CUSTOMER_PLAY_URL = PLAY_URLS.customer;
+export function inviteText(shop) {
+  const name = shop ? `${shop} ` : "";
+  return `${name}ఆఫర్లు ఇప్పుడు LastPick యాప్‌లో! 🛍️\nమా రోజువారీ ఆఫర్లు చూడటానికి LastPick యాప్ డౌన్‌లోడ్ చేసుకోండి:\n${CUSTOMER_PLAY_URL}\n\nSee ${shop ? shop + "'s" : "our"} daily offers on the LastPick app. Download from Google Play: ${CUSTOMER_PLAY_URL}`;
+}
 export function ShareCustomerApp() {
-  const { toast } = useApp();
-  const msg = `See today's offers near you on LastPick: ${CUSTOMER_SITE}`;
+  const { toast, business } = useApp();
+  const [poster, setPoster] = useState(false);
+  const msg = inviteText(business?.name);
   return (
     <section className="soonbanner invitecard" aria-label="Invite your customers">
       <div className="soon-top">
         <span className="soon-ic" aria-hidden="true"><Icon d="share" size={24} stroke={2} /></span>
         <div>
-          <b>Bring your customers to LastPick</b>
-          <p>Send the LastPick link to your regular customers. They see your offers and call you directly.</p>
+          <b>Invite your customers</b>
+          <p>Send the LastPick app link to your regular customers on WhatsApp, or keep a QR poster at your counter. They see your offers and call you directly.</p>
         </div>
       </div>
-      <div className="soon-btns">
-        <button type="button" className="btn main sm" onClick={() => shareAnywhere(msg, toast, CUSTOMER_SITE)}><Icon d="share" size={16} stroke={2} /> Invite customers</button>
-        <button type="button" className="btn ghost sm" onClick={async () => { await copyText(CUSTOMER_SITE); toast("Link copied"); }}>⧉ Copy link</button>
+      <div className="soon-btns invite-btns">
+        <a className="btn wa sm" href={`https://wa.me/?text=${encodeURIComponent(msg)}`} target="_blank" rel="noopener noreferrer"><WaIcon size={17} /> WhatsApp</a>
+        <button type="button" className="btn main sm" onClick={() => setPoster(true)}>▦ QR poster</button>
+        <button type="button" className="btn ghost sm" onClick={() => shareAnywhere(msg, toast, CUSTOMER_PLAY_URL)}><Icon d="share" size={16} stroke={2} /> More</button>
       </div>
+      {poster && <QrPoster shop={business?.name} onClose={() => setPoster(false)} />}
     </section>
+  );
+}
+
+// The counter poster: shop name, "scan to get the LastPick app", the QR code (Play Store link). Print it, save it as a
+// picture, or show it on the phone.
+function QrPoster({ shop, onClose }) {
+  const { toast } = useApp();
+  const svg = useMemo(() => qrSvg(CUSTOMER_PLAY_URL, { dark: "#0B3B3A" }), []);
+  const save = async () => {
+    try {
+      const W = 1240, H = 1754, c = document.createElement("canvas"); c.width = W; c.height = H; const g = c.getContext("2d");
+      g.fillStyle = "#FFF8EE"; g.fillRect(0, 0, W, H); g.fillStyle = "#0B3B3A"; g.fillRect(0, 0, W, 300);
+      g.fillStyle = "#fff"; g.textAlign = "center"; g.font = "800 92px Inter, sans-serif"; g.fillText("LastPick", W / 2, 150);
+      g.font = "600 40px Inter, sans-serif"; g.fillText("Daily offers near you", W / 2, 225);
+      g.fillStyle = "#3a1d0e"; g.font = "800 64px Inter, 'Noto Sans Telugu', sans-serif"; g.fillText(String(shop || "").slice(0, 28), W / 2, 420);
+      g.font = "700 46px 'Noto Sans Telugu', Inter, sans-serif"; g.fillText("మా ఆఫర్ల కోసం స్కాన్ చేయండి", W / 2, 510);
+      const img = new Image(); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+      await img.decode(); g.imageSmoothingEnabled = false; g.drawImage(img, (W - 860) / 2, 580, 860, 860);
+      g.fillStyle = "#3a1d0e"; g.font = "600 42px Inter, sans-serif"; g.fillText("Scan to get the LastPick app on Google Play", W / 2, 1530);
+      g.font = "500 34px Inter, sans-serif"; g.fillStyle = "#6b5545"; g.fillText("See our offers and call us directly", W / 2, 1600);
+      const url = c.toDataURL("image/png");
+      const a = document.createElement("a"); a.href = url; a.download = "LastPick-QR-poster.png"; document.body.appendChild(a); a.click(); a.remove();
+      if (IS_NATIVE) toast("If nothing downloaded, take a screenshot of the poster");
+    } catch { toast("Couldn't save the poster. Take a screenshot instead."); }
+  };
+  return (
+    <Sheet onClose={onClose}>
+      <h3 style={{ margin: "0 0 10px", textAlign: "center" }}>QR poster for your counter</h3>
+      <div className="qrposter" id="qrposter">
+        <div className="qp-top"><b>LastPick</b><span>Daily offers near you</span></div>
+        {shop && <div className="qp-shop">{shop}</div>}
+        <div className="qp-te" lang="te">మా ఆఫర్ల కోసం స్కాన్ చేయండి</div>
+        <div className="qp-code" dangerouslySetInnerHTML={{ __html: svg }} />
+        <div className="qp-en">Scan to get the LastPick app on Google Play</div>
+        <div className="qp-sub">See our offers and call us directly</div>
+      </div>
+      <div className="gap" style={{ justifyContent: "center", marginTop: 12 }}>
+        {!IS_NATIVE && <button type="button" className="btn main sm" onClick={() => window.print()}>🖨 Print</button>}
+        <button type="button" className={"btn sm " + (IS_NATIVE ? "main" : "ghost")} onClick={save}>⬇ Save picture</button>
+      </div>
+      <p className="muted small" style={{ textAlign: "center", marginTop: 8 }}>Customers scan it with their phone camera. It opens the LastPick app on Google Play.</p>
+    </Sheet>
   );
 }
 
@@ -582,6 +634,15 @@ export const Disclaimer = () => (
 export const gmapsUrl = (lat, lng) => `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
 
 export function MapView({ offers, center }) {
+  const { config } = useApp();
+  if (config?.mapsOn === false) return <MapsOffList offers={offers} center={center} />;
+  return <LeafletMap offers={offers} center={center} />;
+}
+// Maps switched off by the admin (OpenStreetMap slow or down): just a short note, no map.
+function MapsOffList() {
+  return <Empty icon="🗺️" title="Map is paused now" />;
+}
+function LeafletMap({ offers, center }) {
   const ref = useRef(null);
   const mapRef = useRef(null);   // { L, map, layer, me }
   const fitted = useRef(false);
@@ -644,17 +705,56 @@ export function MapView({ offers, center }) {
 
 export const catLabel = (id) => { const c = categoryOf(id); return `${c.icon} ${c.label}`; };
 
-// Keeps a page's data fresh: loads now, again every 20 seconds, and whenever the window comes back into view.
-// load(first) gets true only for the first load, so later reloads can skip the spinner.
+// Keeps a page's data fresh: loads now, again every 20 seconds, whenever the window comes back into view, and when the
+// person pulls the page down (pull to refresh). load(first) gets true only for the first load, so later reloads can
+// skip the spinner.
 export function useLive(load, deps = [], ms = 20000) {
   useEffect(() => {
     load(true);
     const t = setInterval(() => { if (document.visibilityState !== "hidden") load(false); }, ms);
     const back = () => { if (document.visibilityState !== "hidden") load(false); };
+    const pulled = () => load(false);
     document.addEventListener("visibilitychange", back);
     window.addEventListener("focus", back);
-    return () => { clearInterval(t); document.removeEventListener("visibilitychange", back); window.removeEventListener("focus", back); };
+    window.addEventListener("lp:refresh", pulled);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", back); window.removeEventListener("focus", back); window.removeEventListener("lp:refresh", pulled); };
   }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+// Pull to refresh (customer and partner apps): at the top of a page, pull down and let go: every list on the page
+// reloads ("lp:refresh"). Not while a pop-up sheet is open.
+export function PullToRefresh() {
+  const [pull, setPull] = useState(0); const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let y0 = null, d = 0;
+    const start = (e) => { y0 = window.scrollY <= 0 && !document.querySelector(".overlay") && e.touches.length === 1 ? e.touches[0].clientY : null; d = 0; };
+    const move = (e) => { if (y0 == null) return; d = Math.max(0, e.touches[0].clientY - y0); if (window.scrollY > 0) { y0 = null; d = 0; } setPull(Math.min(d, 110)); };
+    const end = () => {
+      if (y0 != null && d > 75) { setBusy(true); window.dispatchEvent(new Event("lp:refresh")); setTimeout(() => setBusy(false), 900); }
+      y0 = null; d = 0; setPull(0);
+    };
+    window.addEventListener("touchstart", start, { passive: true }); window.addEventListener("touchmove", move, { passive: true });
+    window.addEventListener("touchend", end); window.addEventListener("touchcancel", end);
+    return () => { window.removeEventListener("touchstart", start); window.removeEventListener("touchmove", move); window.removeEventListener("touchend", end); window.removeEventListener("touchcancel", end); };
+  }, []);
+  if (!busy && pull < 12) return null;
+  const ready = pull > 75;
+  return <div className={"ptr" + (busy ? " busy" : "")} style={busy ? undefined : { transform: `translate(-50%, ${pull * 0.6}px)` }} role="status" aria-live="polite">
+    <span className="ptr-ic" style={busy ? undefined : { transform: `rotate(${pull * 3}deg)` }}>↻</span>{busy ? "Refreshing…" : ready ? "Release to refresh" : "Pull to refresh"}</div>;
+}
+
+// Customer app: a round ↻ button (beside Instagram on Home, in the header of a category). Offers reload only when it
+// is tapped or the page is pulled down; it spins while loading and says when the offers were last updated.
+export function RefreshButton({ busy, at, onClick, className = "cround glassy" }) {
+  const now = useNow(30000);
+  const mins = at ? Math.floor((now - at) / 60000) : null;
+  const ago = mins == null ? "" : mins < 1 ? "updated just now" : mins < 60 ? `updated ${mins} min ago` : `updated ${Math.floor(mins / 60)} h ago`;
+  return (
+    <button type="button" className={className + " refbtn" + (busy ? " busy" : "")} disabled={busy} onClick={onClick}
+      aria-label={busy ? "Refreshing offers" : `Refresh offers${ago ? ", " + ago : ""}`} title={busy ? "Refreshing…" : `Refresh offers${ago ? " (" + ago + ")" : ""}`}>
+      <Icon d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" size={19} stroke={2.2} />
+    </button>
+  );
 }
 
 // Instagram icon. While a link isn't set yet, the icon is shown greyed out with "coming soon".
@@ -766,8 +866,8 @@ export function planBarState({ sub, trialEnd, freeMode, now = Date.now() }) {
   }
   if (trialEnd && trialEnd > now) {
     const left = istDayNo(trialEnd) - istDayNo(now) + 1;
-    // partners get PARTNER_FREE_DAYS free days from KYC completion (admins can add more)
-    return { kind: "free", title: `🎁 Free plan · ${PARTNER_FREE_DAYS} days after KYC`, left, total: Math.max(left, PARTNER_FREE_DAYS), until: trialEnd };
+    // extra days an admin gave by hand
+    return { kind: "free", title: "🎁 Extra days from LastPick", left, total: left, until: trialEnd };
   }
   return { kind: "none", title: "No active plan", left: 0, freeMode };
 }
@@ -776,6 +876,7 @@ export function PlanBar({ topUp = true }) {
   const noPay = useNoPayApp();
   const now = useNow(60000);
   const st = planBarState({ sub: subs?.owner, trialEnd: trial?.owner, freeMode: !!config?.freeMode, now });
+  if (st.kind === "none" && st.freeMode) return null; // Free mode: no plan bar, nothing about plans or prices
   if (st.kind === "pro") st.title = "Business Pro";
   const low = st.left > 0 && st.left <= 2;
   const color = st.kind === "none" ? "#A23B2A" : low ? "#B45309" : "#C2410C";
@@ -787,7 +888,7 @@ export function PlanBar({ topUp = true }) {
   const dLeft = Math.ceil(msLeft / DAY);
   const start = subs?.owner?.periodStart || (st.until - Math.max(1, st.total || 1) * DAY);
   const endTime = st.until ? new Date(st.until).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }).toUpperCase() : "";
-  const leftText = st.kind === "none" ? "No plan" : st.kind === "free" && !hourly ? `${dLeft} free day${dLeft === 1 ? "" : "s"} left` : hourly ? (hLeft ? `${hLeft}h ${mLeft}m left` : `${mLeft} min left`) : `${dLeft} day${dLeft === 1 ? "" : "s"} left`;
+  const leftText = st.kind === "none" ? "No plan" : hourly ? (hLeft ? `${hLeft}h ${mLeft}m left` : `${mLeft} min left`) : `${dLeft} day${dLeft === 1 ? "" : "s"} left`;
   const pct = msLeft ? Math.min(100, Math.max(4, ((now - start) / (st.until - start)) * 100)) : st.kind === "none" ? 0 : 100;
   return (
     <div className="planbar" role="status" aria-label={`Your plan: ${st.title}, ${leftText}`}>
@@ -796,9 +897,35 @@ export function PlanBar({ topUp = true }) {
       <div className="pbtrack"><div style={{ width: pct + "%", background: color }} /></div>
       <div className="pbsub">
         <span>{st.kind === "pro" || st.kind === "free" ? `Ends ${shortDay(st.until)}, ${endTime}`
-            : st.freeMode ? "Posting is free right now" : noPay ? "Our team will contact you to complete it" : "Pick 15 or 30 days to post offers"}</span>
-        {topUp && !noPay && <a href="#/plans">{st.kind === "pro" ? "Top up" : "See packs"}</a>}
+            : noPay ? "Our team will contact you to complete it" : "Pick 15 or 30 days to post offers"}</span>
+        {topUp && !noPay && !config?.freeMode && <a href="#/plans">{st.kind === "pro" ? "Top up" : "See packs"}</a>}
       </div>
+    </div>
+  );
+}
+
+// Partner app: the quality note in Telugu and English (welcome page and partner home). Nothing about free or paid plans.
+export function QualityNote() {
+  return (
+    <div className="qnote">
+      <div className="qnote-h" lang="te">⭐ LastPick లో మంచి సర్వీస్ ఇచ్చేవారికే చోటు</div>
+      <div className="qnote-en">Good service keeps your place on LastPick</div>
+      <p lang="te">కస్టమర్ల నుండి మంచి రివ్యూలు వచ్చిన పార్ట్‌నర్లకే మేము ప్రాధాన్యత ఇస్తాం.<span className="qnote-en">We give priority to partners with good customer reviews.</span></p>
+      <div className="qnote-r"><span>⚠️</span><span><span lang="te">రివ్యూలు బాగాలేకపోతే పార్ట్‌నర్‌గా తొలగించబడతారు.</span><span className="qnote-en">Partners with poor reviews will be removed.</span></span></div>
+      <div className="qnote-r"><span>💬</span><span><span lang="te">మంచి సర్వీస్ ఇవ్వండి, కస్టమర్లను రివ్యూ ఇవ్వమని అడగండి.</span><span className="qnote-en">Give good service and ask your customers for a review.</span></span></div>
+    </div>
+  );
+}
+
+// Partner sign-up: register while standing at the shop (the phone's GPS puts the shop on the map). Telugu + English.
+export function AtShopNote({ style }) {
+  return (
+    <div className="qnote atshop" style={style}>
+      <div className="qnote-r"><span>📍</span><span>
+        <b lang="te">దయచేసి మీ షాప్ దగ్గర ఉండి రిజిస్టర్ చేసుకోండి.</b>
+        <span lang="te" className="qnote-te2">మీ ఫోన్ లొకేషన్‌తో మీ షాప్‌ను మ్యాప్‌లో పెడతాం. దగ్గర్లోని కస్టమర్లు మీ ఆఫర్లు చూసేది దీని ద్వారానే.</span>
+        <span className="qnote-en"><b>Please register while you are at your shop.</b> We use your phone's location to put your shop on the map, so nearby customers can see your offers.</span>
+      </span></div>
     </div>
   );
 }

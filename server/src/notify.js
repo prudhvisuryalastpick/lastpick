@@ -30,7 +30,7 @@ const TEMPLATES = {
   }),
   business_verified: (n, d) => ({
     subject: `${d.business} is approved on LastPick`,
-    text: `Hi ${n},\n\nGood news: ${d.business} is now verified on LastPick.${d.trialEnds ? ` Your free period runs until ${day(d.trialEnds)}.` : ""}\n\nYou can post up to 3 offers a day between 4 AM and 10:30 PM (hotels any time). Post your first offer: ${PARTNER_URL}${sign}`,
+    text: `Hi ${n},\n\nGood news: ${d.business} is now verified on LastPick.\n\nYou can post up to 3 offers a day between 4 AM and 11 PM. Post your first offer: ${PARTNER_URL}${sign}`,
   }),
   business_rejected: (n, d) => ({
     subject: `Update on your LastPick registration`,
@@ -49,8 +49,8 @@ const TEMPLATES = {
     text: `Hi ${n},\n\nYour ${d.planName} on LastPick has ended. To continue, renew it from the Plans page in the app.${sign}`,
   }),
   trial_extended: (n, d) => ({
-    subject: "Your LastPick free period is extended",
-    text: `Hi ${n},\n\nWe've extended your free period on LastPick Business. It now runs until ${day(d.until)}.${sign}`,
+    subject: "You have extra days on LastPick",
+    text: `Hi ${n},\n\nWe've added extra days to your LastPick Business account. You can post offers until ${day(d.until)}.${sign}`,
   }),
 };
 export const PLAN_NAMES = { customer: "Customer Pass", owner: "Business Pro" };

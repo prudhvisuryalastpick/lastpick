@@ -12,8 +12,6 @@ export const tooMany = (m = "Too many requests. Please try again later.") => new
 export const DAY = 86400000;
 // No free period at sign-up (customers are free anyway).
 export const TRIAL_DAYS = 0;
-// Partners: 30 free days of Business Pro, counted from the day their KYC is completed (first verification).
-export const PARTNER_FREE_DAYS = Number(process.env.PARTNER_FREE_DAYS ?? 30);
 export const POSTS_PER_DAY = 3;
 // Every category (Dec 2026): 3 posts a day between 4 AM and 11 PM. Bus tickets and hotels: up to 6 routes / items an offer.
 export const BUS_POSTS_PER_DAY = 3, BUS_MAX_ROUTES = 6, STAY_MAX_ITEMS = 6, PETS_MAX_ITEMS = 3, MAX_ITEMS = 6; // items an offer: 6 (Pet care 3)
@@ -21,7 +19,7 @@ export const ADS_POSTS_PER_DAY = 3; // Other discounts (was Local ads): same as 
 export const postsPerDay = () => POSTS_PER_DAY;
 // Every offer must be completed within 24 hours: LastPick is only for same-day offers and discounts.
 export const MAX_OFFER_MS = DAY;
-export const CONSENT_VERSION = "2026-11-22";
+export const CONSENT_VERSION = "2026-12-18";
 export const PLANS = ["customer", "owner"];
 export const STATUSES = ["pending", "verified", "rejected", "suspended"];
 // How long things are kept (DPDP Rules 2025: logs of number exchange for 1 year).

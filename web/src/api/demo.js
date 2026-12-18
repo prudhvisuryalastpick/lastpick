@@ -203,7 +203,7 @@ function rerate(db, businessId) {
 const DEMO_PACKS = { shops: [{ days: 15, price: 299 }, { days: 30, price: 499 }], rooms: [{ days: 15, price: 299 }, { days: 30, price: 499 }],
   ads: [{ days: 5, price: 149 }, { days: 15, price: 349 }, { days: 30, price: 599 }], rentals: [{ days: 15, price: 249 }, { days: 30, price: 499 }] };
 const demoPlans = (db) => ({ ...DEMO_PACKS, ...(db?.settings?.plans || {}) });
-const settingsOut = (db) => ({ plans: demoPlans(db), planDefaults: DEMO_PACKS, singleDevice: db.settings?.singleDevice !== false, freeMode: !!db.settings?.freeMode, customerPass: !!db.settings?.customerPass,
+const settingsOut = (db) => ({ plans: demoPlans(db), planDefaults: DEMO_PACKS, singleDevice: db.settings?.singleDevice !== false, mapsOn: db.settings?.mapsOn !== false, freeMode: db.settings?.freeMode !== false, customerPass: !!db.settings?.customerPass,
   maintenance: db.settings?.maintenance || { on: false, from: null, until: null, apps: ["customer", "partner"], message: "" }, notices: demoNotices(db) });
 const NO_NOTICES = { update: { customer: { latest: null, at: null }, partner: { latest: null, at: null } }, messages: [] };
 const demoNotices = (db) => ({ ...NO_NOTICES, ...(db.settings?.notices || {}), messages: db.settings?.notices?.messages || [] });
@@ -335,6 +335,12 @@ export const api = {
     return b ? { ...b, trialEndsAt: b.trialEndsAt || null } : null;
   },
   async resolveMapLink() { return { lat: 17.4935, lng: 78.3918 }; },
+  async setPlaceName(city) {
+    await wait(); const db = load(); const u = me(db); const b = db.businesses.find((x) => x.id === u.id || x.ownerId === u.id);
+    const c = String(city || "").trim().replace(/\s+/g, " ").slice(0, 80);
+    if (!b) throw new Error("Register your shop first"); if (c.length < 2) throw new Error("Type your town or city name");
+    b.city = c; b.cityKey = c.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); save(db); return b;
+  },
   async saveBusiness(b) {
     await wait();
     const db = load(); const u = me(db);
@@ -414,14 +420,17 @@ export const api = {
     categoryPhotos.pets = five("pets").slice(0, 4);
     const offerPhotos = { food: { veg: five("food-veg"), nonveg: five("food-nonveg") }, bakery: five("bakery-offer"), icecream: five("icecream-offer"),
       ...Object.fromEntries(["stay", "beauty", "makeup", "farm", "fashion", "appliances"].map((c) => [c, `@categories/${c}-offer.webp`])) };
-    return { freeMode: false, customersFree: !db.config?.customerPass, night: night(), hours: { open: 4, close: 23 }, alwaysOpen: ALWAYS_OPEN, packs: demoPlans(db), notices: noticesState(demoNotices(db)), categoryPhotos, offerPhotos };
+    return { freeMode: db.settings?.freeMode !== false, mapsOn: db.settings?.mapsOn !== false, customersFree: !db.config?.customerPass, night: night(), hours: { open: 4, close: 23 }, alwaysOpen: ALWAYS_OPEN, packs: demoPlans(db), notices: noticesState(demoNotices(db)), categoryPhotos, offerPhotos };
   },
   async adminSettings() { const db = load(); staff(db); return settingsOut(db); },
+  async adminPartnerEmailPreview() { const db = load(); staff(db, true); const l = db.businesses.filter((b) => b.status === "verified").map((b) => ({ b, u: db.users.find((u) => u.id === (b.ownerId || b.id)) })).filter((x) => x.u?.email);
+    return { count: l.length, sample: l.slice(0, 5).map((x) => ({ name: x.u.name, email: maskEmail(x.u.email) })) }; },
+  async adminPartnerEmail(subject, message, expect) { const pv = await this.adminPartnerEmailPreview(); if (expect !== pv.count) throw new Error("The list of partners changed. Preview again."); return { queued: pv.count }; },
   async adminOfferNames() { return []; },
   async signUpAvailable(email, phone) { const db = load(); return { emailTaken: db.users.some((u) => u.email.toLowerCase() === String(email).toLowerCase()), phoneTaken: !!phone && db.users.some((u) => u.phone && u.phone.slice(-10) === String(phone).replace(/\D/g, "").slice(-10)) }; },
   async setAdminSettings(v) {
     const db = load(); staff(db, true); const s = { ...(db.settings || {}) };
-    for (const k of ["singleDevice", "freeMode", "customerPass"]) if (typeof v[k] === "boolean") s[k] = v[k];
+    for (const k of ["singleDevice", "freeMode", "customerPass", "mapsOn"]) if (typeof v[k] === "boolean") s[k] = v[k];
     if (v.plans === null) delete s.plans; else if (v.plans && typeof v.plans === "object") s.plans = Object.fromEntries(Object.entries(v.plans).map(([g, l]) => [g, [...l].sort((a, b) => a.days - b.days)]));
     if (v.maintenance && typeof v.maintenance === "object") {
       const m = { ...(s.maintenance || { on: false, from: null, until: null, apps: ["customer", "partner"], message: "" }), ...v.maintenance };
