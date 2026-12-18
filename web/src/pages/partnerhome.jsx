@@ -5,7 +5,7 @@ import { BIZ_TYPE_KEY } from "./auth.jsx";
 import { ContactCard } from "./contactus.jsx";
 import { SectionHead } from "./customer.jsx";
 import { IconSticker, PhotoSticker, StickerHero } from "./hero.jsx";
-import { ServedStates, InstallTopButton, JoinedTicker, PlayCard, QualityNote, PRICE_GROUPS, QuoteStrip, Sheet, SocialLinks, useStats, priceGroupOf } from "../components.jsx";
+import { ServedStates, InstallTopButton, JoinedTicker, PlayCard, PRICE_GROUPS, QuoteStrip, Sheet, SocialLinks, useStats, priceGroupOf } from "../components.jsx";
 import { IS_NATIVE, PLANS, PLAY_URLS, packCompare, perDay } from "../lib/config.js";
 import { rupee } from "../lib/format.js";
 import { HOME_TILES, Icon, catStyle } from "../lib/icons.jsx";
@@ -61,7 +61,6 @@ export function PartnerLanding() {
       <StickerHero top={top} variant="partner" slides={closed ? SLIDES.map((x) => ({ ...x, cta: "Log in" })) : SLIDES} badge="NO · COMMISSION · VERIFIED · " badgeIcon="check" onOpen={(type) => join(type)} pill={false} />
       <ServedStates partner />
       <QuoteStrip variant="inline" partner />
-      <QualityNote />
       {stats?.joined?.length > 0 && <JoinedTicker joined={stats.joined} />}
       <SectionHead title={noPay ? "Who it's for" : "Who it's for · tap to see the plan"} />
       <div className="catgrid">
