@@ -32,7 +32,7 @@ import { audit, mapSub } from "../shared.js";
 import { getSetting } from "../settings.js";
 import { categoryPhotoUrls, offerPhotoUrls, deleteFile, fileUrl, newKey, saveFile } from "../storage.js";
 import {
-  ALWAYS_OPEN, BUSINESS_HOURS, CONSENT_VERSION, GRIEVANCE_TYPES, TRIAL_DAYS, bad, isNight, tooMany, denied, indianPhone, maskEmail, maskPhone, mobileProblem, ms, normEmail, notFound, precondition, str, validEmail, isDataImage,
+  ALWAYS_OPEN, BUSINESS_HOURS, CONSENT_ACCEPTED, CONSENT_VERSION, GRIEVANCE_TYPES, TRIAL_DAYS, bad, isNight, tooMany, denied, indianPhone, maskEmail, maskPhone, mobileProblem, ms, normEmail, notFound, precondition, str, validEmail, isDataImage,
 } from "../util.js";
 
 const isStaff = (u) => u && ["admin", "moderator", "support"].includes(u.role);
@@ -59,19 +59,20 @@ async function profile(id) {
 // exact text they saw is stored (once per text, by its SHA-256 fingerprint) with time, device and network address.
 async function recordConsent(client, uid, body, userAgent, ip = "") {
   const kind = body?.kind === "partner" ? "partner" : "user";
-  if (body?.version !== CONSENT_VERSION) throw precondition("Please update the app to see the latest Terms and Conditions");
+  if (!CONSENT_ACCEPTED.includes(body?.version)) throw precondition("Please update the app to see the latest Terms and Conditions");
+  const version = body.version;
   if (kind === "user" && body?.adult !== true) throw bad("You must be 18 or older to use LastPick");
   if (body?.readFull !== true) throw bad("Please read the whole Terms and Conditions (scroll to the end) before agreeing");
   const text = typeof body?.docText === "string" ? body.docText : "";
-  if (!text || text.length > 200000 || !text.includes(`Version ${CONSENT_VERSION}`)) throw bad("Please update the app to see the latest Terms and Conditions");
+  if (!text || text.length > 200000 || !text.includes(`Version ${version}`)) throw bad("Please update the app to see the latest Terms and Conditions");
   const hash = crypto.createHash("sha256").update(text, "utf8").digest("hex");
   if (body?.docHash && body.docHash !== hash) throw bad("The Terms didn't arrive complete. Please try again.");
   const items = Array.isArray(body?.items) ? body.items.map((x) => str(x, 60)).filter(Boolean).slice(0, 10) : [];
-  await client.query("INSERT INTO consent_documents (hash, version, text) VALUES ($1, $2, $3) ON CONFLICT (hash) DO NOTHING", [hash, CONSENT_VERSION, text]);
+  await client.query("INSERT INTO consent_documents (hash, version, text) VALUES ($1, $2, $3) ON CONFLICT (hash) DO NOTHING", [hash, version, text]);
   await client.query("INSERT INTO consent_log (user_id, kind, version, items, user_agent, doc_hash, read_full, ip) VALUES ($1, $2, $3, $4, $5, $6, true, $7)",
-    [uid, kind, CONSENT_VERSION, items, userAgent, hash, String(ip || "").slice(0, 64)]);
+    [uid, kind, version, items, userAgent, hash, String(ip || "").slice(0, 64)]);
   await client.query(`UPDATE users SET ${kind === "partner" ? "partner_consent" : "consent"} = $2, updated_at = now() WHERE id = $1`,
-    [uid, { version: CONSENT_VERSION, at: new Date().toISOString() }]);
+    [uid, { version, at: new Date().toISOString() }]);
 }
 
 // A new login. One device at a time: this login signs out every other device.

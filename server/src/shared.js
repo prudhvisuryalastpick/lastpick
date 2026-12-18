@@ -3,12 +3,12 @@ import { q } from "./db.js";
 import { log } from "./log.js";
 import { offerPhotoUrl } from "./storage.js";
 import { OWNER_ACTIVE_SQL } from "./plans.js";
-import { CONSENT_VERSION, ms, num, precondition } from "./util.js";
+import { CONSENT_ACCEPTED, ms, num, precondition } from "./util.js";
 
 // Consent is checked on the server, not only on screen: no number exchange, review or post without the current notice accepted.
 export function needConsent(user, kind = "user") {
   const c = kind === "partner" ? user.partner_consent : user.consent;
-  if (c?.version !== CONSENT_VERSION) {
+  if (!CONSENT_ACCEPTED.includes(c?.version)) {
     const e = precondition(kind === "partner"
       ? "Please accept the latest business terms in Business profile before posting."
       : "Please accept the latest privacy notice and terms to continue.");

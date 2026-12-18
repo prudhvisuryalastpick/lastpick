@@ -20,6 +20,9 @@ export const postsPerDay = () => POSTS_PER_DAY;
 // Every offer must be completed within 24 hours: LastPick is only for same-day offers and discounts.
 export const MAX_OFFER_MS = DAY;
 export const CONSENT_VERSION = "2026-12-18";
+// Terms versions still accepted: the newest, plus the one inside Play Store apps that haven't updated yet (an old app
+// shows its own Terms and could otherwise never get past the "accept" screen). Remove old ones once every phone has updated.
+export const CONSENT_ACCEPTED = [CONSENT_VERSION, "2026-11-22"];
 export const PLANS = ["customer", "owner"];
 export const STATUSES = ["pending", "verified", "rejected", "suspended"];
 // How long things are kept (DPDP Rules 2025: logs of number exchange for 1 year).

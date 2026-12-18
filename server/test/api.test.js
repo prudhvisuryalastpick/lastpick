@@ -1582,6 +1582,17 @@ test("Andhra Pradesh and Telangana only: new shops elsewhere are refused", async
   assert.equal(extra.status, 200, "extra days from an admin: " + JSON.stringify(extra.data));
 });
 
+test("Terms: an older Play Store app can still accept its own Terms (and then see numbers); unknown versions are refused", async () => {
+  const c = client("customer");
+  const s = await c.post("/api/auth/signup", { email: "oldapp@test.lastpick.in", password: "longpassword", name: "Old App", phone: "9876500111" });
+  assert.equal(s.status, 200); c.token = s.data.token;
+  const oldDoc = (v) => { const docText = `LastPick Terms and Conditions\nVersion ${v}\n\n1. About these terms\nTest text.`; return { readFull: true, docText, docHash: createHash("sha256").update(docText).digest("hex") }; };
+  assert.equal((await c.post("/api/consent", { kind: "user", version: "2020-01-01", adult: true, items: ["account"], ...oldDoc("2020-01-01") })).status, 409);
+  const ok = await c.post("/api/consent", { kind: "user", version: "2026-11-22", adult: true, items: ["account"], ...oldDoc("2026-11-22") });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  assert.equal((await c.get("/api/me")).data.consentVersion, "2026-11-22");
+});
+
 test("Partner can change the town name; the map pin, pincode and state stay", async () => {
   const p = client("partner"); await p.login("owner@test.lastpick.in");
   const before = (await p.get("/api/business")).data;
