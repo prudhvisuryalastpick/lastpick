@@ -405,7 +405,7 @@ export const OFFER_PHOTOS_MAX = 6;
 
 // One optional photo per offer. The phone shrinks it first (a 4 MB photo becomes about 60 KB), then uploads the two
 // small pictures; the form keeps their references. Kept 7 days after the offer ends, so "Post again" reuses it.
-export function OfferPhotoPicker({ value, onChange, full: noMore, max = OFFER_PHOTOS_MAX }) {
+export function OfferPhotoPicker({ value, onChange, full: noMore, max = OFFER_PHOTOS_MAX, emptyLabel, emptyClass }) {
   const [step, setStep] = useState(null); // null | "shrinking" | "uploading"
   const [info, setInfo] = useState(null); // { original, saved }
   const [err, setErr] = useState("");
@@ -446,6 +446,7 @@ export function OfferPhotoPicker({ value, onChange, full: noMore, max = OFFER_PH
         </div>
       ) : (
         noMore ? <span className="hint">{max === 1 ? "One photo per offer." : `Up to ${max} photos in one offer.`}</span>
+          : emptyLabel ? input(emptyLabel, emptyClass)
           : <div className="ophoto empty">{input(<><Icon d="camera" size={16} /> Add photo <span className="muted small">(optional)</span></>, "btn sm line")}</div>
       )}
       {err && <div className="err small" role="alert">{err}</div>}
@@ -772,14 +773,17 @@ export function PostOffer() {
           <div className="banner ok" style={{ margin: 0 }}>⏱️<span>{lastBus ? <>Your offer stays live until the last bus leaves: <b>{whenText(lastBus)}</b> (in {hoursText(lastBus - now)}). Each route disappears when its bus leaves.</> : "Each route disappears when its bus leaves. Seats left can be changed later from My offers, free."}</span></div>
         </> : <>
         {isSale ? <SaleLines category={f.category} lists={lists} lines={lines} setLine={setLine} addLine={addLine} removeLine={removeLine} />
-          : freeText ? <>
-        {/* Other discounts: any kind of shop, so items are typed straight into the offer (nothing is saved; "Post again"
-            on My offers reuses a past offer) */}
-        <div className="fld"><label>What is on discount</label>
-          <TypeItem full={f.items.length + photoEntries.length >= maxItemsFor(f.category)} max={maxItemsFor(f.category)} onAdd={(n) => { if (!picked(n)) togglePick(n); }} />
-          <span className="hint">Type each item and tap Add, up to {maxItemsFor(f.category)} items. To use the same items again tomorrow, tap "Post again" on My offers.</span>
-        </div>
-        </> : <div className="fld"><label>{f.category === "stay" ? "Room types" : "Items"}</label>
+          : photoOnlyOk ? <>
+        {/* Two big buttons: send a photo (menu card, price list; no prices) or add an item with prices. Both can be mixed. */}
+        <AddChoice stay={f.category === "stay"} photos={f.photos || []} setPhotos={(fn) => setF((p) => ({ ...p, photos: fn(p.photos || []) }))}
+          photoRoom={Math.min(PHOTO_ONLY_MAX, maxItemsFor(f.category) - f.items.length)} photoFull={photoCount >= photosMaxFor(f.category)}
+          full={f.items.length + photoEntries.length >= maxItemsFor(f.category)} max={maxItemsFor(f.category)} hasItems={f.items.length > 0}
+          picker={freeText ? <TypeItem full={f.items.length + photoEntries.length >= maxItemsFor(f.category)} max={maxItemsFor(f.category)} onAdd={(n) => { if (!picked(n)) togglePick(n); }} />
+            : <ItemPicker options={f.category === "stay" ? (lists.items.stay || [])
+              : [...(myItems || []).map((x) => x.name).filter((n) => !(lists.items[listKey] || []).includes(n) && !(f.food === "veg" && isNonVeg(n))), ...(lists.items[listKey] || [])]}
+            allowOther={f.category !== "stay"} picked={f.items.map((x) => x.n)} full={f.items.length + photoEntries.length >= maxItemsFor(f.category)} max={maxItemsFor(f.category)} onAdd={(n) => { if (!picked(n)) togglePick(n); }} />} />
+        </>
+          : <div className="fld"><label>{f.category === "stay" ? "Room types" : "Items"}</label>
           <ItemPicker options={f.category === "stay" ? (lists.items.stay || [])
               : [...(myItems || []).map((x) => x.name).filter((n) => !(lists.items[listKey] || []).includes(n) && !(f.food === "veg" && isNonVeg(n))), ...(lists.items[listKey] || [])]}
             allowOther={f.category !== "stay"} picked={f.items.map((x) => x.n)} full={f.items.length + photoEntries.length >= maxItemsFor(f.category)} max={maxItemsFor(f.category)} onAdd={(n) => { if (!picked(n)) togglePick(n); }} />
@@ -805,8 +809,6 @@ export function PostOffer() {
           </div>
         </div>}
         {realPct != null && <div className="pctline">Best deal: <b>{realPct}% off</b> <span className="muted small">· customers see "Up to {realPct}% off"</span></div>}
-        {photoOnlyOk && <PhotoOnlySlots photos={f.photos || []} setPhotos={(fn) => setF((p) => ({ ...p, photos: fn(p.photos || []) }))}
-          room={Math.min(PHOTO_ONLY_MAX, maxItemsFor(f.category) - f.items.length)} photoFull={photoCount >= photosMaxFor(f.category)} />}
         {!isAds && <div className="fld"><label>{job ? "Show till" : "Offer ends at"}</label>
           <select value={choices.includes(f.hours) ? f.hours : "close"} onChange={(e) => set("hours", e.target.value)}>
             {choices.map((h) => <option key={h} value={h}>{h === "close" ? `${hourLabel(closeHour)}${allDay ? "" : " (closing time)"}` : hourLabel(Number(h.slice(1)))}</option>)}
@@ -878,21 +880,31 @@ function PickOrType({ value, options, onChange, max = 60, placeholder, pickLabel
 // Items for an offer, picked from the category's list (your own earlier "Other" items first); Other adds a typed one.
 // Photos with no prices (a menu card, price list or product photo): up to 2 an offer, in any category with photos.
 // No caption: the offer name says what it is; customers see "Photo 1", "Photo 2" and "Call for price".
-function PhotoOnlySlots({ photos, setPhotos, room, photoFull }) {
+function AddChoice({ stay, photos, setPhotos, photoRoom, photoFull, full, max, hasItems, picker }) {
+  const [adding, setAdding] = useState(false);
   const shown = photos.filter((x) => x.ph);
-  const canAdd = shown.length < room && !photoFull;
+  const canPhoto = !full && shown.length < photoRoom && !photoFull;
   return (
-    <div className="fld"><label>📷 Photos <span className="muted small">(optional, no price needed, up to {PHOTO_ONLY_MAX})</span></label>
-      <span className="hint" style={{ marginTop: 0 }}>Add a menu card, price list or product photo. You can post with only photos and the end time.</span>
-      <div className="pitems">
+    <div className="fld"><label>What are you offering today?</label>
+      <div className="addchoice">
+        {canPhoto
+          ? <OfferPhotoPicker value={null} onChange={(v) => { if (v) setPhotos((l) => [...l.filter((y) => y.ph), { ph: v }]); }}
+              emptyClass="acard" emptyLabel={<><span className="ac-ic" aria-hidden="true">📷</span><b>Send photos</b><span>Menu card, price list or product photos (up to {PHOTO_ONLY_MAX})</span><span className="ac-sub">No price needed</span></>} />
+          : <div className="acard is-full"><span className="ac-ic" aria-hidden="true">📷</span><b>{shown.length ? `${shown.length} photo${shown.length > 1 ? "s" : ""} added` : "Send photos"}</b><span>{full ? `${max} in total, the most` : `Up to ${PHOTO_ONLY_MAX} photos`}</span></div>}
+        <button type="button" className={"acard" + (adding || hasItems ? " on" : "")} disabled={full} onClick={() => setAdding(true)}>
+          <span className="ac-ic" aria-hidden="true">➕</span><b>{stay ? "Add room types" : "Add items"}</b><span>each with actual and offer price (up to {max})</span></button>
+      </div>
+      <span className="hint">Up to {max} in total (up to {PHOTO_ONLY_MAX} photos). You can post with only photos and the end time.</span>
+      {(adding || hasItems) && !full && <div style={{ marginTop: 8 }}>{picker}</div>}
+      {full && <div className="hint">You've added {max}, the most for one offer.</div>}
+      {shown.length > 0 && <div className="pitems" style={{ marginTop: 10 }}>
         {shown.map((x, i) => (
           <div className="pitem" key={x.ph.card || i}>
-            <div className="pin"><b>Photo {i + 1}</b><button type="button" className="ix" onClick={() => setPhotos((l) => l.filter((y) => y !== x))} aria-label={`Remove photo ${i + 1}`}><Icon d="x" size={16} stroke={2.4} /></button></div>
+            <div className="pin"><b>📷 Photo {i + 1} <span className="muted small">· no price</span></b><button type="button" className="ix" onClick={() => setPhotos((l) => l.filter((y) => y !== x))} aria-label={`Remove photo ${i + 1}`}><Icon d="x" size={16} stroke={2.4} /></button></div>
             <OfferPhotoPicker value={x.ph} onChange={(v) => setPhotos((l) => (v ? l.map((y) => (y === x ? { ...y, ph: v } : y)) : l.filter((y) => y !== x)))} />
           </div>
         ))}
-        {canAdd && <div className="pitem addslot"><OfferPhotoPicker value={null} onChange={(v) => { if (v) setPhotos((l) => [...l.filter((y) => y.ph), { ph: v }]); }} /></div>}
-      </div>
+      </div>}
     </div>
   );
 }

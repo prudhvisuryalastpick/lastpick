@@ -1641,3 +1641,16 @@ input.op.bad { border-color: #C0392B !important; background: #FDECEC !important;
 .nav.cust a svg { width: 24px; height: 24px; padding: 4px 16px; box-sizing: content-box; border-radius: 999px; transition: background .2s; }
 .nav.cust a.on svg { background: color-mix(in srgb, var(--nav-on) 12%, transparent); }
 .pitem.addslot { border-style: dashed; }
+
+/* Post offer: two big buttons, "Send a photo" (no price) and "Add an item" (with prices) */
+.addchoice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.addchoice .iphoto { display: contents; }
+.acard { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; min-height: 128px; padding: 14px 10px;
+  border: 2px dashed var(--line, #e3d6c8); border-radius: 18px; background: #fff; cursor: pointer; font: inherit; color: inherit; }
+.acard b { font-size: 16px; margin-top: 4px; }
+.acard span { font-size: 13px; color: var(--muted, #7a6a5e); }
+.acard .ac-ic { font-size: 30px; line-height: 1; color: inherit; }
+.acard .ac-sub { color: #1b7a4a; font-weight: 700; }
+.acard.on { border-style: solid; border-color: var(--brand, #e06d2a); }
+.acard.is-full, .acard:disabled { opacity: .55; cursor: default; }
+.addchoice .ophoto.busy { grid-column: 1; min-height: 128px; }
