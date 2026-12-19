@@ -1546,7 +1546,7 @@ test("other discounts (back in place of pet care): 3 posts a day, both prices, a
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", foodType: "veg", reason: "test done" })).status, 200);
 });
 
-test("photo-only items: up to 2 an offer in Food, Bakery, Other discounts and other shops, each with a photo; at least one priced item", async () => {
+test("photo-only items: up to 2 an offer in Food, Bakery, Other discounts and other shops, each with a photo (even with no priced item)", async () => {
   const a = client("admin"); await a.login("admin@test.lastpick.in");
   const o = client("partner"); await o.login("owner@test.lastpick.in");
   const me = (await o.get("/api/me")).data;
@@ -1564,8 +1564,11 @@ test("photo-only items: up to 2 an offer in Food, Bakery, Other discounts and ot
   const post = (items) => o.post("/api/owner/offers", { title: "Evening bakery offer", category: "bakery", items, endsAt: ends });
   const three = await post([priced, { n: "Cream bun", po: true, ph: ph1 }, { n: "Veg puff", po: true, ph: ph2 }, { n: "Cookies", po: true, ph: ph3 }]);
   assert.equal(three.status, 400); assert.match(three.data.error, /Up to 2 items/);
+  // photo-only items alone are fine too (no prices: 0 and 0, no % in the title)
   const allPhoto = await post([{ n: "Cream bun", po: true, ph: ph1 }, { n: "Veg puff", po: true, ph: ph2 }]);
-  assert.equal(allPhoto.status, 400); assert.match(allPhoto.data.error, /at least one item/);
+  assert.equal(allPhoto.status, 200, JSON.stringify(allPhoto.data));
+  const ap = (await o.get("/api/owner/offers")).data.find((x) => x.id === allPhoto.data.id);
+  assert.equal(ap.origPrice, 0); assert.equal(ap.price, 0); assert.doesNotMatch(ap.title, /%/);
   const noPic = await post([priced, { n: "Cream bun", po: true }]);
   assert.equal(noPic.status, 400); assert.match(noPic.data.error, /Cream bun: add a photo/);
   const ok = await post([priced, { n: "Cream bun", po: true, ph: ph1 }, { n: "Veg puff", po: true, ph: ph2 }, { n: "Cookies", a: 200, p: 150 }]);
@@ -1582,9 +1585,7 @@ test("photo-only items: up to 2 an offer in Food, Bakery, Other discounts and ot
   assert.equal(ads.status, 200, JSON.stringify(ads.data));
   const ads3 = await o.post("/api/owner/offers", { title: "Mobile covers offer", category: "ads", items: [{ n: "Mobile cover", a: 300, p: 200 }, { n: "Screen guard", po: true, ph: ph1 }, { n: "Charger", po: true, ph: ph2 }, { n: "Earphones", po: true, ph: ph3 }], endsAt: ends });
   assert.equal(ads3.status, 400); assert.match(ads3.data.error, /Up to 2 items/);
-  // a category without photos (bus tickets) can't have photo-only items
-  const { PHOTO_ONLY_CATEGORIES } = await import("../src/util.js");
-  assert.ok(!PHOTO_ONLY_CATEGORIES.includes("bus") && !PHOTO_ONLY_CATEGORIES.includes("rentals"));
+
   await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "end" });
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", foodType: "veg", reason: "test done" })).status, 200);
 });

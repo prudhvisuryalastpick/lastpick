@@ -114,4 +114,7 @@ export function hoursText(ms) {
 // An offer with several items has no single price: show "3 items · Up to 50% off" instead of the best item's price
 // (which looked like the price of the whole offer). One item: its own price.
 export const multiItem = (o) => (o?.items?.length || 0) > 1 && o.category !== "bus" && o.category !== "jobs";
-export const itemsSummary = (o) => `${o.items.length} items · Up to ${discount(o)}% off`;
+// an offer whose items are all photo only (no prices): "Call for price" instead of a % or ₹0
+export const allPhoto = (o) => (o?.items?.length || 0) > 0 && o.items.every((x) => x.po);
+export const itemsSummary = (o) => (allPhoto(o) ? `${o.items.length === 1 ? o.items[0].n : `${o.items.length} items`} · Call for price`
+  : discount(o) > 0 ? `${o.items.length} items · Up to ${discount(o)}% off` : `${o.items.length} items`);

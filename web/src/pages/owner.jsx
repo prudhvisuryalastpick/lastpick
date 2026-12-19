@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api/index.js";
 import { OwnerRentals } from "./rentals.jsx";
 import { ServedStates, BackButton, ShareCustomerApp, JoinedTicker, QualityNote, useLive, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp, VegMark, isNonVeg } from "../components.jsx";
-import { INDIAN_STATES, SERVED_STATES, servedPincode, postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_CATEGORIES, PHOTO_ONLY_MAX, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
+import { INDIAN_STATES, SERVED_STATES, servedPincode, postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_MAX, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
 import { RatingBadge } from "./reviews.jsx";
 import { Icon } from "../lib/icons.jsx";
 import { makeOfferPhoto, sizeText } from "../lib/image.js";
@@ -546,7 +546,8 @@ export function PostOffer() {
     const unit = itemOptions(cat).units[0];
     againRef.current = again;
     return { category: cat, emoji: "📦", title: again?.title || "", festival: again?.festival || "", start: "now", food: again?.foodType || "",
-      items: (again?.items || (again?.lines || []).map((x) => ({ n: x.n }))).map((x) => ({ ...row(x.n, x.qu || unit), ...(x.po ? { po: true } : {}), a: String(x.a ?? ""), p: String(x.p ?? ""), qn: x.qn || "", ...(x.ph ? { ph: x.ph } : {}) })), hours: "close",
+      items: (again?.items || (again?.lines || []).map((x) => ({ n: x.n }))).filter((x) => !x.po).map((x) => ({ ...row(x.n, x.qu || unit), a: String(x.a ?? ""), p: String(x.p ?? ""), qn: x.qn || "", ...(x.ph ? { ph: x.ph } : {}) })), hours: "close",
+      photos: (again?.items || []).filter((x) => x.po && x.ph).slice(0, PHOTO_ONLY_MAX).map((x) => ({ ph: x.ph })),
       lines: (again?.lines || []).map((x) => ({ n: x.n, b: x.b || "", t: x.t, d: String(x.d ?? "") })) };
   });
   const lists = useOfferLists();
@@ -617,13 +618,14 @@ export function PostOffer() {
   const [timeFor, setTimeFor] = useState(null); // which route's departure popup is open
   const busRoutes = routes.map((x) => ({ from: x.f.trim(), to: x.t.trim(), departs: departOf(x.time), seats: Math.round(Number(x.s)), a: Number(x.a), p: Number(x.p), raw: x }));
   const busFilled = busRoutes.filter((x) => x.from || x.to || x.raw.time || x.raw.a || x.raw.p);
-  const photoOnlyOk = PHOTO_ONLY_CATEGORIES.includes(f.category);
-  const items = f.items.map((x) => ({ n: x.n.trim(), po: photoOnlyOk && !!x.po, a: Number(x.a), p: Number(x.p), q: Number(x.qn) > 0 ? `${Number(x.qn)} ${x.qu || units[0]}` : "", ph: offerPhotoAllowed(f.category) ? x.ph || null : null, raw: x }));
-  const photoCount = items.filter((x) => x.ph).length;
-  const filled = items.filter((x) => x.n || x.po || x.raw.a !== "" || x.raw.p !== "");
-  const poCount = filled.filter((x) => x.po).length;
+  const photoOnlyOk = offerPhotoAllowed(f.category) && !isBus && !isSale; // every category with photos
+  const photoEntries = photoOnlyOk ? (f.photos || []).filter((x) => x.ph).map((x, i) => ({ n: `Photo ${i + 1}`, po: true, a: 0, p: 0, q: "", ph: x.ph, raw: { a: "", p: "" } })) : [];
+  const items = f.items.map((x) => ({ n: x.n.trim(), po: false, a: Number(x.a), p: Number(x.p), q: Number(x.qn) > 0 ? `${Number(x.qn)} ${x.qu || units[0]}` : "", ph: offerPhotoAllowed(f.category) ? x.ph || null : null, raw: x }));
+  const photoCount = items.filter((x) => x.ph).length + photoEntries.length;
+  const filled = [...items.filter((x) => x.n || x.raw.a !== "" || x.raw.p !== ""), ...photoEntries];
   const problems = [];
-  if (f.title.trim().length < 3) problems.push("an offer name");
+  const onlyPhotos = !isBus && !isSale && photoEntries.length > 0 && !items.some((x) => x.n || x.raw.a !== "" || x.raw.p !== "");
+  if (f.title.trim().length < 3 && !onlyPhotos) problems.push("an offer name");
   if (f.category === "food" && !f.food) problems.push("Veg or Non-veg");
   if (isBus) {
     if (!busFilled.length) problems.push("at least one route");
@@ -643,11 +645,10 @@ export function PostOffer() {
       if (x.n.trim().length < 2) problems.push(`what's on sale in line ${i + 1}`);
       else if (!fixed && !(Number(x.d) >= 1 && Number(x.d) <= 95)) problems.push(`a discount (1 to 95%) for ${x.n}`);
     });
-  } else if (!filled.length) problems.push(freeText ? "at least one item" : "at least one item from the list");
-  if (!isBus && !isSale && poCount && poCount === filled.length) problems.push("prices for at least one item");
+  } else if (!filled.length) problems.push(freeText ? "at least one item or photo" : "at least one item or photo");
   if (!isBus && !isSale) filled.forEach((x, i) => {
     if (x.n.length < 2) problems.push(`a name for item ${i + 1}`);
-    else if (x.po) { if (!x.ph) problems.push(`a photo for ${x.n}`); }
+    else if (x.po) { /* a photo entry: its photo is all it needs */ }
     else if (!(x.a > 0) || x.raw.p === "" || !(x.p >= 0)) problems.push(`both prices for ${x.n}`);
     else if (x.p >= x.a) problems.push(`an offer price for ${x.n} lower than its actual price`);
   });
@@ -664,7 +665,7 @@ export function PostOffer() {
 
   const preview = {
     id: "preview", businessId: business.id, business: { name: business.name, city: business.city, lat: business.lat, lng: business.lng },
-    title: f.title || "Your offer name", description: "", category: f.category, emoji: f.emoji, photoUrl: items.find((x) => x.ph)?.ph.cardUrl || null, festival: f.festival || null,
+    title: f.title || (photoEntries.length ? "Today's offer" : "Your offer name"), description: "", category: f.category, emoji: f.emoji, photoUrl: items.find((x) => x.ph)?.ph.cardUrl || null, festival: f.festival || null,
     items: isBus || isSale ? good : good.map(({ n, a, p, q, ph, po }) => ({ n, ...(po ? { po: true } : { a, p }), ...(q ? { q } : {}), ...(ph ? { img: ph.cardUrl, imgFull: ph.cardUrl } : {}) })),
     origPrice: orig || 0, price, quantity: "", endsAt: isBus ? (lastBus || now + 3600000) : isAds && adEnd ? adEnd : endsAtOf(f.hours) - Date.now() + now, status: "live",
   };
@@ -676,7 +677,7 @@ export function PostOffer() {
     setBusy(true); setErr("");
     try {
       await api.createOffer({
-        title: f.title.trim(), category: f.category, emoji: f.emoji,
+        title: f.title.trim().length >= 3 ? f.title.trim() : "Today's offer", category: f.category, emoji: f.emoji,
         ...(isBus
           ? { routes: busGood.map(({ from, to, departs, seats, a, p }) => ({ from, to, departs, seats, a, p })) }
           : { items: isSale ? good.map(({ n, b, t, d }) => ({ n, b, t, d })) : good.map(({ n, a, p, q, ph, po }) => ({ n, ...(po ? { po: true } : { a, p }), ...(q ? { q } : {}), ...(ph ? { ph: { card: ph.card, full: ph.full } } : {}) })), endsAt: isAds ? adEnd : endsAtOf(f.hours),
@@ -775,13 +776,13 @@ export function PostOffer() {
         {/* Other discounts: any kind of shop, so items are typed straight into the offer (nothing is saved; "Post again"
             on My offers reuses a past offer) */}
         <div className="fld"><label>What is on discount</label>
-          <TypeItem full={f.items.length >= maxItemsFor(f.category)} max={maxItemsFor(f.category)} onAdd={(n) => { if (!picked(n)) togglePick(n); }} />
+          <TypeItem full={f.items.length + photoEntries.length >= maxItemsFor(f.category)} max={maxItemsFor(f.category)} onAdd={(n) => { if (!picked(n)) togglePick(n); }} />
           <span className="hint">Type each item and tap Add, up to {maxItemsFor(f.category)} items. To use the same items again tomorrow, tap "Post again" on My offers.</span>
         </div>
         </> : <div className="fld"><label>{f.category === "stay" ? "Room types" : "Items"}</label>
           <ItemPicker options={f.category === "stay" ? (lists.items.stay || [])
               : [...(myItems || []).map((x) => x.name).filter((n) => !(lists.items[listKey] || []).includes(n) && !(f.food === "veg" && isNonVeg(n))), ...(lists.items[listKey] || [])]}
-            allowOther={f.category !== "stay"} picked={f.items.map((x) => x.n)} full={f.items.length >= maxItemsFor(f.category)} max={maxItemsFor(f.category)} onAdd={(n) => { if (!picked(n)) togglePick(n); }} />
+            allowOther={f.category !== "stay"} picked={f.items.map((x) => x.n)} full={f.items.length + photoEntries.length >= maxItemsFor(f.category)} max={maxItemsFor(f.category)} onAdd={(n) => { if (!picked(n)) togglePick(n); }} />
           <span className="hint">{f.category === "stay" ? "Pick each room type, then enter its prices and rooms left below." : `Pick each item, then enter its prices below. Up to ${maxItemsFor(f.category)} items.`}</span></div>}
         {!isSale && f.items.length > 0 && <div className="fld"><label>{f.category === "ads" ? "Actual price and discount price" : "Today's prices"}</label>
           {offerPhotoAllowed(f.category) && <div className="hint" style={{ margin: "-2px 0 8px" }}>{photosMaxFor(f.category) === 1 ? "📷 You can add one photo to this offer: your product, shop board or discount poster. No people's faces." : `📷 You can add a photo for each item (up to ${photosMaxFor(f.category)}). Real photos of the item only, no people's faces.`}</div>}
@@ -789,23 +790,23 @@ export function PostOffer() {
             {f.items.map((x, i) => (
               <div className="pitem" key={x.n}>
                 <div className="pin"><b>{x.n}</b><button type="button" className="ix" onClick={() => removeItem(i)} aria-label={`Remove ${x.n} from this offer`}><Icon d="x" size={16} stroke={2.4} /></button></div>
-                {photoOnlyOk && <label className="poswitch"><input type="checkbox" checked={!!x.po} disabled={!x.po && (poCount >= PHOTO_ONLY_MAX || f.items.filter((y) => !y.po).length <= 1)} onChange={(e) => setItem(i, "po", e.target.checked)} />
-                  <span>📷 Photo only, no price <small className="muted">({x.po ? "add a photo below" : poCount >= PHOTO_ONLY_MAX ? `up to ${PHOTO_ONLY_MAX} items` : f.items.filter((y) => !y.po).length <= 1 ? "keep prices on at least one item" : `up to ${PHOTO_ONLY_MAX} items an offer`})</small></span></label>}
-                {!x.po && <div className="pgrid">
+                <div className="pgrid">
                   <label>Actual ₹<input type="number" min="1" inputMode="numeric" value={x.a} onChange={(e) => setItem(i, "a", e.target.value)} placeholder="400" /></label>
                   <label>Offer ₹<input className={"op" + (priceBad(x) ? " bad" : "")} type="number" min="0" max={Number(x.a) > 0 ? Number(x.a) - 1 : undefined} inputMode="numeric" value={x.p} onChange={(e) => setItem(i, "p", e.target.value)} placeholder="200" aria-invalid={priceBad(x) || undefined} /></label>
                   <label>Quantity<input type="number" min="1" inputMode="numeric" value={x.qn} onChange={(e) => setItem(i, "qn", e.target.value)} placeholder="Optional" /></label>
-                </div>}
-                {!x.po && priceBad(x) && <div className="pricebad" role="alert">Offer price must be lower than the actual price (₹{Number(x.a)}).</div>}
+                </div>
+                {priceBad(x) && <div className="pricebad" role="alert">Offer price must be lower than the actual price (₹{Number(x.a)}).</div>}
                 {offerPhotoAllowed(f.category) && <OfferPhotoPicker value={x.ph || null} onChange={(v) => setItem(i, "ph", v)} full={!x.ph && photoCount >= photosMaxFor(f.category)} max={photosMaxFor(f.category)} />}
-                {!x.po && units.length > 1 && <div className="chips wrap" style={{ marginTop: 6 }}>{units.map((u) => (
+                {units.length > 1 && <div className="chips wrap" style={{ marginTop: 6 }}>{units.map((u) => (
                   <button key={u} type="button" className={"chip small " + ((x.qu || units[0]) === u ? "on" : "")} aria-pressed={(x.qu || units[0]) === u} onClick={() => setItem(i, "qu", u)}>{u}</button>))}</div>}
-                {!x.po && Number(x.qn) > 0 && <div className="hint">Customers see "{Number(x.qn)} {x.qu || units[0]} left"</div>}
+                {Number(x.qn) > 0 && <div className="hint">Customers see "{Number(x.qn)} {x.qu || units[0]} left"</div>}
               </div>
             ))}
           </div>
         </div>}
         {realPct != null && <div className="pctline">Best deal: <b>{realPct}% off</b> <span className="muted small">· customers see "Up to {realPct}% off"</span></div>}
+        {photoOnlyOk && <PhotoOnlySlots photos={f.photos || []} setPhotos={(fn) => setF((p) => ({ ...p, photos: fn(p.photos || []) }))}
+          room={Math.min(PHOTO_ONLY_MAX, maxItemsFor(f.category) - f.items.length)} photoFull={photoCount >= photosMaxFor(f.category)} />}
         {!isAds && <div className="fld"><label>{job ? "Show till" : "Offer ends at"}</label>
           <select value={choices.includes(f.hours) ? f.hours : "close"} onChange={(e) => set("hours", e.target.value)}>
             {choices.map((h) => <option key={h} value={h}>{h === "close" ? `${hourLabel(closeHour)}${allDay ? "" : " (closing time)"}` : hourLabel(Number(h.slice(1)))}</option>)}
@@ -875,6 +876,27 @@ function PickOrType({ value, options, onChange, max = 60, placeholder, pickLabel
 }
 
 // Items for an offer, picked from the category's list (your own earlier "Other" items first); Other adds a typed one.
+// Photos with no prices (a menu card, price list or product photo): up to 2 an offer, in any category with photos.
+// No caption: the offer name says what it is; customers see "Photo 1", "Photo 2" and "Call for price".
+function PhotoOnlySlots({ photos, setPhotos, room, photoFull }) {
+  const shown = photos.filter((x) => x.ph);
+  const canAdd = shown.length < room && !photoFull;
+  return (
+    <div className="fld"><label>📷 Photos <span className="muted small">(optional, no price needed, up to {PHOTO_ONLY_MAX})</span></label>
+      <span className="hint" style={{ marginTop: 0 }}>Add a menu card, price list or product photo. You can post with only photos and the end time.</span>
+      <div className="pitems">
+        {shown.map((x, i) => (
+          <div className="pitem" key={x.ph.card || i}>
+            <div className="pin"><b>Photo {i + 1}</b><button type="button" className="ix" onClick={() => setPhotos((l) => l.filter((y) => y !== x))} aria-label={`Remove photo ${i + 1}`}><Icon d="x" size={16} stroke={2.4} /></button></div>
+            <OfferPhotoPicker value={x.ph} onChange={(v) => setPhotos((l) => (v ? l.map((y) => (y === x ? { ...y, ph: v } : y)) : l.filter((y) => y !== x)))} />
+          </div>
+        ))}
+        {canAdd && <div className="pitem addslot"><OfferPhotoPicker value={null} onChange={(v) => { if (v) setPhotos((l) => [...l.filter((y) => y.ph), { ph: v }]); }} /></div>}
+      </div>
+    </div>
+  );
+}
+
 // Photo-only items go in the 1st and 3rd places (photo, priced, photo, then the other priced items), so the offer
 // opens with a picture; the posted offer keeps this order everywhere customers see it.
 export const photoOnlyFirst = (list) => {

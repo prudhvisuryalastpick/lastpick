@@ -9,7 +9,7 @@ import { limit } from "../ratelimit.js";
 import { olderHistoryCsv } from "../history.js";
 import { CHANGE_FIELDS, audit, mapBusiness, mapChangeRequest, mapOffer, mapReview, needConsent, offerSelect } from "../shared.js";
 import {
-  POSTING_HOURS, closingTimeIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_CATEGORIES, PHOTO_ONLY_MAX, postsPerDay, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
+  POSTING_HOURS, closingTimeIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_MAX, postsPerDay, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
 } from "../util.js";
 import { locateShop } from "../geocode.js";
 import { newKey, offerPhotoUrl, saveFile } from "../storage.js";
@@ -277,9 +277,8 @@ export function partnerRoutes(r) {
     const photoOnly = items.filter((it) => it.po);
     if (photoOnly.length) {
       const cat0 = normCategory(d.category || b.categories?.[0] || b.category || "ads");
-      if (!PHOTO_ONLY_CATEGORIES.includes(cat0)) throw bad("Every item needs an actual price and an offer price");
+      if (!OFFER_PHOTO_CATEGORIES(cat0)) throw bad("Every item needs an actual price and an offer price");
       if (photoOnly.length > PHOTO_ONLY_MAX) throw bad(`Up to ${PHOTO_ONLY_MAX} items can be photo only (no price). Add prices to the others.`);
-      if (photoOnly.length === items.length) throw bad("Add prices to at least one item. Up to 2 items can be photo only.");
       const noPic = photoOnly.find((it) => !it.ph);
       if (noPic) throw bad(`${noPic.n || "An item"}: add a photo, or enter its prices`);
     }
@@ -290,7 +289,9 @@ export function partnerRoutes(r) {
       if (!(it.a > 0) || !(it.p >= 0) || !(it.p < it.a) || it.a > 1e9) throw bad(`${it.n}: the offer price must be lower than the actual price`);
     }
     const best = items.filter((it) => !it.po).reduce((m, it) => (!m || 1 - it.p / it.a > 1 - m.p / m.a ? it : m), null);
-    const origPrice = best ? best.a : Number(d.origPrice), price = best ? best.p : Number(d.price);
+    // an offer of photo-only items has no prices at all (0 and 0; customers see "Call for price")
+    const allPhoto = items.length > 0 && photoOnly.length === items.length;
+    const origPrice = best ? best.a : allPhoto ? 0 : Number(d.origPrice), price = best ? best.p : allPhoto ? 0 : Number(d.price);
     // every end time is on the hour or half hour, and nothing runs past today (12 midnight; most shops 11 PM).
     // An older app may send a length of time ("6 hours"): it is rounded up to the half hour and kept within today.
     let endsAt = Number(d.endsAt);
@@ -322,7 +323,7 @@ export function partnerRoutes(r) {
     if (!allDay && !postingOpen()) throw precondition(`Posting is open from ${POSTING_HOURS.from} AM to 11 PM (India time). Please post again at ${POSTING_HOURS.from} AM.`);
     if (hiring) {
       if (!(price > 0) || price > 1e7) throw bad("Enter the pay for this job");
-    } else {
+    } else if (!allPhoto) {
       // offers and discounts only: the offer price must be lower than the normal price
       if (!(origPrice > 0) || !(price >= 0) || !(price < origPrice) || origPrice > 1e9) throw bad("Offer price must be lower than the normal price");
       // the % in the title is always the real discount, worked out from the prices
@@ -374,7 +375,7 @@ export function partnerRoutes(r) {
         `INSERT INTO offers (owner_id, title, description, category, emoji, photo_thumb, has_photo, orig_price, price, quantity, ends_at, flags, items, festival, starts_at, status, photo_ref)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`,
         [u.id, title, str(d.description, 1000), category, str(d.emoji, 8) || "📦", photoThumb, !!photoRef, hiring ? price : origPrice, price, str(d.quantity, 60),
-          new Date(endsAt), [...(!hiring && 1 - price / origPrice >= 0.9 ? ["very-high-discount"] : []), ...(adPlan ? ["plan-ad"] : []), ...(foodType ? [foodType] : [])], JSON.stringify(items),
+          new Date(endsAt), [...(!hiring && !allPhoto && 1 - price / origPrice >= 0.9 ? ["very-high-discount"] : []), ...(adPlan ? ["plan-ad"] : []), ...(foodType ? [foodType] : [])], JSON.stringify(items),
           festival, startsAt ? new Date(startsAt) : null, startsAt ? "scheduled" : "live", photoRef]);
       if (photo) await c.query("INSERT INTO offer_photos (offer_id, data) VALUES ($1, $2)", [rows[0].id, photo]);
       return { id: rows[0].id, postsLeftToday: adPlan ? 0 : perDay - today - 1, ...(adPlan ? { endsAt } : {}) };

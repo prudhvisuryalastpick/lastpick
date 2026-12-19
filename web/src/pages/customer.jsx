@@ -8,7 +8,7 @@ import { RefreshButton, ServedStates, LocationHelp, copyText, shareAnywhere, use
 import { APP_NAME, CATEGORIES, IS_CUSTOMER_APP, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, PARTNER_URL, PLANS, PLAY_URLS, REPORT_REASONS, categoryOf, cityKey } from "../lib/config.js";
 import { HOME_TILES, Icon, catStyle } from "../lib/icons.jsx";
 import { RatingBadge, ReviewSheet, ReviewsBlock } from "./reviews.jsx";
-import { ago, clockIST, day, daysLeft, discount, itemsSummary, multiItem, hoursText, distanceKm, errText, isJob, kmText, prettyPhone, rupee, telLink, timeLeft, typePhone, validPhone, waLink } from "../lib/format.js";
+import { ago, allPhoto, clockIST, day, daysLeft, discount, itemsSummary, multiItem, hoursText, distanceKm, errText, isJob, kmText, prettyPhone, rupee, telLink, timeLeft, typePhone, validPhone, waLink } from "../lib/format.js";
 import { navigate, useApp, useNow } from "../state.jsx";
 import { placeLabel } from "../lib/address.js";
 import { saleTypeOf } from "../lib/offerlists.js";
@@ -308,7 +308,7 @@ function Featured({ offers }) {
         </div>
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-        <span style={{ fontSize: 13, opacity: .95 }}>{multiItem(o) ? <b style={{ fontSize: 15 }}>{itemsSummary(o)}</b> : <><b style={{ fontSize: 16 }}>{o.price === 0 ? "Free" : rupee(o.price)}</b> {o.origPrice > o.price && <s style={{ opacity: .7 }}>{rupee(o.origPrice)}</s>}</>} · ends in <LiveTimer end={o.endsAt} /></span>
+        <span style={{ fontSize: 13, opacity: .95 }}>{multiItem(o) || allPhoto(o) ? <b style={{ fontSize: 15 }}>{itemsSummary(o)}</b> : <><b style={{ fontSize: 16 }}>{o.price === 0 ? "Free" : rupee(o.price)}</b> {o.origPrice > o.price && <s style={{ opacity: .7 }}>{rupee(o.origPrice)}</s>}</>} · ends in <LiveTimer end={o.endsAt} /></span>
         <span className="go" style={{ color: bg }}>See deal</span>
       </div>
       {offers.length > 1 && <div className="dots" onClick={(e) => e.preventDefault()}>{offers.map((x, k) => <button key={x.id} className={k === i % offers.length ? "on" : ""} aria-label={`Banner ${k + 1}`} onClick={(e) => { e.preventDefault(); setI(k); }} />)}</div>}
@@ -342,7 +342,7 @@ function MiniRail({ title, icon, color, items, action, onAction }) {
             <span className="mb">
               <b className="tt">{o.title}</b>
               <span className="w">{o.business?.name}{km != null && km < 100 ? " · " + kmText(km) : ""}</span>
-              <span className="pr">{multiItem(o) ? <b>{itemsSummary(o)}</b> : <><b>{o.price === 0 ? "Free" : rupee(o.price)}</b> {o.origPrice > o.price && <s>{rupee(o.origPrice)}</s>}</>}</span>
+              <span className="pr">{multiItem(o) || allPhoto(o) ? <b>{itemsSummary(o)}</b> : <><b>{o.price === 0 ? "Free" : rupee(o.price)}</b> {o.origPrice > o.price && <s>{rupee(o.origPrice)}</s>}</>}</span>
             </span>
           </a>
         );

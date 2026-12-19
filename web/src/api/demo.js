@@ -530,9 +530,11 @@ export const api = {
     }
     const its = Array.isArray(o.items) ? o.items.filter((x) => x.a > 0 && x.p >= 0 && x.p < x.a) : [];
     if (its.length) { const best = its.reduce((m, x) => (1 - x.p / x.a > 1 - m.p / m.a ? x : m)); o = { ...o, origPrice: best.a, price: best.p }; }
+    const allPhotoItems = Array.isArray(o.items) && o.items.length > 0 && o.items.every((x) => x.po);
+    if (allPhotoItems) o = { ...o, origPrice: 0, price: 0 };
     if (o.category === "jobs") {
       if (!(o.price > 0)) throw new Error("Enter the pay for this opening");
-    } else {
+    } else if (!allPhotoItems) {
       if (!(o.price < o.origPrice)) throw new Error("Offer price must be lower than the normal price");
       o = { ...o, title: fixTitlePercent(o.title, Math.round((1 - o.price / o.origPrice) * 100)) };
     }
@@ -548,7 +550,7 @@ export const api = {
     const firstPh = (o.items || []).find((it) => it.ph)?.ph;
     db.offers.push({ id, businessId: b.id, foodType: o.foodType || null, title: o.title, description: o.description, category: o.category, emoji: o.emoji, photoUrl: firstPh ? window.__demoPhotos?.[firstPh.card] || null : null,
       hasPhoto: !!firstPh, items: demoItems, origPrice: o.origPrice, price: o.price, quantity: o.quantity, endsAt: o.endsAt, status: "live", views: 0, createdAt: Date.now(),
-      flags: o.category !== "jobs" && 1 - o.price / o.origPrice >= 0.9 ? ["very-high-discount"] : [] });
+      flags: o.category !== "jobs" && !allPhotoItems && 1 - o.price / o.origPrice >= 0.9 ? ["very-high-discount"] : [] });
     if (firstPh && window.__demoPhotos?.[firstPh.full]) { db.photos = db.photos || {}; db.photos[id] = window.__demoPhotos[firstPh.full]; }
     save(db);
   },
