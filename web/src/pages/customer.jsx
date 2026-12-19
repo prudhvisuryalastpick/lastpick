@@ -519,10 +519,10 @@ function OfferInner({ id }) {
             ? <div className="oi" key={i}><span>{it.n}{it.b && <em className="qleft">{it.b}</em>}</span><span><b>{saleTypeOf(it.t).text(it.d)}</b></span></div>
             : <div className={"oi" + (it.img ? " withimg" : "")} key={i}>
                 {it.img && <button type="button" className="oimg" onClick={() => setBig(it)} aria-label={`See photo of ${it.n}`}><img src={it.img} alt="" loading="lazy" /></button>}
-                <span>{it.n}{it.q && <em className="qleft">{it.q} left</em>}</span><span><s>{rupee(it.a)}</s><b>{rupee(it.p)}</b><small>{Math.round((1 - it.p / it.a) * 100)}% off</small></span></div>
+                <span>{it.n}{it.q && <em className="qleft">{it.q} left</em>}</span>{it.po ? <span className="muted small">📷 Call for price</span> : <span><s>{rupee(it.a)}</s><b>{rupee(it.p)}</b><small>{Math.round((1 - it.p / it.a) * 100)}% off</small></span>}</div>
         ))}</div>}
         {big && <div className="photoview" role="dialog" aria-label={`Photo of ${big.n}`} onClick={() => setBig(null)}>
-          <img src={big.imgFull || big.img} alt={big.n} /><div className="pv-cap">{big.n} · <s>{rupee(big.a)}</s> <b>{rupee(big.p)}</b></div>
+          <img src={big.imgFull || big.img} alt={big.n} /><div className="pv-cap">{big.n}{big.po ? " · call for price" : <> · <s>{rupee(big.a)}</s> <b>{rupee(big.p)}</b></>}</div>
           <button type="button" className="pv-x" aria-label="Close">✕</button></div>}
         <OfferQuote offer={offer} big />
 

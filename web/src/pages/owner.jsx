@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api/index.js";
 import { OwnerRentals } from "./rentals.jsx";
 import { ServedStates, BackButton, ShareCustomerApp, JoinedTicker, QualityNote, useLive, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp, VegMark, isNonVeg } from "../components.jsx";
-import { INDIAN_STATES, SERVED_STATES, servedPincode, postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
+import { INDIAN_STATES, SERVED_STATES, servedPincode, postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_CATEGORIES, PHOTO_ONLY_MAX, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
 import { RatingBadge } from "./reviews.jsx";
 import { Icon } from "../lib/icons.jsx";
 import { makeOfferPhoto, sizeText } from "../lib/image.js";
@@ -282,7 +282,7 @@ export function againFrom(o) {
   if (o.category === "bus") return { ...base, routes: list.filter((x) => x.f && x.t).map((x) => ({ f: x.f, t: x.t, time: x.d ? istHHMM(x.d) : "", s: x.s ? String(x.s) : "", a: String(x.a ?? ""), p: String(x.p ?? "") })) };
   const lines = list.filter((x) => x.t && x.d != null && !x.f).map((x) => ({ n: x.n, b: x.b || "", t: x.t, d: String(x.d ?? "") }));
   if (lines.length) return { ...base, lines };
-  const items = list.map((x) => { const q = /^(\d+)\s+(.+)$/.exec(x.q || ""); const ph = photoOf(x); return { n: x.n, a: String(x.a ?? ""), p: String(x.p ?? ""), ...(q ? { qn: q[1], qu: q[2] } : {}), ...(ph ? { ph: { card: ph.card, full: ph.full, cardUrl: ph.cardUrl } } : {}) }; });
+  const items = list.map((x) => { const q = /^(\d+)\s+(.+)$/.exec(x.q || ""); const ph = photoOf(x); return { n: x.n, ...(x.po ? { po: true } : {}), a: String(x.a ?? ""), p: String(x.p ?? ""), ...(q ? { qn: q[1], qu: q[2] } : {}), ...(ph ? { ph: { card: ph.card, full: ph.full, cardUrl: ph.cardUrl } } : {}) }; });
   return { ...base, items: items.length ? items : [{ n: o.title, a: String(o.origPrice ?? ""), p: String(o.price ?? "") }] };
 }
 
@@ -318,7 +318,7 @@ export function OwnerOffers() {
             <div className="item" key={o.id}>
               <OfferImage offer={o} className="ic" />
               <div className="grow"><b style={{ fontSize: 14 }}>{o.title}</b>
-                <div className="muted small oneline">{o.items?.length ? o.items.map((it) => `${it.n} ${it.a}>${it.p}`).join("; ") : `${rupee(o.price)} (was ${rupee(o.origPrice)})`} · seen by {o.views || 0}</div>
+                <div className="muted small oneline">{o.items?.length ? o.items.map((it) => (it.po ? `${it.n} (photo)` : `${it.n} ${it.a}>${it.p}`)).join("; ") : `${rupee(o.price)} (was ${rupee(o.origPrice)})`} · seen by {o.views || 0}</div>
                 <div className="muted small">{o.status === "removed" ? "Removed by LastPick for breaking the rules" : `Ended ${day(Math.min(o.endsAt, now))}`}</div></div>
               {o.status === "removed" ? <span className="pill p-mute">Removed</span> : <button className="btn sm line" onClick={() => postAgain(o)}>Post again</button>}
             </div>
@@ -400,7 +400,7 @@ export const offerPhotoAllowed = (cat) => !!cat && !["bus", "rentals"].includes(
 const TITLE_MAX = 60, ITEM_MAX = 40;
 const Counter = ({ n, max }) => <div className={"small " + (n >= max ? "" : "muted")} style={{ textAlign: "right", marginTop: 2, color: n >= max ? "var(--warn)" : undefined }}>{n}/{max}{n >= max ? " · that's the limit" : ""}</div>;
 export const maxItemsFor = (cat) => (cat === "pets" ? PETS_MAX_ITEMS : MAX_ITEMS); // 6 items an offer (hotels 6 rooms, Pet care 3)
-export const photosMaxFor = (cat) => (cat === "ads" ? 1 : cat === "pets" ? 3 : OFFER_PHOTOS_MAX); // Other discounts: one photo an offer
+export const photosMaxFor = (cat) => (cat === "pets" ? 3 : OFFER_PHOTOS_MAX); // a photo for each item, up to 6 (Other discounts too); Pet care 3
 export const OFFER_PHOTOS_MAX = 6;
 
 // One optional photo per offer. The phone shrinks it first (a 4 MB photo becomes about 60 KB), then uploads the two
@@ -546,7 +546,7 @@ export function PostOffer() {
     const unit = itemOptions(cat).units[0];
     againRef.current = again;
     return { category: cat, emoji: "📦", title: again?.title || "", festival: again?.festival || "", start: "now", food: again?.foodType || "",
-      items: (again?.items || (again?.lines || []).map((x) => ({ n: x.n }))).map((x) => ({ ...row(x.n, x.qu || unit), a: String(x.a ?? ""), p: String(x.p ?? ""), qn: x.qn || "", ...(x.ph ? { ph: x.ph } : {}) })), hours: "close",
+      items: (again?.items || (again?.lines || []).map((x) => ({ n: x.n }))).map((x) => ({ ...row(x.n, x.qu || unit), ...(x.po ? { po: true } : {}), a: String(x.a ?? ""), p: String(x.p ?? ""), qn: x.qn || "", ...(x.ph ? { ph: x.ph } : {}) })), hours: "close",
       lines: (again?.lines || []).map((x) => ({ n: x.n, b: x.b || "", t: x.t, d: String(x.d ?? "") })) };
   });
   const lists = useOfferLists();
@@ -564,7 +564,6 @@ export function PostOffer() {
   const removeLine = (i) => setF((p) => { const l = (p.lines || []).filter((_, j) => j !== i); return { ...p, lines: l.length ? l : [blankLine()] }; });
   const [myItems, setMyItems] = useState(null);
   useEffect(() => { api.myItems().then(setMyItems).catch(() => setMyItems([])); }, []);
-  const [adding, setAdding] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [checkOpen, setCheckOpen] = useState(false);
   const units = itemOptions(f.category).units;
@@ -618,9 +617,11 @@ export function PostOffer() {
   const [timeFor, setTimeFor] = useState(null); // which route's departure popup is open
   const busRoutes = routes.map((x) => ({ from: x.f.trim(), to: x.t.trim(), departs: departOf(x.time), seats: Math.round(Number(x.s)), a: Number(x.a), p: Number(x.p), raw: x }));
   const busFilled = busRoutes.filter((x) => x.from || x.to || x.raw.time || x.raw.a || x.raw.p);
-  const items = f.items.map((x) => ({ n: x.n.trim(), a: Number(x.a), p: Number(x.p), q: Number(x.qn) > 0 ? `${Number(x.qn)} ${x.qu || units[0]}` : "", ph: offerPhotoAllowed(f.category) ? x.ph || null : null, raw: x }));
+  const photoOnlyOk = PHOTO_ONLY_CATEGORIES.includes(f.category);
+  const items = f.items.map((x) => ({ n: x.n.trim(), po: photoOnlyOk && !!x.po, a: Number(x.a), p: Number(x.p), q: Number(x.qn) > 0 ? `${Number(x.qn)} ${x.qu || units[0]}` : "", ph: offerPhotoAllowed(f.category) ? x.ph || null : null, raw: x }));
   const photoCount = items.filter((x) => x.ph).length;
-  const filled = items.filter((x) => x.n || x.raw.a !== "" || x.raw.p !== "");
+  const filled = items.filter((x) => x.n || x.po || x.raw.a !== "" || x.raw.p !== "");
+  const poCount = filled.filter((x) => x.po).length;
   const problems = [];
   if (f.title.trim().length < 3) problems.push("an offer name");
   if (f.category === "food" && !f.food) problems.push("Veg or Non-veg");
@@ -643,8 +644,10 @@ export function PostOffer() {
       else if (!fixed && !(Number(x.d) >= 1 && Number(x.d) <= 95)) problems.push(`a discount (1 to 95%) for ${x.n}`);
     });
   } else if (!filled.length) problems.push(freeText ? "at least one item" : "at least one item from the list");
+  if (!isBus && !isSale && poCount && poCount === filled.length) problems.push("prices for at least one item");
   if (!isBus && !isSale) filled.forEach((x, i) => {
     if (x.n.length < 2) problems.push(`a name for item ${i + 1}`);
+    else if (x.po) { if (!x.ph) problems.push(`a photo for ${x.n}`); }
     else if (!(x.a > 0) || x.raw.p === "" || !(x.p >= 0)) problems.push(`both prices for ${x.n}`);
     else if (x.p >= x.a) problems.push(`an offer price for ${x.n} lower than its actual price`);
   });
@@ -654,15 +657,15 @@ export function PostOffer() {
     .map((x) => { const d = saleTypeOf(x.t).fixed ?? Math.round(Number(x.d)); return { n: x.n.trim(), b: x.b.trim(), t: x.t, d, a: 100, p: 100 - d }; });
   const good = isSale ? saleGood : isBus
     ? busGood.map((x) => ({ n: `${x.from} to ${x.to} ${clockIST(x.departs)}`, a: x.a, p: x.p, q: `${x.seats} seats`, f: x.from, t: x.to, d: x.departs, s: x.seats }))
-    : filled.filter((x) => x.n.length >= 2 && x.a > 0 && x.p >= 0 && x.p < x.a);
-  const best = good.reduce((m, x) => (!m || 1 - x.p / x.a > 1 - m.p / m.a ? x : m), null);
+    : photoOnlyFirst(filled.filter((x) => x.n.length >= 2 && (x.po ? !!x.ph : x.a > 0 && x.p >= 0 && x.p < x.a)));
+  const best = good.filter((x) => !x.po).reduce((m, x) => (!m || 1 - x.p / x.a > 1 - m.p / m.a ? x : m), null);
   const orig = best ? best.a : 0, price = best ? best.p : null;
   const realPct = best ? Math.round((1 - best.p / best.a) * 100) : null;
 
   const preview = {
     id: "preview", businessId: business.id, business: { name: business.name, city: business.city, lat: business.lat, lng: business.lng },
     title: f.title || "Your offer name", description: "", category: f.category, emoji: f.emoji, photoUrl: items.find((x) => x.ph)?.ph.cardUrl || null, festival: f.festival || null,
-    items: isBus || isSale ? good : good.map(({ n, a, p, q, ph }) => ({ n, a, p, ...(q ? { q } : {}), ...(ph ? { img: ph.cardUrl, imgFull: ph.cardUrl } : {}) })),
+    items: isBus || isSale ? good : good.map(({ n, a, p, q, ph, po }) => ({ n, ...(po ? { po: true } : { a, p }), ...(q ? { q } : {}), ...(ph ? { img: ph.cardUrl, imgFull: ph.cardUrl } : {}) })),
     origPrice: orig || 0, price, quantity: "", endsAt: isBus ? (lastBus || now + 3600000) : isAds && adEnd ? adEnd : endsAtOf(f.hours) - Date.now() + now, status: "live",
   };
 
@@ -676,7 +679,7 @@ export function PostOffer() {
         title: f.title.trim(), category: f.category, emoji: f.emoji,
         ...(isBus
           ? { routes: busGood.map(({ from, to, departs, seats, a, p }) => ({ from, to, departs, seats, a, p })) }
-          : { items: isSale ? good.map(({ n, b, t, d }) => ({ n, b, t, d })) : good.map(({ n, a, p, q, ph }) => ({ n, a, p, ...(q ? { q } : {}), ...(ph ? { ph: { card: ph.card, full: ph.full } } : {}) })), endsAt: isAds ? adEnd : endsAtOf(f.hours),
+          : { items: isSale ? good.map(({ n, b, t, d }) => ({ n, b, t, d })) : good.map(({ n, a, p, q, ph, po }) => ({ n, ...(po ? { po: true } : { a, p }), ...(q ? { q } : {}), ...(ph ? { ph: { card: ph.card, full: ph.full } } : {}) })), endsAt: isAds ? adEnd : endsAtOf(f.hours),
             ...(startsAt ? { startsAt } : {}) }),
         ...(f.festival ? { festival: f.festival } : {}),
         ...(f.category === "food" ? { foodType: f.food } : {}),
@@ -769,14 +772,11 @@ export function PostOffer() {
         </> : <>
         {isSale ? <SaleLines category={f.category} lists={lists} lines={lines} setLine={setLine} addLine={addLine} removeLine={removeLine} />
           : freeText ? <>
-        <div className="fld"><label>{f.category === "ads" ? "What is on discount" : "My items"} <a className="link small" href="#/owner/items" style={{ float: "right", fontWeight: 600 }}>Manage</a></label>
-          {myItems == null ? <Spinner /> : myItems.length
-            ? <div className="chips wrap" aria-label="Pick items from My items">{myItems.map((it) => (
-                <button key={it.id} type="button" className={"chip " + (picked(it.name) ? "on" : "")} aria-pressed={picked(it.name)} onClick={() => togglePick(it.name)}>{picked(it.name) ? "✓ " : "+ "}{it.name}</button>))}</div>
-            : <span className="hint">No items yet. Add your items below once; next time you just pick them.</span>}
-          {adding
-            ? <div className="card" style={{ marginTop: 8 }}><NewItemForm category={f.category} onAdded={(it) => { setMyItems((l) => [it, ...(l || []).filter((x) => x.id !== it.id)]); if (!picked(it.name)) togglePick(it.name); setAdding(false); }} onCancel={() => setAdding(false)} /></div>
-            : <button type="button" className="chip" style={{ marginTop: 8, alignSelf: "flex-start" }} onClick={() => setAdding(true)}>+ Add a new item</button>}
+        {/* Other discounts: any kind of shop, so items are typed straight into the offer (nothing is saved; "Post again"
+            on My offers reuses a past offer) */}
+        <div className="fld"><label>What is on discount</label>
+          <TypeItem full={f.items.length >= maxItemsFor(f.category)} max={maxItemsFor(f.category)} onAdd={(n) => { if (!picked(n)) togglePick(n); }} />
+          <span className="hint">Type each item and tap Add, up to {maxItemsFor(f.category)} items. To use the same items again tomorrow, tap "Post again" on My offers.</span>
         </div>
         </> : <div className="fld"><label>{f.category === "stay" ? "Room types" : "Items"}</label>
           <ItemPicker options={f.category === "stay" ? (lists.items.stay || [])
@@ -789,16 +789,18 @@ export function PostOffer() {
             {f.items.map((x, i) => (
               <div className="pitem" key={x.n}>
                 <div className="pin"><b>{x.n}</b><button type="button" className="ix" onClick={() => removeItem(i)} aria-label={`Remove ${x.n} from this offer`}><Icon d="x" size={16} stroke={2.4} /></button></div>
-                <div className="pgrid">
+                {photoOnlyOk && <label className="poswitch"><input type="checkbox" checked={!!x.po} disabled={!x.po && (poCount >= PHOTO_ONLY_MAX || f.items.filter((y) => !y.po).length <= 1)} onChange={(e) => setItem(i, "po", e.target.checked)} />
+                  <span>📷 Photo only, no price <small className="muted">({x.po ? "add a photo below" : poCount >= PHOTO_ONLY_MAX ? `up to ${PHOTO_ONLY_MAX} items` : f.items.filter((y) => !y.po).length <= 1 ? "keep prices on at least one item" : `up to ${PHOTO_ONLY_MAX} items an offer`})</small></span></label>}
+                {!x.po && <div className="pgrid">
                   <label>Actual ₹<input type="number" min="1" inputMode="numeric" value={x.a} onChange={(e) => setItem(i, "a", e.target.value)} placeholder="400" /></label>
                   <label>Offer ₹<input className={"op" + (priceBad(x) ? " bad" : "")} type="number" min="0" max={Number(x.a) > 0 ? Number(x.a) - 1 : undefined} inputMode="numeric" value={x.p} onChange={(e) => setItem(i, "p", e.target.value)} placeholder="200" aria-invalid={priceBad(x) || undefined} /></label>
                   <label>Quantity<input type="number" min="1" inputMode="numeric" value={x.qn} onChange={(e) => setItem(i, "qn", e.target.value)} placeholder="Optional" /></label>
-                </div>
-                {priceBad(x) && <div className="pricebad" role="alert">Offer price must be lower than the actual price (₹{Number(x.a)}).</div>}
+                </div>}
+                {!x.po && priceBad(x) && <div className="pricebad" role="alert">Offer price must be lower than the actual price (₹{Number(x.a)}).</div>}
                 {offerPhotoAllowed(f.category) && <OfferPhotoPicker value={x.ph || null} onChange={(v) => setItem(i, "ph", v)} full={!x.ph && photoCount >= photosMaxFor(f.category)} max={photosMaxFor(f.category)} />}
-                {units.length > 1 && <div className="chips wrap" style={{ marginTop: 6 }}>{units.map((u) => (
+                {!x.po && units.length > 1 && <div className="chips wrap" style={{ marginTop: 6 }}>{units.map((u) => (
                   <button key={u} type="button" className={"chip small " + ((x.qu || units[0]) === u ? "on" : "")} aria-pressed={(x.qu || units[0]) === u} onClick={() => setItem(i, "qu", u)}>{u}</button>))}</div>}
-                {Number(x.qn) > 0 && <div className="hint">Customers see "{Number(x.qn)} {x.qu || units[0]} left"</div>}
+                {!x.po && Number(x.qn) > 0 && <div className="hint">Customers see "{Number(x.qn)} {x.qu || units[0]} left"</div>}
               </div>
             ))}
           </div>
@@ -873,6 +875,31 @@ function PickOrType({ value, options, onChange, max = 60, placeholder, pickLabel
 }
 
 // Items for an offer, picked from the category's list (your own earlier "Other" items first); Other adds a typed one.
+// Photo-only items go in the 1st and 3rd places (photo, priced, photo, then the other priced items), so the offer
+// opens with a picture; the posted offer keeps this order everywhere customers see it.
+export const photoOnlyFirst = (list) => {
+  const po = list.filter((x) => x.po), priced = list.filter((x) => !x.po);
+  if (!po.length) return list;
+  return [po[0], ...(priced.length ? [priced[0]] : []), ...po.slice(1), ...priced.slice(1)];
+};
+
+// Other discounts: type an item name, tap Add (no list, nothing saved)
+function TypeItem({ full, onAdd, max }) {
+  const [text, setText] = useState("");
+  if (full) return <div className="hint">You've added {max} items, the most for one offer.</div>;
+  const add = () => { const n = text.trim().replace(/\s+/g, " "); if (n.length >= 2) { onAdd(n); setText(""); } };
+  return (
+    <>
+      <div className="row" style={{ gap: 8 }}>
+        <input maxLength={ITEM_MAX} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }}
+          placeholder="e.g. Mobile cover, Spoken English class" aria-label="Item name" style={{ flex: 1 }} />
+        <button type="button" className="btn sm" disabled={text.trim().length < 2} onClick={add}>+ Add</button>
+      </div>
+      <Counter n={text.length} max={ITEM_MAX} />
+    </>
+  );
+}
+
 function ItemPicker({ options, picked, full, onAdd, allowOther = true, max = 10 }) {
   const [other, setOther] = useState(false);
   const [text, setText] = useState("");

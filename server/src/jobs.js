@@ -22,7 +22,7 @@ export async function archiveEnded() {
        INSERT INTO offer_archive (id, owner_id, business_name, city, state, city_key, title, category, emoji, orig_price, price, views, leads, status, created_at, ends_at, items, item_photos)
        SELECT old.id, old.owner_id, b.name, b.city, b.state, b.city_key, old.title, old.category, old.emoji, old.orig_price, old.price, old.views,
               (SELECT count(*) FROM leads l WHERE l.offer_id = old.id), old.status, old.created_at, least(old.ends_at, now()),
-              coalesce((SELECT string_agg((i->>'n') || ' ' || (i->>'a') || '>' || (i->>'p'), '; ') FROM jsonb_array_elements(old.items) i), ''),
+              coalesce((SELECT string_agg(CASE WHEN i ? 'a' THEN (i->>'n') || ' ' || (i->>'a') || '>' || (i->>'p') ELSE (i->>'n') || ' (photo)' END, '; ') FROM jsonb_array_elements(old.items) i), ''),
               (SELECT jsonb_agg(jsonb_build_object('n', i->>'n', 'c', i->'ph'->>'c', 'f', i->'ph'->>'f')) FROM jsonb_array_elements(old.items) i WHERE i ? 'ph')
        FROM old JOIN businesses b ON b.id = old.owner_id
        ON CONFLICT (id) DO NOTHING`);

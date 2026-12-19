@@ -9,7 +9,7 @@ import { limit } from "../ratelimit.js";
 import { olderHistoryCsv } from "../history.js";
 import { CHANGE_FIELDS, audit, mapBusiness, mapChangeRequest, mapOffer, mapReview, needConsent, offerSelect } from "../shared.js";
 import {
-  POSTING_HOURS, closingTimeIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, postsPerDay, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
+  POSTING_HOURS, closingTimeIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_CATEGORIES, PHOTO_ONLY_MAX, postsPerDay, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
 } from "../util.js";
 import { locateShop } from "../geocode.js";
 import { newKey, offerPhotoUrl, saveFile } from "../storage.js";
@@ -33,7 +33,7 @@ export function servedPlace(state, pincode, states = SERVED_STATES) {
 const OFFER_PHOTO_CATEGORIES = (cat) => !["bus", "rentals"].includes(cat);
 const OFFER_PHOTOS_MAX = 6;
 export const PETS_PHOTOS_MAX = 3;
-export const ADS_PHOTOS_MAX = 1; // Other discounts (Dec 2026): one photo an offer
+export const ADS_PHOTOS_MAX = 6; // Other discounts: a photo for each item, up to 6 (as before 9 Dec; the 11 Dec "one photo" rule is undone)
 const OFFER_PHOTO_MAX = { card: 60000, full: 170000 }; // data URL length: about 45 KB and 125 KB
 
 // sale line types for shops (fashion, appliances). fixed = the discount the type itself means.
@@ -242,7 +242,9 @@ export function partnerRoutes(r) {
         if (!(pct >= 1 && pct <= 95)) it.p = NaN; // caught below: "enter the discount"
         return it;
       }
-      const it = { n: cleanItemName(x?.n ?? x?.name), a: Number(x?.a ?? x?.actual), p: Number(x?.p ?? x?.price) };
+      // photo-only item (po): a name and a photo, no prices (checked below: allowed categories, at most 2, photo needed)
+      const it = x?.po === true || x?.photoOnly === true ? { n: cleanItemName(x?.n ?? x?.name), po: true }
+        : { n: cleanItemName(x?.n ?? x?.name), a: Number(x?.a ?? x?.actual), p: Number(x?.p ?? x?.price) };
       const qty = cleanItemName(x?.q ?? x?.qty ?? "", 30); // optional: "10 plates", "3 rooms", "100 bags"
       if (qty) it.q = qty;
       if (x?.ph && (x.ph.card || x.ph.c)) it.ph = { c: x.ph.card ?? x.ph.c, f: x.ph.full ?? x.ph.f }; // checked below
@@ -272,12 +274,22 @@ export function partnerRoutes(r) {
     if (items.length > MAX_ITEMS) throw bad(`Add up to ${MAX_ITEMS} items an offer`);
     if (d.category === "stay" && items.length > STAY_MAX_ITEMS) throw bad(`Hotels: add up to ${STAY_MAX_ITEMS} rooms an offer`);
     if (d.category === "pets" && items.length > PETS_MAX_ITEMS) throw bad(`Pet care: add up to ${PETS_MAX_ITEMS} items an offer`);
+    const photoOnly = items.filter((it) => it.po);
+    if (photoOnly.length) {
+      const cat0 = normCategory(d.category || b.categories?.[0] || b.category || "ads");
+      if (!PHOTO_ONLY_CATEGORIES.includes(cat0)) throw bad("Every item needs an actual price and an offer price");
+      if (photoOnly.length > PHOTO_ONLY_MAX) throw bad(`Up to ${PHOTO_ONLY_MAX} items can be photo only (no price). Add prices to the others.`);
+      if (photoOnly.length === items.length) throw bad("Add prices to at least one item. Up to 2 items can be photo only.");
+      const noPic = photoOnly.find((it) => !it.ph);
+      if (noPic) throw bad(`${noPic.n || "An item"}: add a photo, or enter its prices`);
+    }
     for (const it of items) {
       if (it.n.length < 2) throw bad("Give every item a name");
+      if (it.po) continue;
       if (it.t && !(it.p >= 0)) throw bad(`${it.n}: enter the discount (1 to 95%)`);
       if (!(it.a > 0) || !(it.p >= 0) || !(it.p < it.a) || it.a > 1e9) throw bad(`${it.n}: the offer price must be lower than the actual price`);
     }
-    const best = items.reduce((m, it) => (!m || 1 - it.p / it.a > 1 - m.p / m.a ? it : m), null);
+    const best = items.filter((it) => !it.po).reduce((m, it) => (!m || 1 - it.p / it.a > 1 - m.p / m.a ? it : m), null);
     const origPrice = best ? best.a : Number(d.origPrice), price = best ? best.p : Number(d.price);
     // every end time is on the hour or half hour, and nothing runs past today (12 midnight; most shops 11 PM).
     // An older app may send a length of time ("6 hours"): it is rounded up to the half hour and kept within today.
@@ -339,7 +351,7 @@ export function partnerRoutes(r) {
       else {
         if (withPhoto.length > OFFER_PHOTOS_MAX) throw bad(`Add up to ${OFFER_PHOTOS_MAX} photos`);
         if (category === "pets" && withPhoto.length > PETS_PHOTOS_MAX) throw bad(`Pet care: add up to ${PETS_PHOTOS_MAX} photos an offer`);
-        if (category === "ads" && withPhoto.length > ADS_PHOTOS_MAX) throw bad("Other discounts: add one photo an offer");
+        if (category === "ads" && withPhoto.length > ADS_PHOTOS_MAX) throw bad(`Other discounts: add up to ${ADS_PHOTOS_MAX} photos an offer`);
         for (const it of withPhoto) if (!mine(it.ph.c) || !mine(it.ph.f)) throw bad(`${it.n}: that photo can't be used. Please add it again.`);
         photoThumb = withPhoto[0].ph.c; photoRef = withPhoto[0].ph.f;
       }

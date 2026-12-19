@@ -1498,7 +1498,7 @@ test("admin: payment-received packs follow the partner's category; free days let
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", foodType: "veg", reason: "test done" })).status, 200);
 });
 
-test("other discounts (back in place of pet care): 3 posts a day, both prices, one photo an offer, normal shop plans", async () => {
+test("other discounts (back in place of pet care): 3 posts a day, both prices, a photo for each item, normal shop plans", async () => {
   const a = client("admin"); await a.login("admin@test.lastpick.in");
   const o = client("partner"); await o.login("owner@test.lastpick.in");
   const me = (await o.get("/api/me")).data;
@@ -1520,10 +1520,10 @@ test("other discounts (back in place of pet care): 3 posts a day, both prices, o
   const p1 = await o.post("/api/owner/offer-photo", { card: tiny, full: tiny }); assert.equal(p1.status, 200, JSON.stringify(p1.data));
   const p2 = await o.post("/api/owner/offer-photo", { card: tiny, full: tiny }); assert.equal(p2.status, 200);
   const ph = (x) => ({ c: x.data.photo.card, f: x.data.photo.full });
-  const two = await o.post("/api/owner/offers", { title: "Gifts sale", category: "ads", items: [{ n: "Photo frame", a: 500, p: 300, ph: ph(p1) }, { n: "Soft toy", a: 400, p: 250, ph: ph(p2) }], endsAt: ends });
-  assert.equal(two.status, 400); assert.match(two.data.error, /one photo/);
-  const one_ = await o.post("/api/owner/offers", { title: "Mobile covers & screen guards", category: "ads", items: [{ n: "Mobile cover", a: 500, p: 300, ph: ph(p1) }], endsAt: ends });
+  // a photo for each item (up to 6), like every shop
+  const one_ = await o.post("/api/owner/offers", { title: "Gifts sale", category: "ads", items: [{ n: "Photo frame", a: 500, p: 300, ph: ph(p1) }, { n: "Soft toy", a: 400, p: 250, ph: ph(p2) }], endsAt: ends });
   assert.equal(one_.status, 200, JSON.stringify(one_.data));
+  assert.equal((await o.get("/api/owner/offers")).data.find((x) => x.id === one_.data.id).items.filter((x) => x.ph).length, 2, "both item photos kept");
   assert.equal(one_.data.postsLeftToday, 2);
   // 3 posts a day, like every shop
   for (let i = 0; i < 2; i++) {
@@ -1542,6 +1542,49 @@ test("other discounts (back in place of pet care): 3 posts a day, both prices, o
   assert.equal((await np.put("/api/business", { ...shop, category: "pets" })).status, 400);
   const ok = await np.put("/api/business", { ...shop, category: "ads" });
   assert.equal(ok.status, 200, JSON.stringify(ok.data)); assert.equal(ok.data.category, "ads");
+  await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "end" });
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", foodType: "veg", reason: "test done" })).status, 200);
+});
+
+test("photo-only items: up to 2 an offer in Food, Bakery, Other discounts and other shops, each with a photo; at least one priced item", async () => {
+  const a = client("admin"); await a.login("admin@test.lastpick.in");
+  const o = client("partner"); await o.login("owner@test.lastpick.in");
+  const me = (await o.get("/api/me")).data;
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "bakery", reason: "test: photo-only items" })).status, 200);
+  await o.post("/api/auth/login", { email: "owner@test.lastpick.in", password: PASSWORD }).then((r) => { o.token = r.data.token; });
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "pack", days: 15 })).status, 200);
+  const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
+  const pool = new Pool({ connectionString: DB });
+  try { await pool.query("UPDATE offers SET created_at = now() - interval '2 days' WHERE owner_id = $1", [me.id]); } finally { await pool.end(); }
+  const ends = soon(60);
+  const tiny = "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
+  const up = async () => { const r = await o.post("/api/owner/offer-photo", { card: tiny, full: tiny }); assert.equal(r.status, 200, JSON.stringify(r.data)); return { c: r.data.photo.card, f: r.data.photo.full }; };
+  const [ph1, ph2, ph3] = [await up(), await up(), await up()];
+  const priced = { n: "Plum cake", a: 500, p: 300 };
+  const post = (items) => o.post("/api/owner/offers", { title: "Evening bakery offer", category: "bakery", items, endsAt: ends });
+  const three = await post([priced, { n: "Cream bun", po: true, ph: ph1 }, { n: "Veg puff", po: true, ph: ph2 }, { n: "Cookies", po: true, ph: ph3 }]);
+  assert.equal(three.status, 400); assert.match(three.data.error, /Up to 2 items/);
+  const allPhoto = await post([{ n: "Cream bun", po: true, ph: ph1 }, { n: "Veg puff", po: true, ph: ph2 }]);
+  assert.equal(allPhoto.status, 400); assert.match(allPhoto.data.error, /at least one item/);
+  const noPic = await post([priced, { n: "Cream bun", po: true }]);
+  assert.equal(noPic.status, 400); assert.match(noPic.data.error, /Cream bun: add a photo/);
+  const ok = await post([priced, { n: "Cream bun", po: true, ph: ph1 }, { n: "Veg puff", po: true, ph: ph2 }, { n: "Cookies", a: 200, p: 150 }]);
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  const mine = (await o.get("/api/owner/offers")).data.find((x) => x.id === ok.data.id);
+  assert.equal(mine.items.length, 4);
+  const bun = mine.items.find((x) => x.n === "Cream bun");
+  assert.equal(bun.po, true); assert.equal(bun.a, undefined, "a photo-only item has no prices");
+  assert.equal(mine.origPrice, 500); assert.equal(mine.price, 300, "the offer's prices come from the priced items");
+  // Other discounts works the same way (2 photo-only items out of 6)
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "ads", reason: "test: photo-only in ads" })).status, 200);
+  await o.post("/api/auth/login", { email: "owner@test.lastpick.in", password: PASSWORD }).then((r) => { o.token = r.data.token; });
+  const ads = await o.post("/api/owner/offers", { title: "Mobile covers offer", category: "ads", items: [{ n: "Mobile cover", a: 300, p: 200 }, { n: "Screen guard", po: true, ph: ph3 }], endsAt: ends });
+  assert.equal(ads.status, 200, JSON.stringify(ads.data));
+  const ads3 = await o.post("/api/owner/offers", { title: "Mobile covers offer", category: "ads", items: [{ n: "Mobile cover", a: 300, p: 200 }, { n: "Screen guard", po: true, ph: ph1 }, { n: "Charger", po: true, ph: ph2 }, { n: "Earphones", po: true, ph: ph3 }], endsAt: ends });
+  assert.equal(ads3.status, 400); assert.match(ads3.data.error, /Up to 2 items/);
+  // a category without photos (bus tickets) can't have photo-only items
+  const { PHOTO_ONLY_CATEGORIES } = await import("../src/util.js");
+  assert.ok(!PHOTO_ONLY_CATEGORIES.includes("bus") && !PHOTO_ONLY_CATEGORIES.includes("rentals"));
   await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "end" });
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", foodType: "veg", reason: "test done" })).status, 200);
 });

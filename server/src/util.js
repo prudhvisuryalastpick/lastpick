@@ -15,6 +15,10 @@ export const TRIAL_DAYS = 0;
 export const POSTS_PER_DAY = 3;
 // Every category (Dec 2026): 3 posts a day between 4 AM and 11 PM. Bus tickets and hotels: up to 6 routes / items an offer.
 export const BUS_POSTS_PER_DAY = 3, BUS_MAX_ROUTES = 6, STAY_MAX_ITEMS = 6, PETS_MAX_ITEMS = 3, MAX_ITEMS = 6; // items an offer: 6 (Pet care 3)
+// Photo-only items: in these categories up to 2 of an offer's items may be just a name and a photo (no prices); the
+// offer still needs at least one item with an actual and an offer price.
+export const PHOTO_ONLY_CATEGORIES = ["food", "appliances", "stay", "fashion", "makeup", "bakery", "icecream", "ads"];
+export const PHOTO_ONLY_MAX = 2;
 export const ADS_POSTS_PER_DAY = 3; // Other discounts (was Local ads): same as every shop
 export const postsPerDay = () => POSTS_PER_DAY;
 // Every offer must be completed within 24 hours: LastPick is only for same-day offers and discounts.

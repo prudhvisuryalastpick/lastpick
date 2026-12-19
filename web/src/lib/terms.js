@@ -271,7 +271,7 @@ export const POSTING_RULES = {
     appliances: "Electronics & Home appliances: no stolen, smuggled or fake-warranty goods, and nothing sold above MRP. Item photos must be real photos of the item on offer, with no people's faces.",
     rentals: "Rentals: only places you own or may rent out, true photos and rent, no discrimination against tenants, and \"Rented out\" as soon as it's taken.",
     pets: "Pet care: services and products for pets only (grooming, boarding, vet care, training, food). Selling dogs, cats or any animal is prohibited and can lead to account suspension or closure. Item photos must be real photos of your service or shop, with no people's faces.",
-    ads: "Other discounts: discount offers only, with real actual and offer prices. One photo an offer: a real photo of your product, shop board or discount poster, with no people's faces. No political, religious, adult, betting or gambling ads, and no ads for anyone else's business.",
+    ads: "Other discounts: discount offers only, with real actual and offer prices. Item photos must be real photos of your product, shop board or discount poster, with no people's faces. No political, religious, adult, betting or gambling ads, and no ads for anyone else's business.",
     bus: "Bus tickets: only real seats on buses you are licensed to sell, with the real departure time and price; update seats left and end the offer if the trip is cancelled.",
     other: "Nothing that needs a licence you don't have.",
   },

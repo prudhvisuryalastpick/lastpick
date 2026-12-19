@@ -1633,3 +1633,14 @@ input.op.bad { border-color: #C0392B !important; background: #FDECEC !important;
 .qnote.atshop b[lang="te"] { font-family: "Noto Sans Telugu", sans-serif; font-size: 14.5px; }
 .locked-field.placename { gap: 10px; }
 .locked-field.placename button { white-space: nowrap; background: none; border: 0; font: inherit; font-weight: 700; color: var(--brand, #0B3B3A); cursor: pointer; padding: 0; }
+/* Photo-only item switch (post an offer) */
+.poswitch { display: flex; gap: 10px; align-items: center; margin: 6px 0 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.poswitch input { width: 20px; height: 20px; flex: none; }
+.poswitch input:disabled + span { opacity: .6; }
+
+/* Customer bottom bar: 5 tabs spread evenly (Guide was removed), solid background so the page doesn't show through,
+   a soft pill behind the open tab */
+.nav.cust { grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: stretch; background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); }
+.nav.cust a { font-size: 11.5px; gap: 4px; min-height: 58px; }
+.nav.cust a svg { width: 24px; height: 24px; padding: 4px 16px; box-sizing: content-box; border-radius: 999px; transition: background .2s; }
+.nav.cust a.on svg { background: color-mix(in srgb, var(--nav-on) 12%, transparent); }
