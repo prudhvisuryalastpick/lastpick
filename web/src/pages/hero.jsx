@@ -66,6 +66,8 @@ export const CUSTOMER_SLIDES = [
     art: [[<Cupcake key="a" />, "s1"], [<Cupcake key="b" top="#BFDBFE" swirl="#3B82F6" wrap="#F472B6" />, "s2"], [<Donut key="c" />, "s3"], [<CakeSlice key="d" />, "s4"]], drawn: true },
   { cat: "stay", tag: "Hotels", title: "Rooms for\ntonight", sub: "Hotels near you drop prices on rooms still empty tonight.", cta: "See rooms",
     art: [["bed", "#DBEAFE", "#1D4ED8"], ["stay", "#E0E7FF", "#4338CA"], ["clock", "#FEF3C7", "#92400E"]] },
+  { cat: "bus", tag: "Cars & buses", title: "Cars and buses,\ntoday's fares", sub: "Cabs with driver, self-drive cars and bus seats from travel agencies near you.", cta: "See travel deals",
+    art: [["car", "#E0F2FE", "#0369A1"], ["bus", "#E4F5F2", "#0F6E5C"], ["rupeeSave", "#DCFCE7", "#15803D"]] },
   { cat: "beauty", tag: "Free slots this evening", title: "Look good,\npay less", sub: "Salons and spas fill their empty slots with today-only prices.", cta: "See salon deals",
     art: [["scissors", "#FCE7F3", "#BE185D"], ["brush", "#FDE7F3", "#A3245E"], ["spark", "#FFE4E6", "#BE123C"]] },
   { cat: "makeup", tag: "Book for today", title: "Party ready,\nfor less", sub: "Makeup artists near you with free hours today, at lower prices.", cta: "See makeup",
