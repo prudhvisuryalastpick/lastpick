@@ -279,7 +279,8 @@ export function againFrom(o) {
   const list = typeof o.items === "string"
     ? o.items.split("; ").map((t) => { const m = t.match(/^(.*) (\d+(?:\.\d+)?)>(\d+(?:\.\d+)?)$/); return m ? { n: m[1], a: m[2], p: m[3] } : null; }).filter(Boolean)
     : (o.items || []);
-  if (o.category === "bus") return { ...base, routes: list.filter((x) => x.f && x.t).map((x) => ({ f: x.f, t: x.t, time: x.d ? istHHMM(x.d) : "", s: x.s ? String(x.s) : "", a: String(x.a ?? ""), p: String(x.p ?? "") })) };
+  if (o.category === "bus" && list.some((x) => x.k)) return { ...base, tmode: list.some((x) => x.k === "self") ? "selfdrive" : "carhire", cars: list.filter((x) => x.k).map((x) => ({ m: x.cm || "", u: x.u || "per day", a: String(x.a ?? ""), p: String(x.p ?? ""), note: x.nt || "" })) };
+  if (o.category === "bus") return { ...base, tmode: list.some((x) => x.v === "car") ? "cartrip" : "bus", routes: list.filter((x) => x.f && x.t).map((x) => ({ f: x.f, t: x.t, time: x.d ? istHHMM(x.d) : "", s: x.s ? String(x.s) : "", a: String(x.a ?? ""), p: String(x.p ?? ""), car: x.cm || "", whole: !!x.wc })) };
   const lines = list.filter((x) => x.t && x.d != null && !x.f).map((x) => ({ n: x.n, b: x.b || "", t: x.t, d: String(x.d ?? "") }));
   if (lines.length) return { ...base, lines };
   const items = list.map((x) => { const q = /^(\d+)\s+(.+)$/.exec(x.q || ""); const ph = photoOf(x); return { n: x.n, ...(x.po ? { po: true } : {}), a: String(x.a ?? ""), p: String(x.p ?? ""), ...(q ? { qn: q[1], qu: q[2] } : {}), ...(ph ? { ph: { card: ph.card, full: ph.full, cardUrl: ph.cardUrl } } : {}) }; });
@@ -346,7 +347,7 @@ export function OwnerOffers() {
                 <div className="muted small">{multiItem(o) || allPhoto(o) ? itemsSummary(o) : <>{rupee(o.price)} <s>{rupee(o.origPrice)}</s>{o.origPrice > o.price ? ` · ${Math.round((1 - o.price / o.origPrice) * 100)}% off` : ""}</>}</div>
                 <div className="small" style={{ fontWeight: 700, color: "var(--ink)", margin: "2px 0" }}>👀 Seen by {o.views || 0} customer{o.views === 1 ? "" : "s"}</div>
                 <div className="muted small">{o.repeat ? <span className="rptag">🔁 Day {o.repeat.day} of {o.repeat.days}<span className="rpdots" aria-hidden="true">{Array.from({ length: o.repeat.days }, (_, k) => <i key={k} className={k < o.repeat.day ? "on" : ""} />)}</span></span> : null}{o.status === "scheduled" ? `${o.repeat ? "Next day: goes live" : "Goes live"} at ${clockIST(o.startsAt)}${o.startsAt - Date.now() > 12 * 3600000 || new Date(o.startsAt + 19800000).getUTCDate() !== new Date(Date.now() + 19800000).getUTCDate() ? " tomorrow" : ""} · ends at ${clockIST(o.endsAt)}` : live ? `Offer ends in ${hoursText(o.endsAt - now)} (at ${clockIST(o.endsAt)})` : o.status === "removed" ? "Removed by LastPick for breaking the rules" : "Ended"}</div>
-                {live && o.category === "bus" && <SeatsEditor offer={o} />}
+                {live && o.category === "bus" && o.items?.some((x) => x.d) && <SeatsEditor offer={o} />}
                 {live && (() => {
                   return <div className="gap" style={{ marginTop: 8, flexWrap: "wrap" }}><a className="chip" href={"#/offer/" + o.id}>View</a>
                     <button className="chip" onClick={() => setEnding(o)}>End now</button></div>;
@@ -575,7 +576,13 @@ export function PostOffer() {
   const units = itemOptions(f.category).units;
   const setItem = (i, k, v) => setF((p) => ({ ...p, items: p.items.map((x, j) => (j === i ? { ...x, [k]: v } : x)) }));
   // Bus tickets: routes instead of items (up to 6): from, to, departure time, seats left, actual and offer price
-  const blankRoute = (from = "") => ({ f: from, t: "", time: "", s: "", a: "", p: "" });
+  const blankRoute = (from = "") => ({ f: from, t: "", time: "", s: "", a: "", p: "", car: "", whole: false });
+  // Travel (20 Dec 2026): bus tickets, car trips on a route, cars with a driver, self-drive cars
+  const [tmode, setTmode] = useState(() => againRef.current?.tmode || "bus");
+  const carRoute = tmode === "cartrip", carList = tmode === "carhire" || tmode === "selfdrive";
+  const blankCar = () => ({ m: "", u: "per day", a: "", p: "", note: "" });
+  const [cars, setCars] = useState(() => (againRef.current?.cars?.length ? againRef.current.cars.slice(0, MAX_ITEMS) : [blankCar()]));
+  const setCar = (i, k, v) => setCars((l) => l.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   const [routes, setRoutes] = useState(() => (againRef.current?.routes?.length ? againRef.current.routes.slice(0, BUS_MAX_ROUTES) : [blankRoute()]));
   const setRoute = (i, k, v) => setRoutes((l) => l.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   const addRoute = () => setRoutes((l) => (l.length >= BUS_MAX_ROUTES ? l : [...l, blankRoute(l[l.length - 1]?.f || "")]));
@@ -621,7 +628,9 @@ export function PostOffer() {
   const priceBad = (x) => x.p !== "" && x.a !== "" && Number(x.a) > 0 && Number(x.p) >= Number(x.a);
   const timeLabel = (t) => hourLabel(Number(t.slice(0, 2)) + (t.endsWith("30") ? 0.5 : 0));
   const [timeFor, setTimeFor] = useState(null); // which route's departure popup is open
-  const busRoutes = routes.map((x) => ({ from: x.f.trim(), to: x.t.trim(), departs: departOf(x.time), seats: Math.round(Number(x.s)), a: Number(x.a), p: Number(x.p), raw: x }));
+  const busRoutes = routes.map((x) => ({ from: x.f.trim(), to: x.t.trim(), departs: departOf(x.time), seats: carRoute && x.whole ? 1 : Math.round(Number(x.s)), a: Number(x.a), p: Number(x.p), car: carRoute ? (x.car || "").trim() : "", whole: carRoute && !!x.whole, raw: x }));
+  const carRows = cars.map((x) => ({ m: x.m.trim(), u: x.u, a: Number(x.a), p: Number(x.p), note: x.note.trim(), raw: x }));
+  const carFilled = carRows.filter((x) => x.m || x.raw.a || x.raw.p);
   const busFilled = busRoutes.filter((x) => x.from || x.to || x.raw.time || x.raw.a || x.raw.p);
   const photoOnlyOk = offerPhotoAllowed(f.category) && !isBus && !isSale; // every category with photos
   const photoEntries = photoOnlyOk ? (f.photos || []).filter((x) => x.ph).map((x, i) => ({ n: `Photo ${i + 1}`, po: true, a: 0, p: 0, q: "", ph: x.ph, raw: { a: "", p: "" } })) : [];
@@ -630,13 +639,21 @@ export function PostOffer() {
   const filled = [...items.filter((x) => x.n || x.raw.a !== "" || x.raw.p !== ""), ...photoEntries];
   const problems = [];
   const onlyPhotos = !isBus && !isSale && photoEntries.length > 0 && !items.some((x) => x.n || x.raw.a !== "" || x.raw.p !== "");
-  if (f.title.trim().length < 3 && !onlyPhotos) problems.push("an offer name");
+  if (f.title.trim().length < 3 && !onlyPhotos && !isBus) problems.push("an offer name");
   if (f.category === "food" && !f.food) problems.push("Veg or Non-veg");
-  if (isBus) {
+  if (isBus && carList) {
+    if (!carFilled.length) problems.push("at least one car");
+    carFilled.forEach((x, i) => {
+      if (x.m.length < 2) problems.push(`a name for car ${i + 1}`);
+      else if (!(x.a > 0) || x.raw.p === "" || !(x.p >= 0)) problems.push(`both prices for ${x.m}`);
+      else if (x.p >= x.a) problems.push(`an offer price for ${x.m} lower than the actual price`);
+    });
+  } else if (isBus) {
     if (!busFilled.length) problems.push("at least one route");
     busFilled.forEach((x, i) => {
       const name = x.from && x.to ? `${x.from} → ${x.to}` : `route ${i + 1}`;
       if (x.from.length < 2 || x.to.length < 2) problems.push(`From and To for route ${i + 1}`);
+      else if (carRoute && x.car.length < 2) problems.push(`which car for ${name}`);
       else if (!x.departs) problems.push(`a departure time for ${name}`);
       else if (!(x.seats >= 1 && x.seats <= 99)) problems.push(`seats left for ${name}`);
       else if (!(x.a > 0) || x.raw.p === "" || !(x.p >= 0)) problems.push(`both prices for ${name}`);
@@ -659,12 +676,14 @@ export function PostOffer() {
     else if (!(x.a > 0) || x.raw.p === "" || !(x.p >= 0)) problems.push(`both prices for ${x.n}`);
     else if (x.p >= x.a) problems.push(`an offer price for ${x.n} lower than its actual price`);
   });
-  const busGood = busFilled.filter((x) => x.from.length >= 2 && x.to.length >= 2 && x.departs && x.seats >= 1 && x.a > 0 && x.p >= 0 && x.p < x.a);
+  const busGood = busFilled.filter((x) => x.from.length >= 2 && x.to.length >= 2 && (!carRoute || x.car.length >= 2) && x.departs && x.seats >= 1 && x.a > 0 && x.p >= 0 && x.p < x.a);
+  const carGood = carFilled.filter((x) => x.m.length >= 2 && x.a > 0 && x.p >= 0 && x.p < x.a);
   const lastBus = busGood.reduce((m, x) => Math.max(m, x.departs), 0);
   const saleGood = lines.filter((x) => x.n.trim().length >= 2 && (saleTypeOf(x.t).fixed || (Number(x.d) >= 1 && Number(x.d) <= 95)))
     .map((x) => { const d = saleTypeOf(x.t).fixed ?? Math.round(Number(x.d)); return { n: x.n.trim(), b: x.b.trim(), t: x.t, d, a: 100, p: 100 - d }; });
   const good = isSale ? saleGood : isBus
-    ? busGood.map((x) => ({ n: `${x.from} to ${x.to} ${clockIST(x.departs)}`, a: x.a, p: x.p, q: `${x.seats} seats`, f: x.from, t: x.to, d: x.departs, s: x.seats }))
+    ? (carList ? carGood.map((x) => ({ n: `${x.m} ${x.u}`, a: x.a, p: x.p, k: tmode === "selfdrive" ? "self" : "hire", cm: x.m, u: x.u, ...(x.note ? { nt: x.note } : {}) }))
+      : busGood.map((x) => ({ n: `${x.from} to ${x.to} ${clockIST(x.departs)}`, a: x.a, p: x.p, q: `${x.seats} seats`, f: x.from, t: x.to, d: x.departs, s: x.seats, ...(x.car ? { v: "car", cm: x.car, ...(x.whole ? { wc: true } : {}) } : {}) })))
     : photoOnlyFirst(filled.filter((x) => x.n.length >= 2 && (x.po ? !!x.ph : x.a > 0 && x.p >= 0 && x.p < x.a)));
   const best = good.filter((x) => !x.po).reduce((m, x) => (!m || 1 - x.p / x.a > 1 - m.p / m.a ? x : m), null);
   const orig = best ? best.a : 0, price = best ? best.p : null;
@@ -672,9 +691,9 @@ export function PostOffer() {
 
   const preview = {
     id: "preview", businessId: business.id, business: { name: business.name, city: business.city, lat: business.lat, lng: business.lng },
-    title: f.title || (photoEntries.length ? "Today's offer" : "Your offer name"), description: "", category: f.category, emoji: f.emoji, photoUrl: good.find((x) => x.ph)?.ph.cardUrl || null, festival: f.festival || null,
+    title: f.title || (isBus ? TRAVEL_TITLES[tmode] : photoEntries.length ? "Today's offer" : "Your offer name"), description: "", category: f.category, emoji: f.emoji, photoUrl: good.find((x) => x.ph)?.ph.cardUrl || null, festival: f.festival || null,
     items: isBus || isSale ? good : good.map(({ n, a, p, q, ph, po }) => ({ n, ...(po ? { po: true } : { a, p }), ...(q ? { q } : {}), ...(ph ? { img: ph.cardUrl, imgFull: ph.cardUrl } : {}) })),
-    origPrice: orig || 0, price, quantity: "", endsAt: isBus ? (lastBus || now + 3600000) : isAds && adEnd ? adEnd : endsAtOf(f.hours) - Date.now() + now, status: "live",
+    origPrice: orig || 0, price, quantity: "", endsAt: isBus && !carList ? (lastBus || now + 3600000) : isAds && adEnd ? adEnd : endsAtOf(f.hours) - Date.now() + now, status: "live",
   };
 
   // "Make offer live" first shows the offer to check (Edit or continue), then the posting rules; posting happens after "I understand, post my offer"
@@ -684,12 +703,13 @@ export function PostOffer() {
     setBusy(true); setErr("");
     try {
       await api.createOffer({
-        title: f.title.trim().length >= 3 ? f.title.trim() : "Today's offer", category: f.category, emoji: f.emoji,
+        title: f.title.trim().length >= 3 ? f.title.trim() : isBus ? TRAVEL_TITLES[tmode] : "Today's offer", category: f.category, emoji: f.emoji,
         ...(isBus
-          ? { routes: busGood.map(({ from, to, departs, seats, a, p }) => ({ from, to, departs, seats, a, p })) }
+          ? (carList ? { cars: carGood.map(({ m, u, a, p, note }) => ({ k: tmode === "selfdrive" ? "self" : "hire", m, u, a, p, ...(note ? { note } : {}) })), endsAt: endsAtOf(f.hours) }
+            : { routes: busGood.map(({ from, to, departs, seats, a, p, car, whole }) => ({ from, to, departs, seats, a, p, ...(car ? { v: "car", car, whole } : {}) })) })
           : { items: isSale ? good.map(({ n, b, t, d }) => ({ n, b, t, d })) : good.map(({ n, a, p, q, ph, po }) => ({ n, ...(po ? { po: true } : { a, p }), ...(q ? { q } : {}), ...(ph ? { ph: { card: ph.card, full: ph.full } } : {}) })), endsAt: isAds ? adEnd : endsAtOf(f.hours),
             ...(startsAt ? { startsAt } : {}),
-            ...(f.repeat > 1 ? { repeatDays: f.repeat, dailyStart: repeatStartOf(f.dailyStart, f.hours === "close" || !choices.includes(f.hours) ? closeHour : Number(f.hours.slice(1)), allDay ? 0 : 4) } : {}) }),
+            ...(f.repeat > 1 && !isBus && f.category !== "stay" ? { repeatDays: f.repeat, dailyStart: repeatStartOf(f.dailyStart, f.hours === "close" || !choices.includes(f.hours) ? closeHour : Number(f.hours.slice(1)), allDay ? 0 : 4) } : {}) }),
         ...(f.festival ? { festival: f.festival } : {}),
         ...(f.category === "food" ? { foodType: f.food } : {}),
         rulesAccepted: true, rulesVersion: POSTING_RULES_VERSION,
@@ -743,28 +763,71 @@ export function PostOffer() {
         {f.category === "pets" && <div className="banner warn" role="note" style={{ margin: "0 0 12px" }}>🚫<span><b>Selling dogs, cats or any animal is not allowed.</b> Post only pet services and products (grooming, boarding, vet care, training, food). Posting animals for sale can lead to your account being suspended or closed.</span></div>}
         {f.category === "food" && <FoodTypePick value={f.food} onChange={(v) => setF((p) => (p.food === v ? p : { ...p, food: v, ...(p.food ? { title: "", items: [] } : {}) }))} />}
         {freeText ? <div className="fld"><label>{"Offer name"}</label><input maxLength={TITLE_MAX} value={f.title} onChange={(e) => set("title", e.target.value)} placeholder={f.category === "ads" ? "e.g. Spoken English classes, 50% off" : f.category === "food" ? "e.g. Chicken biryani combo" : "e.g. Today's special offer"} /></div>
-          : <div className="fld"><label>Offer name</label>
+          : <div className="fld"><label>Offer name{isBus && <span className="muted small"> (optional)</span>}</label>
             <PickOrType value={f.title} options={lists.names[listKey] || []} onChange={(v) => set("title", v)} max={TITLE_MAX} placeholder="Type your offer name" pickLabel="Pick an offer name" /></div>}
         {!isBus && festivalsNow(lists, f.category).length > 0 && <div className="fld"><label>Festival offer? <span className="muted small">(optional)</span></label>
           <select value={f.festival} onChange={(e) => set("festival", e.target.value)}><option value="">No festival</option>{festivalsNow(lists, f.category).map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}</select>
           <span className="hint">Customers see a 🪔 festival tag on your offer.</span></div>}
-        {isBus ? <>
-          <div className="fld"><label>Routes <span className="muted small">({routes.length} of {BUS_MAX_ROUTES})</span></label>
+        {isBus && <div className="fld"><label>What are you offering?</label>
+          <div className="tmodes" role="radiogroup" aria-label="Travel offer type">
+            {[["bus", "🚌", "Bus tickets"], ["cartrip", "🚗", "Car trip", "on a route"], ["carhire", "🧑‍✈️", "Car with driver", "per day / km / trip"], ["selfdrive", "🔑", "Self-drive car", "per day"]].map(([k, ic, t, sub]) => (
+              <button key={k} type="button" role="radio" aria-checked={tmode === k} className={"tmode" + (tmode === k ? " on" : "")} onClick={() => setTmode(k)}>
+                <span aria-hidden="true">{ic}</span><b>{t}</b>{sub && <small>{sub}</small>}</button>))}
+          </div></div>}
+        {isBus && carList ? <>
+          <div className="fld"><label>{tmode === "selfdrive" ? "Self-drive cars" : "Cars with driver"} <span className="muted small">({cars.length} of {MAX_ITEMS})</span></label>
+            <datalist id="carmodels">{CAR_MODELS.map((m) => <option key={m} value={m} />)}</datalist>
+            <div className="routesed">
+              {cars.map((x, i) => (
+                <div className="rte" key={i}>
+                  <span className="rn">Car {i + 1}</span>
+                  <button type="button" className="ix" onClick={() => setCars((l) => (l.length > 1 ? l.filter((_, j) => j !== i) : [blankCar()]))} aria-label={`Remove car ${i + 1}`}><Icon d="x" size={14} stroke={2.4} /></button>
+                  <div className="rg2">
+                    <label>Car<input list="carmodels" maxLength={40} value={x.m} onChange={(e) => setCar(i, "m", e.target.value)} placeholder="Swift Dzire" /></label>
+                    <label>Price for<select value={CAR_UNITS[tmode === "selfdrive" ? "self" : "hire"].includes(x.u) ? x.u : "per day"} onChange={(e) => setCar(i, "u", e.target.value)}>
+                      {CAR_UNITS[tmode === "selfdrive" ? "self" : "hire"].map((u) => <option key={u} value={u}>{u}</option>)}</select></label>
+                  </div>
+                  <div className="rg2">
+                    <label>Actual ₹<input type="number" min="1" inputMode="numeric" value={x.a} onChange={(e) => setCar(i, "a", e.target.value)} placeholder="3000" /></label>
+                    <label>Offer ₹<input className={"op" + (priceBad(x) ? " bad" : "")} type="number" min="0" inputMode="numeric" value={x.p} onChange={(e) => setCar(i, "p", e.target.value)} placeholder="2400" /></label>
+                  </div>
+                  <label className="rnote">Note <span className="muted small">(optional)</span><input maxLength={60} value={x.note} onChange={(e) => setCar(i, "note", e.target.value)} placeholder={tmode === "selfdrive" ? "Fuel extra, licence needed" : "Hyderabad local, toll extra"} /></label>
+                  {priceBad(x) && <div className="pricebad" role="alert">Offer price must be lower than the actual price (₹{Number(x.a)}).</div>}
+                </div>
+              ))}
+              {cars.length < MAX_ITEMS && <button type="button" className="iadd" onClick={() => setCars((l) => [...l, blankCar()])}><Icon d="plus" size={16} stroke={2.4} />Add car</button>}
+            </div>
+          </div>
+          <div className="fld"><label>Offer ends at</label>
+            <select value={choices.includes(f.hours) ? f.hours : "close"} onChange={(e) => set("hours", e.target.value)}>
+              {choices.map((h) => <option key={h} value={h}>{h === "close" ? `${hourLabel(closeHour)} (closing time)` : hourLabel(Number(h.slice(1)))}</option>)}
+            </select>
+            <span className="hint">Your offer goes live as soon as you post it, up to 11 PM.</span></div>
+        </> : isBus ? <>
+          <div className="fld"><label>{carRoute ? "Car trips" : "Routes"} <span className="muted small">({routes.length} of {BUS_MAX_ROUTES})</span></label>
+            {carRoute && <datalist id="carmodels">{CAR_MODELS.map((m) => <option key={m} value={m} />)}</datalist>}
             <div className="routesed">
               {routes.map((x, i) => {
                 const dep = departOf(x.time);
                 return (
                   <div className="rte" key={i}>
-                    <span className="rn">Route {i + 1}</span>
+                    <span className="rn">{carRoute ? "Trip" : "Route"} {i + 1}</span>
                     <button type="button" className="ix" onClick={() => removeRoute(i)} aria-label={`Remove route ${i + 1}`}><Icon d="x" size={14} stroke={2.4} /></button>
                     <div className="rg2">
                       <label>From<input maxLength={40} value={x.f} onChange={(e) => setRoute(i, "f", e.target.value)} placeholder="Hyderabad" /></label>
                       <label>To<input maxLength={40} value={x.t} onChange={(e) => setRoute(i, "t", e.target.value)} placeholder="Vijayawada" /></label>
                     </div>
+                    {carRoute && <div className="rg2">
+                      <label>Car<input list="carmodels" maxLength={40} value={x.car || ""} onChange={(e) => setRoute(i, "car", e.target.value)} placeholder="Innova Crysta" /></label>
+                      <div className="wholecar"><span>Booking</span><span className="wc-sw" role="group" aria-label="Seats or the whole car">
+                        <button type="button" className={"chip small" + (!x.whole ? " on" : "")} onClick={() => setRoute(i, "whole", false)}>Seats</button>
+                        <button type="button" className={"chip small" + (x.whole ? " on" : "")} onClick={() => setRoute(i, "whole", true)}>Whole car</button></span></div>
+                    </div>}
                     <div className="rg4">
                       <label>Departs<button type="button" className="timepick" aria-haspopup="dialog" onClick={() => setTimeFor(i)}>
                         {departChoices.includes(x.time) ? timeLabel(x.time) : "Pick a time"}<span aria-hidden="true">▾</span></button></label>
-                      <label>Seats<input type="number" min="1" max="99" inputMode="numeric" value={x.s} onChange={(e) => setRoute(i, "s", e.target.value)} placeholder="6" /></label>
+                      {carRoute && x.whole ? <label>Seats<input disabled value="Whole car" readOnly /></label>
+                        : <label>Seats<input type="number" min="1" max={carRoute ? 20 : 99} inputMode="numeric" value={x.s} onChange={(e) => setRoute(i, "s", e.target.value)} placeholder={carRoute ? "3" : "6"} /></label>}
                       <label>Actual ₹<input type="number" min="1" inputMode="numeric" value={x.a} onChange={(e) => setRoute(i, "a", e.target.value)} placeholder="1200" /></label>
                       <label>Offer ₹<input className={"op" + (priceBad(x) ? " bad" : "")} type="number" min="0" max={Number(x.a) > 0 ? Number(x.a) - 1 : undefined} inputMode="numeric" value={x.p} onChange={(e) => setRoute(i, "p", e.target.value)} placeholder="750" aria-invalid={priceBad(x) || undefined} /></label>
                     </div>
@@ -773,11 +836,11 @@ export function PostOffer() {
                   </div>
                 );
               })}
-              {routes.length < BUS_MAX_ROUTES && <button type="button" className="iadd" onClick={addRoute}><Icon d="plus" size={16} stroke={2.4} />Add route</button>}
+              {routes.length < BUS_MAX_ROUTES && <button type="button" className="iadd" onClick={addRoute}><Icon d="plus" size={16} stroke={2.4} />{carRoute ? "Add trip" : "Add route"}</button>}
             </div>
           </div>
           {realPct != null && <div className="pctline">Best deal: <b>{realPct}% off</b> <span className="muted small">· customers see "Up to {realPct}% off"</span></div>}
-          <div className="banner ok" style={{ margin: 0 }}>⏱️<span>{lastBus ? <>Your offer stays live until the last bus leaves: <b>{whenText(lastBus)}</b> (in {hoursText(lastBus - now)}). Each route disappears when its bus leaves.</> : "Each route disappears when its bus leaves. Seats left can be changed later from My offers, free."}</span></div>
+          <div className="banner ok" style={{ margin: 0 }}>⏱️<span>{lastBus ? <>Your offer stays live until the last {carRoute ? "car" : "bus"} leaves: <b>{whenText(lastBus)}</b> (in {hoursText(lastBus - now)}). Each route disappears when its bus leaves.</> : "Each route disappears when its bus leaves. Seats left can be changed later from My offers, free."}</span></div>
         </> : <>
         {isSale ? <SaleLines category={f.category} lists={lists} lines={lines} setLine={setLine} addLine={addLine} removeLine={removeLine} />
           : photoOnlyOk ? <PhotoGrid photos={f.photos || []} max={Math.min(PHOTO_ONLY_MAX, maxItemsFor(f.category))} setPhotos={(fn) => setF((p) => ({ ...p, photos: fn(p.photos || []) }))} pricesOk={f.pricesOk} setPricesOk={(v) => set("pricesOk", v)} category={f.category} food={f.food} />
@@ -812,7 +875,7 @@ export function PostOffer() {
             {choices.map((h) => <option key={h} value={h}>{h === "close" ? `${hourLabel(closeHour)}${allDay ? "" : " (closing time)"}` : hourLabel(Number(h.slice(1)))}</option>)}
           </select>
           <span className="hint">Your offer goes live as soon as you post it. {allDay ? "Every 30 minutes, up to 12 midnight." : "Every 30 minutes, up to 11 PM."}</span></div>}
-        {!isAds && !job && <RepeatPicker f={f} set={set} endH={f.hours === "close" || !choices.includes(f.hours) ? closeHour : Number(f.hours.slice(1))} openH={allDay ? 0 : 4} hourLabel={hourLabel} />}
+        {!isAds && !job && !isBus && f.category !== "stay" && <RepeatPicker f={f} set={set} endH={f.hours === "close" || !choices.includes(f.hours) ? closeHour : Number(f.hours.slice(1))} openH={allDay ? 0 : 4} hourLabel={hourLabel} />}
         </>}
         <div className="muted small">{business.hidePhone ? <>Customers will contact you on <b>{[business.instagram && "Instagram", business.youtube && "YouTube"].filter(Boolean).join(" / ")}</b> (your number is hidden).</> : <>Customers will contact you on <b>{prettyPhone(business.phone)}</b> ({business.city}).</>} <a className="link" href="#/owner/business">Change</a></div>
       </div>
@@ -883,6 +946,12 @@ function PickOrType({ value, options, onChange, max = 60, placeholder, pickLabel
 // Items for an offer, picked from the category's list (your own earlier "Other" items first); Other adds a typed one.
 // Photos with no prices (a menu card, price list or product photo): up to 2 an offer, in any category with photos.
 // No caption: the offer name says what it is; customers see "Photo 1", "Photo 2" and "Call for price".
+
+// Travel cars (20 Dec 2026): common cars to pick from (the partner can type any other), and what a price is for
+// a Travel offer posted without a name gets one from its kind
+export const TRAVEL_TITLES = { bus: "Bus tickets today", cartrip: "Car trips today", carhire: "Cars with driver today", selfdrive: "Self-drive cars today" };
+export const CAR_MODELS = ["Swift Dzire", "Toyota Etios", "Honda Amaze", "Maruti Ertiga", "Toyota Innova", "Innova Crysta", "Kia Carens", "Mahindra XUV700", "Toyota Fortuner", "Tempo Traveller (12 seats)", "Hatchback", "Sedan", "SUV"];
+export const CAR_UNITS = { hire: ["per day", "per km", "per trip", "8 hrs / 80 km", "airport drop"], self: ["per day", "per 12 hours", "per week"] };
 
 // Repeat an offer for up to 7 days as one post (20 Dec 2026). Today it goes live at once; each next day it goes live
 // by itself at the daily start time and ends at the same end time. Only today uses a post; "End now" stops it.

@@ -1708,3 +1708,13 @@ input.op.bad { border-color: #C0392B !important; background: #FDECEC !important;
 .pg-confirm { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; padding: 12px; border-radius: 14px; background: #fff; border: 1.5px solid var(--brand); font-size: 14px; cursor: pointer; }
 .pg-confirm input { width: 20px; height: 20px; margin-top: 1px; accent-color: var(--brand); flex: none; }
 .og-grid .og-cell { border-radius: 12px; overflow: hidden; aspect-ratio: 1; background: var(--soft); display: block; } .og-grid .og-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* Travel: bus tickets, car trip, car with driver, self-drive */
+.tmodes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tmode { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 10px 12px; border-radius: 14px; border: 1.5px solid var(--line); background: #fff; text-align: left; font: inherit; color: inherit; }
+.tmode span { font-size: 20px; } .tmode b { font-size: 14px; } .tmode small { font-size: 11.5px; color: var(--muted); }
+.tmode.on { border-color: var(--brand); background: var(--brand-soft); }
+.rte .rnote { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; margin-top: 8px; }
+.wholecar { display: flex; flex-direction: column; gap: 4px; } .wc-sw { display: flex; gap: 6px; }
+.brcar { font-size: 12.5px; font-weight: 700; color: var(--muted); margin-top: 2px; }
+.wholecar { font-size: 12.5px; font-weight: 600; }

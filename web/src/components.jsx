@@ -182,8 +182,11 @@ export function OfferImage({ offer, className = "top", children, size }) {
   if (offer.photoUrl) return <div className={className} style={{ backgroundImage: `url("${offer.photoUrl}")` }}>{children}</div>;
   // bus tickets: one of 5 coach pictures (served with the site from Cloudflare), the same one for the same offer
   if (offer.category === "bus") {
-    const n = ([...String(offer.id || "")].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % 5) + 1;
-    return <div className={className + " busimg"} style={{ backgroundImage: `url("/bus/bus-${n}.webp")` }}>{children}</div>;
+    const h = [...String(offer.id || "")].reduce((x, ch) => (x * 31 + ch.charCodeAt(0)) >>> 0, 7);
+    // car offers (trips, with driver, self-drive): one of 3 car photos (free Pexels photos)
+    const car = offer.items?.some((x) => x.k || x.v === "car");
+    const pic = car ? `car-${(h % 3) + 1}` : `bus-${(h % 5) + 1}`;
+    return <div className={className + " busimg"} style={{ backgroundImage: `url("/bus/${pic}.webp")` }}>{children}</div>;
   }
   // other categories: a picture of the whole category (never a single dish or item, so it never looks like the wrong
   // food). Food, Bakery and Ice cream rotate through 5 combo pictures by offer, so neighbouring offers look different;
@@ -208,7 +211,7 @@ export function OfferCard({ offer, preview = false }) {
         <div className="t">{offer.featured && <span className="featpill">Featured</span>}{offer.title}</div>
         <div className="s">{offer.business?.name}{r?.count ? <> · <span className="star">★ {Number(r.avg).toFixed(1)}</span></> : null} · {offer.business?.city}{km != null && km < 100 ? " · " + kmText(km) : ""}</div>
         <div className="foot">
-          <div className="price">{offer.category === "bus" && offer.items?.length ? <><b>{offer.items.length} route{offer.items.length > 1 ? "s" : ""} · from {rupee(Math.min(...offer.items.map((x) => x.p)))}</b><span className="pct">Up to {discount(offer)}% off</span></> : allPhoto(offer) ? <><b style={{ whiteSpace: "nowrap" }}>📷 {offer.items.length} photo{offer.items.length > 1 ? "s" : ""}</b> <span className="muted small" style={{ whiteSpace: "nowrap" }}>· prices on photos</span></> : offer.items?.some((x) => x.t) ? <><b>{offer.items.length > 1 ? `${offer.items.length} sale lines` : offer.items[0].n}</b><span className="pct">Up to {discount(offer)}% off</span></> : offer.items?.length > 1 ? <><b>{offer.items.length} items</b>{discount(offer) > 0 && <span className="pct">Up to {discount(offer)}% off</span>}</> : isJob(offer) ? <b>Pay {rupee(offer.price)}</b> : <><b>{offer.price == null ? "₹ –" : offer.price === 0 ? "Free" : rupee(offer.price)}</b>{offer.price != null && offer.origPrice > offer.price && <><s>{rupee(offer.origPrice)}</s><span className="pct">{discount(offer)}% off</span></>}</>}</div>
+          <div className="price">{offer.category === "bus" && offer.items?.length ? <><b>{offer.items.length} {offer.items.some((x) => x.k) ? "car" : offer.items.some((x) => x.v === "car") ? "trip" : "route"}{offer.items.length > 1 ? "s" : ""} · from {rupee(Math.min(...offer.items.map((x) => x.p)))}</b><span className="pct">Up to {discount(offer)}% off</span></> : allPhoto(offer) ? <><b style={{ whiteSpace: "nowrap" }}>📷 {offer.items.length} photo{offer.items.length > 1 ? "s" : ""}</b> <span className="muted small" style={{ whiteSpace: "nowrap" }}>· prices on photos</span></> : offer.items?.some((x) => x.t) ? <><b>{offer.items.length > 1 ? `${offer.items.length} sale lines` : offer.items[0].n}</b><span className="pct">Up to {discount(offer)}% off</span></> : offer.items?.length > 1 ? <><b>{offer.items.length} items</b>{discount(offer) > 0 && <span className="pct">Up to {discount(offer)}% off</span>}</> : isJob(offer) ? <b>Pay {rupee(offer.price)}</b> : <><b>{offer.price == null ? "₹ –" : offer.price === 0 ? "Free" : rupee(offer.price)}</b>{offer.price != null && offer.origPrice > offer.price && <><s>{rupee(offer.origPrice)}</s><span className="pct">{discount(offer)}% off</span></>}</>}</div>
           <Countdown end={offer.endsAt} offer={offer} />
         </div>
         <OfferQuote offer={offer} />

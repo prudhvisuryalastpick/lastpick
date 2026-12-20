@@ -1945,6 +1945,7 @@ test("repeat: one post runs up to 7 days, goes live each day at its start time, 
     const ph = (await o.post("/api/owner/offer-photo", { card: tiny, full: tiny })).data.photo;
     const body = { title: "Week special", category: cat, items: [{ n: "Menu card", po: true, ph: { c: ph.card, f: ph.full } }], endsAt: soon(60) };
     assert.equal((await o.post("/api/owner/offers", { ...body, repeatDays: 8 })).status, 400);
+    assert.equal((await o.post("/api/owner/offers", { title: "Night bus", category: "stay", items: [{ n: "Room", a: 2000, p: 1500 }], endsAt: soon(60), repeatDays: 3 })).status === 200, false); // hotels can't repeat
     assert.equal((await o.post("/api/owner/offers", { ...body, repeatDays: 3, dailyStart: -30 })).status, 400); // before opening time (tests open posting at 12 midnight)
     const r = await o.post("/api/owner/offers", { ...body, repeatDays: 3, dailyStart: 0 });
     assert.equal(r.status, 200, JSON.stringify(r.data));

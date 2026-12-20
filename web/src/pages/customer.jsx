@@ -222,13 +222,30 @@ export function Home() {
 const hms = (ms) => { const t = Math.max(0, Math.floor(ms / 1000)); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60; return `${h ? h + "h " : ""}${String(m).padStart(h ? 2 : 1, "0")}m ${String(x).padStart(2, "0")}s`; };
 // Shown with bus tickets: who the agencies are and how booking works
 export function BusTrust() {
-  return <div className="bustrust"><Icon d="shield" size={18} stroke={2.2} /><span><b>Verified bus agencies, trusted partners of {APP_NAME}.</b> We check each agency's licence and office before they can post. Call the agency to book; you pay them directly.</span></div>;
+  return <div className="bustrust"><Icon d="shield" size={18} stroke={2.2} /><span><b>Verified travel agencies, trusted partners of {APP_NAME}.</b> We check each agency's licence and office before they can post. Call the agency to book; you pay them directly.</span></div>;
+}
+// Travel cars with a driver or self-drive (no fixed route): car, what the price is for, prices, a short note
+export function CarRates({ items }) {
+  return (
+    <div className="busroutes" aria-label="Cars in this offer">
+      {items.map((it, i) => {
+        const pct = Math.round((1 - it.p / it.a) * 100);
+        return (
+          <div className="br" key={i}>
+            <div className="brt"><b>🚗 {it.cm || it.n}</b><span className="chip small seat">{it.k === "self" ? "Self-drive" : "With driver"}</span></div>
+            <div className="brt"><span className="muted small">{it.u}{it.nt ? ` · ${it.nt}` : ""}</span>
+              <span><s>{rupee(it.a)}</s> <b className="brp">{rupee(it.p)}</b>{pct > 0 && <small className="brpc">{pct}% off</small>}</span></div>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 export function BusRoutes({ items }) {
   const now = useNow(1000);
   const [all, setAll] = useState(false);
   const live = items.filter((it) => !it.d || it.d > now).sort((a, b) => (a.d || 0) - (b.d || 0));
-  if (!live.length) return <div className="olist"><div className="oi"><span className="muted">All buses in this offer have left.</span></div></div>;
+  if (!live.length) return <div className="olist"><div className="oi"><span className="muted">All {items.some((x) => x.v === "car") ? "cars" : "buses"} in this offer have left.</span></div></div>;
   const shown = all ? live : live.slice(0, 3);
   return (
     <div className="busroutes" aria-label="Routes in this offer">
@@ -236,7 +253,8 @@ export function BusRoutes({ items }) {
         const pct = Math.round((1 - it.p / it.a) * 100), sold = it.s === 0;
         return (
           <div className={"br" + (sold ? " sold" : "")} key={i}>
-            <div className="brt"><b>{it.f} → {it.t}</b><span className={"chip small " + (sold ? "" : "seat")}>{sold ? "Sold out" : `${it.s} seat${it.s === 1 ? "" : "s"} left`}</span></div>
+            <div className="brt"><b>{it.f} → {it.t}</b><span className={"chip small " + (sold ? "" : "seat")}>{sold ? (it.wc ? "Booked" : "Sold out") : it.wc ? "Whole car" : `${it.s} seat${it.s === 1 ? "" : "s"} left`}</span></div>
+            {it.v === "car" && <div className="brcar">🚗 {it.cm}</div>}
             <div className="brt"><span className="muted small">Leaves {clockTime(it.d)} · in <b className={it.d - now < 3600000 ? "soonred" : ""}>{hms(it.d - now)}</b></span>
               <span><s>{rupee(it.a)}</s> <b className="brp">{rupee(it.p)}</b>{pct > 0 && <small className="brpc">{pct}% off</small>}</span></div>
           </div>
@@ -513,7 +531,7 @@ function OfferInner({ id }) {
         {offer.festival && <span className="festtag">🪔 {offer.festival} offer</span>}
         <h1 className="title" style={{ margin: "6px 0 6px", lineHeight: 1.2 }}>{offer.title}</h1>
         {offer.description && <div className="muted" style={{ whiteSpace: "pre-line" }}>{offer.description}</div>}
-        {offer.category === "bus" && offer.items?.length > 0 && <><BusRoutes items={offer.items} /><BusTrust /></>}
+        {offer.category === "bus" && offer.items?.length > 0 && <>{offer.items.some((x) => x.k) ? <CarRates items={offer.items} /> : <BusRoutes items={offer.items} />}<BusTrust /></>}
         {allPhoto(offer) && <div className="ogallery" aria-label="Photos of this offer">
           <div className="og-note">📷 Prices are on the photos. Tap a photo to see it big.</div>
           <div className="og-grid">{offer.items.filter((it) => it.img).map((it, i) => (

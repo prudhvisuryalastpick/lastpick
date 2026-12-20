@@ -77,6 +77,9 @@ async function saveMyItems(ownerId, names, category) {
 // the partner's registered (main) category; My items belong to it
 const myCategory = async (id) => (await one("SELECT category FROM businesses WHERE id = $1", [id]))?.category || "";
 
+// Travel cars without a fixed route: what the price is for
+export const CAR_UNITS = { hire: ["per day", "per km", "per trip", "8 hrs / 80 km", "airport drop"], self: ["per day", "per 12 hours", "per week"] };
+
 export function partnerRoutes(r) {
   // ---------- business profile ----------
   r.get("/api/business", async (ctx) => myBusiness(needUser(ctx).id));
@@ -276,17 +279,36 @@ export function partnerRoutes(r) {
       if (d.routes.length > BUS_MAX_ROUTES) throw bad(`Add up to ${BUS_MAX_ROUTES} routes`);
       items.length = 0;
       for (const x of d.routes) {
-        const f = cleanItemName(x?.from ?? x?.f, 40), t = cleanItemName(x?.to ?? x?.t, 40), dep = Number(x?.departs ?? x?.d), seats = Math.round(Number(x?.seats ?? x?.s));
+        // Travel also has car trips on a route (20 Dec 2026): v = "car", the car (model or type), and seats or the whole car
+        const car = x?.v === "car" ? cleanItemName(x?.car ?? x?.cm, 40) : "";
+        const whole = !!car && x?.whole === true;
+        const f = cleanItemName(x?.from ?? x?.f, 40), t = cleanItemName(x?.to ?? x?.t, 40), dep = Number(x?.departs ?? x?.d), seats = whole ? 1 : Math.round(Number(x?.seats ?? x?.s));
         const a = Number(x?.a ?? x?.actual), pr = Number(x?.p ?? x?.price);
         if (f.length < 2 || t.length < 2) throw bad("Give every route a From and To");
         if (dep % HALF_HOUR) throw bad(`${f} to ${t}: pick a departure time on the hour or half hour`);
-        if (!(dep > Date.now() + 5 * 60000) || dep > closingTimeIST("bus")) throw bad(`${f} to ${t}: the bus must leave today, by 11 PM`);
-        if (!(seats >= 1 && seats <= 99)) throw bad(`${f} to ${t}: enter seats left (1 to 99)`);
+        if (x?.v === "car" && car.length < 2) throw bad(`${f} to ${t}: which car? (for example Swift Dzire, Innova)`);
+        if (!(dep > Date.now() + 5 * 60000) || dep > closingTimeIST("bus")) throw bad(`${f} to ${t}: the ${car ? "car" : "bus"} must leave today, by 11 PM`);
+        if (!(seats >= 1 && seats <= (car ? 20 : 99))) throw bad(`${f} to ${t}: enter seats left (1 to ${car ? 20 : 99})`);
         const when = new Date(dep).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }).toUpperCase();
-        items.push({ n: cleanItemName(`${f} to ${t} ${when}`, 60), a, p: pr, f, t, d: dep, s: seats });
+        items.push({ n: cleanItemName(`${f} to ${t} ${when}${car ? ` (${car})` : ""}`, 60), a, p: pr, f, t, d: dep, s: seats, ...(car ? { v: "car", cm: car, ...(whole ? { wc: true } : {}) } : {}) });
         busEnds = Math.max(busEnds, dep);
       }
       d.endsAt = busEnds; // the offer lasts until its last bus leaves
+    }
+    // Travel: cars with a driver or self-drive, no fixed route (20 Dec 2026): car, price for (per day, per km, ...), prices
+    let carOffer = false;
+    if (Array.isArray(d.cars) && d.cars.length) {
+      if (busEnds) throw bad("Post routes and cars for hire as separate offers");
+      if (d.cars.length > MAX_ITEMS) throw bad(`Add up to ${MAX_ITEMS} cars`);
+      items.length = 0;
+      for (const x of d.cars) {
+        const k = x?.k === "self" ? "self" : "hire";
+        const m = cleanItemName(x?.m ?? x?.car, 40), u = CAR_UNITS[k].includes(x?.u) ? x.u : null, nt = cleanItemName(x?.note ?? x?.nt ?? "", 60);
+        if (m.length < 2) throw bad("Give every car a name (for example Swift Dzire, Innova Crysta)");
+        if (!u) throw bad(`${m}: pick what the price is for (${CAR_UNITS[k].join(", ")})`);
+        items.push({ n: cleanItemName(`${m} ${k === "self" ? "self-drive" : "with driver"} ${u}`, 60), a: Number(x?.a), p: Number(x?.p), k, cm: m, u, ...(nt ? { nt } : {}) });
+      }
+      carOffer = true;
     }
     // an older app may still send one price pair without items: it becomes a single item named after the offer
     if (!items.length && Number(d.origPrice) > 0) items.push({ n: title.replace(/[;>]+/g, " ").slice(0, 60), a: Number(d.origPrice), p: Number(d.price) });
@@ -333,8 +355,8 @@ export function partnerRoutes(r) {
     const hiring = false;
     // a business posts only in its registered category
     if (!allowed.includes(category)) throw denied("Your business can post only in its registered category.");
-    if (category === "bus" && !busEnds) throw bad("Add at least one route: from, to, departure time, seats and prices");
-    if (category !== "bus" && busEnds) throw bad("Routes are only for bus ticket offers");
+    if (category === "bus" && !busEnds && !carOffer) throw bad("Add at least one route (from, to, departure time, seats and prices) or a car");
+    if (category !== "bus" && (busEnds || carOffer)) throw bad("Routes and cars are only for Travel offers");
     // Every category: post 4 AM to 11 PM, ends by 11 PM the same day.
     const allDay = runs24x7(category);
     // Other discounts (was Local ads, one ad per plan): since Dec 2026 they post like every shop, 3 a day.
@@ -381,7 +403,8 @@ export function partnerRoutes(r) {
     // time; default: the time it was posted) to the same end time. Only today uses a post; the partner can end it any time.
     const repeatDays = d.repeatDays == null ? 1 : Number(d.repeatDays);
     if (!Number.isInteger(repeatDays) || repeatDays < 1 || repeatDays > REPEAT_MAX_DAYS) throw bad(`Repeat an offer for 1 to ${REPEAT_MAX_DAYS} days`);
-    if (repeatDays > 1 && (adPlan || category === "rentals")) throw bad("This offer can't repeat");
+    // bus seats and hotel rooms change every day: they post fresh each day (20 Dec 2026)
+    if (repeatDays > 1 && (adPlan || ["rentals", "bus", "stay"].includes(category))) throw bad("Bus tickets and hotel rooms can't repeat: please post them fresh each day");
     const endMin = Math.round((endsAt - startOfDayIST(endsAt)) / 60000) || 24 * 60;
     let startMin = null;
     if (repeatDays > 1) {

@@ -545,8 +545,13 @@ export const api = {
     // an offer is a list of items: its prices are the best item's (like the real server)
     // bus routes become items (from, to, departure, seats, prices), like the real server; the offer ends at the last bus
     if (Array.isArray(o.routes) && o.routes.length) {
-      o = { ...o, items: o.routes.map((r) => ({ n: `${r.from} → ${r.to}`, f: r.from, t: r.to, d: Number(r.departs), s: Number(r.seats), a: Number(r.a), p: Number(r.p) })), endsAt: Math.max(...o.routes.map((r) => Number(r.departs))) };
+      o = { ...o, items: o.routes.map((r) => ({ n: `${r.from} → ${r.to}`, f: r.from, t: r.to, d: Number(r.departs), s: r.whole ? 1 : Number(r.seats), a: Number(r.a), p: Number(r.p), ...(r.v === "car" ? { v: "car", cm: r.car, ...(r.whole ? { wc: true } : {}) } : {}) })), endsAt: Math.max(...o.routes.map((r) => Number(r.departs))) };
       delete o.routes;
+    }
+    // Travel cars with a driver / self-drive (no route)
+    if (Array.isArray(o.cars) && o.cars.length) {
+      o = { ...o, items: o.cars.map((c) => ({ n: `${c.m} ${c.u}`, k: c.k, cm: c.m, u: c.u, a: Number(c.a), p: Number(c.p), ...(c.note ? { nt: c.note } : {}) })) };
+      delete o.cars;
     }
     const its = Array.isArray(o.items) ? o.items.filter((x) => x.a > 0 && x.p >= 0 && x.p < x.a) : [];
     if (its.length) { const best = its.reduce((m, x) => (1 - x.p / x.a > 1 - m.p / m.a ? x : m)); o = { ...o, origPrice: best.a, price: best.p }; }
