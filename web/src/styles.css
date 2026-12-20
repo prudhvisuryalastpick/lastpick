@@ -1707,3 +1707,4 @@ input.op.bad { border-color: #C0392B !important; background: #FDECEC !important;
 .pg-example { display: block; width: 100%; max-width: 260px; margin: 0 auto 10px; border-radius: 14px; box-shadow: var(--shadow); }
 .pg-confirm { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; padding: 12px; border-radius: 14px; background: #fff; border: 1.5px solid var(--brand); font-size: 14px; cursor: pointer; }
 .pg-confirm input { width: 20px; height: 20px; margin-top: 1px; accent-color: var(--brand); flex: none; }
+.og-grid .og-cell { border-radius: 12px; overflow: hidden; aspect-ratio: 1; background: var(--soft); display: block; } .og-grid .og-cell img { width: 100%; height: 100%; object-fit: cover; display: block; }

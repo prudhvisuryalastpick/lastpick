@@ -672,7 +672,7 @@ export function PostOffer() {
 
   const preview = {
     id: "preview", businessId: business.id, business: { name: business.name, city: business.city, lat: business.lat, lng: business.lng },
-    title: f.title || (photoEntries.length ? "Today's offer" : "Your offer name"), description: "", category: f.category, emoji: f.emoji, photoUrl: items.find((x) => x.ph)?.ph.cardUrl || null, festival: f.festival || null,
+    title: f.title || (photoEntries.length ? "Today's offer" : "Your offer name"), description: "", category: f.category, emoji: f.emoji, photoUrl: good.find((x) => x.ph)?.ph.cardUrl || null, festival: f.festival || null,
     items: isBus || isSale ? good : good.map(({ n, a, p, q, ph, po }) => ({ n, ...(po ? { po: true } : { a, p }), ...(q ? { q } : {}), ...(ph ? { img: ph.cardUrl, imgFull: ph.cardUrl } : {}) })),
     origPrice: orig || 0, price, quantity: "", endsAt: isBus ? (lastBus || now + 3600000) : isAds && adEnd ? adEnd : endsAtOf(f.hours) - Date.now() + now, status: "live",
   };
@@ -834,6 +834,10 @@ export function PostOffer() {
             <h2 id="check-h" style={{ marginTop: 0 }}>Is everything correct?</h2>
             <div className="muted small" style={{ marginBottom: 10 }}>Check the name, prices and time. This is exactly what customers will see.</div>
             <OfferCard offer={preview} preview />
+            {photoOnlyOk && photoEntries.length > 0 && <>
+              <div className="small" style={{ fontWeight: 700, margin: "12px 0 6px" }}>Your {photoEntries.length} photo{photoEntries.length > 1 ? "s" : ""}: check the actual and offer price on each</div>
+              <div className="og-grid">{photoEntries.map((x, i) => <span key={i} className="og-cell"><img src={x.ph.cardUrl} alt={`Photo ${i + 1}`} /></span>)}</div>
+            </>}
             {realPct >= 70 && <div className="banner warn" style={{ margin: "12px 0 0" }}>⚠️<span>That's a very big discount ({realPct}% off). Please check the prices before posting.</span></div>}
             <div className="banner ok" style={{ margin: "12px 0 0" }}>⏰<span>{isAds && adEnd ? <>Goes live now and stays live till <b>{dateLabel(adEnd, true)}, 11:59 PM</b>.</> : <>Goes live now and ends at <b>{hourLabel((endsAtOf(f.hours) - dayStart) / 3600000)}</b>.</>}</span></div>
             <button className="btn main" style={{ marginTop: 12 }} onClick={() => { setCheckOpen(false); setRulesOpen(true); }}>Yes, post it</button>
