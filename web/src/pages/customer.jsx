@@ -12,7 +12,7 @@ import { ago, allPhoto, clockIST, day, daysLeft, discount, itemsSummary, multiIt
 import { navigate, useApp, useNow } from "../state.jsx";
 import { placeLabel } from "../lib/address.js";
 import { saleTypeOf } from "../lib/offerlists.js";
-import { NoticeBell, UpdateStrip } from "./notices.jsx";
+import { NoticeBell } from "./notices.jsx";
 
 // Offers load when the page opens, when the customer taps Refresh or pulls the page down, and when the app comes
 // back on screen after 10 minutes or more. No timer in the background: that keeps the database work low.
@@ -164,7 +164,6 @@ export function Home() {
   );
   return (
     <>
-      <UpdateStrip />
       <StickerHero top={top} liveCount={liveTotal} onOpen={open}
         pill={!session && !loading ? <a className="pill light locked" href="#/login"><b>{liveTotal != null ? `${liveTotal} live near you` : "Live near you"}</b><small><Icon d="lock" size={11} stroke={2.4} /> Log in to see</small></a> : null} />
       {known && liveTotal === 0 && !noLocation && stats?.partners?.area === 0 && <ComingSoonBanner place={place} />}
