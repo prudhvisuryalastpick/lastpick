@@ -13,17 +13,29 @@ import { deleteFile } from "./storage.js";
 import { sendEmail } from "./mail.js";
 import { getSetting } from "./settings.js";
 
+// A repeating offer (up to 7 days, one post) whose day has ended goes on to its next day: scheduled, back live at its
+// daily start time ("start-scheduled" job), ending at the same time. The partner's "End now" ends it for good.
+export const ROLL_REPEATS_SQL = `UPDATE offers SET status = 'scheduled', repeat_left = repeat_left - 1, repeat_day = repeat_day + 1,
+         starts_at = ((date_trunc('day', ends_at AT TIME ZONE 'Asia/Kolkata') + interval '1 day' + make_interval(mins => daily_start_min)) AT TIME ZONE 'Asia/Kolkata'),
+         ends_at   = ((date_trunc('day', ends_at AT TIME ZONE 'Asia/Kolkata') + interval '1 day' + make_interval(mins => daily_end_min)) AT TIME ZONE 'Asia/Kolkata')
+       WHERE status = 'live' AND ends_at <= now() AND repeat_left > 0 AND daily_start_min IS NOT NULL AND daily_end_min IS NOT NULL`;
+export async function rollRepeats(c = { query: q }) {
+  return (await c.query(ROLL_REPEATS_SQL)).rowCount;
+}
+
 // Ended offers leave the live offers table at once: they are copied to offer_archive (the partner's History, with
 // views and lead counts) and deleted. Customers never see old offers; leads keep their own copy of the offer title.
 export async function archiveEnded() {
   return tx(async (c) => {
+    await rollRepeats(c);
     const r = await c.query(
-      `WITH old AS (DELETE FROM offers o WHERE o.ends_at <= now() OR o.status <> 'live' RETURNING o.*)
-       INSERT INTO offer_archive (id, owner_id, business_name, city, state, city_key, title, category, emoji, orig_price, price, views, leads, status, created_at, ends_at, items, item_photos)
+      `WITH old AS (DELETE FROM offers o WHERE o.ends_at <= now() OR o.status NOT IN ('live', 'scheduled') RETURNING o.*)
+       INSERT INTO offer_archive (id, owner_id, business_name, city, state, city_key, title, category, emoji, orig_price, price, views, leads, status, created_at, ends_at, items, item_photos, repeat_day)
        SELECT old.id, old.owner_id, b.name, b.city, b.state, b.city_key, old.title, old.category, old.emoji, old.orig_price, old.price, old.views,
               (SELECT count(*) FROM leads l WHERE l.offer_id = old.id), old.status, old.created_at, least(old.ends_at, now()),
               coalesce((SELECT string_agg(CASE WHEN i ? 'a' THEN (i->>'n') || ' ' || (i->>'a') || '>' || (i->>'p') ELSE (i->>'n') || ' (photo)' END, '; ') FROM jsonb_array_elements(old.items) i), ''),
-              (SELECT jsonb_agg(jsonb_build_object('n', i->>'n', 'c', i->'ph'->>'c', 'f', i->'ph'->>'f')) FROM jsonb_array_elements(old.items) i WHERE i ? 'ph')
+              (SELECT jsonb_agg(jsonb_build_object('n', i->>'n', 'c', i->'ph'->>'c', 'f', i->'ph'->>'f')) FROM jsonb_array_elements(old.items) i WHERE i ? 'ph'),
+              old.repeat_day
        FROM old JOIN businesses b ON b.id = old.owner_id
        ON CONFLICT (id) DO NOTHING`);
     return r.rowCount;
@@ -54,6 +66,7 @@ export function registerJobs() {
   // Every 5 minutes: scheduled offers whose start time has come go live (those already past their end just end)
   schedule("start-scheduled", { every: 300000 }, async () => {
     const ended = await q("UPDATE offers SET status = 'ended' WHERE status = 'scheduled' AND ends_at <= now()");
+    // created_at = now() puts it at the top of the feed again (a repeat day doesn't use a post: only repeat_day 1 counts)
     const live = await q("UPDATE offers SET status = 'live', created_at = now() WHERE status = 'scheduled' AND starts_at <= now()");
     if (live.rowCount) clearCache("feed:");
     return { live: live.rowCount, ended: ended.rowCount };
@@ -99,11 +112,12 @@ export function registerJobs() {
     await q(`UPDATE offers o SET ends_at = greatest(coalesce(${PLAN_END_SQL("b")}, now()), now())
              FROM businesses b WHERE b.id = o.owner_id AND o.category = 'ads' AND o.status = 'live' AND 'plan-ad' = ANY(o.flags)
                AND o.ends_at > now() AND o.ends_at IS DISTINCT FROM coalesce(${PLAN_END_SQL("b")}, now())`);
+    const repeated = await rollRepeats(); // repeating offers go on to their next day first
     const timeUp = await q("UPDATE offers SET status = 'ended' WHERE status = 'live' AND ends_at <= now()");
     // the closing hour comes from BUSINESS_HOURS (11 PM to 4 AM by default), same rule as the rest of the app
     const night = isNight() ? await q(`UPDATE offers SET status = 'ended', ends_at = least(ends_at, now())
                            WHERE status = 'live' AND NOT (category = ANY($1::text[]))`, [ALWAYS_OPEN]) : { rowCount: 0 };
-    return { timeUp: timeUp.rowCount, closedAt11pm: night.rowCount, archived: await archiveEnded() };
+    return { repeated, timeUp: timeUp.rowCount, closedAt11pm: night.rowCount, archived: await archiveEnded() };
   });
 
   // Every 10 minutes: full photos of offers that just ended are deleted (thumbnails stay until the offer is archived).
@@ -118,7 +132,7 @@ export function registerJobs() {
 
   // offer photos: kept 7 days after the offer ended (for "Post again"), then deleted from R2
   schedule("drop-ended-photos", { every: 600000 }, async () => {
-    await q("DELETE FROM offer_photos p USING offers o WHERE p.offer_id = o.id AND (o.ends_at < now() OR o.status <> 'live')"); // old in-database photos
+    await q("DELETE FROM offer_photos p USING offers o WHERE p.offer_id = o.id AND (o.ends_at < now() OR o.status NOT IN ('live', 'scheduled'))"); // old in-database photos
     return dropOldOfferPhotos();
   });
 

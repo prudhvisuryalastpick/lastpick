@@ -17,7 +17,7 @@ export const POSTS_PER_DAY = 3;
 export const BUS_POSTS_PER_DAY = 3, BUS_MAX_ROUTES = 6, STAY_MAX_ITEMS = 6, PETS_MAX_ITEMS = 3, MAX_ITEMS = 6; // items an offer: 6 (Pet care 3)
 // Photo-only items: in every category that takes photos, up to 2 of an offer's items may be just a photo (a menu card,
 // price list or product photo) with no prices; an offer can be only photos.
-export const PHOTO_ONLY_MAX = 2;
+export const PHOTO_ONLY_MAX = 6; // 20 Dec 2026: an offer is up to 6 photos, prices written on the photos
 export const ADS_POSTS_PER_DAY = 3; // Other discounts (was Local ads): same as every shop
 export const postsPerDay = () => POSTS_PER_DAY;
 // Every offer must be completed within 24 hours: LastPick is only for same-day offers and discounts.
@@ -53,6 +53,8 @@ export function fixTitlePercent(title, pct) {
 }
 export const postingOpen = (now = Date.now()) => { const d = new Date(now + IST); const h = d.getUTCHours() + d.getUTCMinutes() / 60; return h >= POSTING_HOURS.from && h < POSTING_HOURS.till; };
 // latest end time for an offer posted today: 11 PM, or 12 midnight for hotels
+// An offer can repeat for up to this many days as one post (20 Dec 2026)
+export const REPEAT_MAX_DAYS = 7;
 export const closingTimeIST = (category, now = Date.now()) => startOfDayIST(now) + (ALWAYS_OPEN.includes(category) ? DAY : BUSINESS_HOURS.close * 3600000);
 
 export const str = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");

@@ -4,7 +4,7 @@
 
 export const CUSTOMER_FAQ = [
   ["How LastPick works", [
-    ["What is LastPick?", "LastPick shows same-day deals from verified local businesses near you: food, hotels, salons, makeup, farm-fresh produce, fashion, electronics, home appliances and other discounts. LastPick runs in Andhra Pradesh and Telangana for now."],
+    ["What is LastPick?", "LastPick shows same-day deals from verified local businesses near you: food, hotels, salons, makeup, photography, fashion, electronics, home appliances and other discounts. LastPick runs in Andhra Pradesh and Telangana for now."],
     ["Are deals really for today only?", "Yes. Every offer is valid for today only, ends by 11 PM and is removed at 12 midnight."],
     ["What time are offers shown?", "From 4 AM to 11 PM (India time), every category."],
     ["How far away are the deals?", "Within 30 km of your live location. The top of the home screen shows your area and pincode."],

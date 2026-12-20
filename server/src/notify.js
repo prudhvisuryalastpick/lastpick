@@ -16,7 +16,7 @@ const sign = `\n\nQuestions? Just reply to this e-mail or write to ${SUPPORT}.\n
 const TEMPLATES = {
   welcome: (n) => ({
     subject: "Welcome to LastPick",
-    text: `Hi ${n},\n\nYour LastPick account is ready. Every day you'll see fresh offers from verified shops, salons, hotels, farmers and local businesses near you. Tap "I'm interested" and the business gets only your name, never your number.\n\nStart here: ${CUSTOMER_URL}${sign}`,
+    text: `Hi ${n},\n\nYour LastPick account is ready. Every day you'll see fresh offers from verified shops, salons, hotels, photographers and local businesses near you. Tap "I'm interested" and the business gets only your name, never your number.\n\nStart here: ${CUSTOMER_URL}${sign}`,
   }),
   business_received: (n, d) => ({
     subject: "We received your business registration",

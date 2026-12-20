@@ -12,7 +12,7 @@ import { INDIAN_STATES, SERVED_STATES, servedPincode, postsPerDayFor, ADS_POSTS_
 import { RatingBadge } from "./reviews.jsx";
 import { Icon } from "../lib/icons.jsx";
 import { makeOfferPhoto, sizeText } from "../lib/image.js";
-import { ago, clockIST, day, daysLeft, errText, itemsSummary, multiItem, hoursText, istDayStart, prettyPhone, rupee, telLink, timeLeft, typePhone, validPhone, waLink } from "../lib/format.js";
+import { ago, allPhoto, clockIST, day, daysLeft, errText, itemsSummary, multiItem, hoursText, istDayStart, prettyPhone, rupee, telLink, timeLeft, typePhone, validPhone, waLink } from "../lib/format.js";
 import { navigate, useApp, useNow } from "../state.jsx";
 import { validPincode } from "../lib/geo.js";
 import { lookupPincode } from "../lib/address.js";
@@ -67,7 +67,7 @@ function KycCard() {
   ];
   return (
     <div style={{ margin: "0 16px 12px", display: "flex", flexDirection: "column", gap: 10 }}>
-      <div style={{ background: "#FFF7ED", border: "1px solid #FED7AA", borderRadius: 16, padding: 14, color: "#7C2D12" }}>
+      <div style={{ background: "#F8F0F5", border: "1px solid #E7D3E1", borderRadius: 16, padding: 14, color: "#4A0C2F" }}>
         <b style={{ fontSize: 15 }}>We're checking your business</b>
         <div className="small" style={{ marginTop: 6, lineHeight: 1.5 }}>Your KYC is in progress. You can finish your shop profile now. Your offers go live for customers once we verify you. We'll e-mail you as soon as it's done.</div>
         <div className="small" style={{ marginTop: 6, lineHeight: 1.5, fontWeight: 600 }}>🎥 {VIDEO_KYC_TEXT}</div>
@@ -343,9 +343,9 @@ export function OwnerOffers() {
               <OfferImage offer={o} className="ic" />
               <div className="grow">
                 <b style={{ fontSize: 14 }}>{o.title}</b>
-                <div className="muted small">{multiItem(o) ? itemsSummary(o) : <>{rupee(o.price)} <s>{rupee(o.origPrice)}</s>{o.origPrice > o.price ? ` · ${Math.round((1 - o.price / o.origPrice) * 100)}% off` : ""}</>}</div>
+                <div className="muted small">{multiItem(o) || allPhoto(o) ? itemsSummary(o) : <>{rupee(o.price)} <s>{rupee(o.origPrice)}</s>{o.origPrice > o.price ? ` · ${Math.round((1 - o.price / o.origPrice) * 100)}% off` : ""}</>}</div>
                 <div className="small" style={{ fontWeight: 700, color: "var(--ink)", margin: "2px 0" }}>👀 Seen by {o.views || 0} customer{o.views === 1 ? "" : "s"}</div>
-                <div className="muted small">{o.status === "scheduled" ? `Goes live at ${clockIST(o.startsAt)} · ends at ${clockIST(o.endsAt)}` : live ? `Offer ends in ${hoursText(o.endsAt - now)} (at ${clockIST(o.endsAt)})` : o.status === "removed" ? "Removed by LastPick for breaking the rules" : "Ended"}</div>
+                <div className="muted small">{o.repeat ? <span className="rptag">🔁 Day {o.repeat.day} of {o.repeat.days}<span className="rpdots" aria-hidden="true">{Array.from({ length: o.repeat.days }, (_, k) => <i key={k} className={k < o.repeat.day ? "on" : ""} />)}</span></span> : null}{o.status === "scheduled" ? `${o.repeat ? "Next day: goes live" : "Goes live"} at ${clockIST(o.startsAt)}${o.startsAt - Date.now() > 12 * 3600000 || new Date(o.startsAt + 19800000).getUTCDate() !== new Date(Date.now() + 19800000).getUTCDate() ? " tomorrow" : ""} · ends at ${clockIST(o.endsAt)}` : live ? `Offer ends in ${hoursText(o.endsAt - now)} (at ${clockIST(o.endsAt)})` : o.status === "removed" ? "Removed by LastPick for breaking the rules" : "Ended"}</div>
                 {live && o.category === "bus" && <SeatsEditor offer={o} />}
                 {live && (() => {
                   return <div className="gap" style={{ marginTop: 8, flexWrap: "wrap" }}><a className="chip" href={"#/offer/" + o.id}>View</a>
@@ -395,6 +395,9 @@ function SeatsEditor({ offer }) {
 // item photos: Fashion, Home appliances and Local ads only (same rule as the server), up to 6 an offer
 // Dec 2026: every category can add item photos except bus tickets (rentals have their own photos and video)
 export const offerPhotoAllowed = (cat) => !!cat && !["bus", "rentals"].includes(cat);
+// shop categories post photos only (up to 6, prices written on them) since 20 Dec 2026; Hotels keep room types with
+// prices (and up to 2 photos), Travel keeps its routes
+export const photoCat = offerPhotoAllowed;
 // items in one offer: hotels 6 rooms, Pet care 3 services, everyone else 10
 // what partners can type themselves (same limits on the server): offer name 60 letters, item name 40
 const TITLE_MAX = 60, ITEM_MAX = 40;
@@ -547,8 +550,9 @@ export function PostOffer() {
     const unit = itemOptions(cat).units[0];
     againRef.current = again;
     return { category: cat, emoji: "📦", title: again?.title || "", festival: again?.festival || "", start: "now", food: again?.foodType || "",
-      items: (again?.items || (again?.lines || []).map((x) => ({ n: x.n }))).filter((x) => !x.po).map((x) => ({ ...row(x.n, x.qu || unit), a: String(x.a ?? ""), p: String(x.p ?? ""), qn: x.qn || "", ...(x.ph ? { ph: x.ph } : {}) })), hours: "close",
-      photos: (again?.items || []).filter((x) => x.po && x.ph).slice(0, PHOTO_ONLY_MAX).map((x) => ({ ph: x.ph })),
+      // shop categories with photos (since 20 Dec 2026): only photos, prices written on them; no price boxes
+      items: (photoCat(cat) ? [] : again?.items || (again?.lines || []).map((x) => ({ n: x.n }))).filter((x) => !x.po).map((x) => ({ ...row(x.n, x.qu || unit), a: String(x.a ?? ""), p: String(x.p ?? ""), qn: x.qn || "", ...(x.ph ? { ph: x.ph } : {}) })), hours: "close", repeat: 1, dailyStart: null,
+      photos: (again?.items || []).filter((x) => x.ph).slice(0, PHOTO_ONLY_MAX).map((x) => ({ ph: x.ph })),
       lines: (again?.lines || []).map((x) => ({ n: x.n, b: x.b || "", t: x.t, d: String(x.d ?? "") })) };
   });
   const lists = useOfferLists();
@@ -646,7 +650,9 @@ export function PostOffer() {
       if (x.n.trim().length < 2) problems.push(`what's on sale in line ${i + 1}`);
       else if (!fixed && !(Number(x.d) >= 1 && Number(x.d) <= 95)) problems.push(`a discount (1 to 95%) for ${x.n}`);
     });
-  } else if (!filled.length) problems.push(freeText ? "at least one item or photo" : "at least one item or photo");
+  } else if (photoOnlyOk && !photoEntries.length) problems.push("at least one photo with the actual and offer price");
+  else if (photoOnlyOk && !f.pricesOk) problems.push("a tick to confirm your photos show the actual and offer price");
+  else if (!filled.length) problems.push("at least one item");
   if (!isBus && !isSale) filled.forEach((x, i) => {
     if (x.n.length < 2) problems.push(`a name for item ${i + 1}`);
     else if (x.po) { /* a photo entry: its photo is all it needs */ }
@@ -682,12 +688,13 @@ export function PostOffer() {
         ...(isBus
           ? { routes: busGood.map(({ from, to, departs, seats, a, p }) => ({ from, to, departs, seats, a, p })) }
           : { items: isSale ? good.map(({ n, b, t, d }) => ({ n, b, t, d })) : good.map(({ n, a, p, q, ph, po }) => ({ n, ...(po ? { po: true } : { a, p }), ...(q ? { q } : {}), ...(ph ? { ph: { card: ph.card, full: ph.full } } : {}) })), endsAt: isAds ? adEnd : endsAtOf(f.hours),
-            ...(startsAt ? { startsAt } : {}) }),
+            ...(startsAt ? { startsAt } : {}),
+            ...(f.repeat > 1 ? { repeatDays: f.repeat, dailyStart: repeatStartOf(f.dailyStart, f.hours === "close" || !choices.includes(f.hours) ? closeHour : Number(f.hours.slice(1)), allDay ? 0 : 4) } : {}) }),
         ...(f.festival ? { festival: f.festival } : {}),
         ...(f.category === "food" ? { foodType: f.food } : {}),
         rulesAccepted: true, rulesVersion: POSTING_RULES_VERSION,
       });
-      toast(isAds ? `Your ad is live till ${dateLabel(adEnd, true)} 🎉` : "Your offer is live 🎉");
+      toast(isAds ? `Your ad is live till ${dateLabel(adEnd, true)} 🎉` : f.repeat > 1 ? `Your offer is live 🎉 It repeats for ${f.repeat} days` : "Your offer is live 🎉");
       navigate("/owner/offers");
     } catch (e) { setErr(errText(e)); setBusy(false); }
   };
@@ -773,16 +780,7 @@ export function PostOffer() {
           <div className="banner ok" style={{ margin: 0 }}>⏱️<span>{lastBus ? <>Your offer stays live until the last bus leaves: <b>{whenText(lastBus)}</b> (in {hoursText(lastBus - now)}). Each route disappears when its bus leaves.</> : "Each route disappears when its bus leaves. Seats left can be changed later from My offers, free."}</span></div>
         </> : <>
         {isSale ? <SaleLines category={f.category} lists={lists} lines={lines} setLine={setLine} addLine={addLine} removeLine={removeLine} />
-          : photoOnlyOk ? <>
-        {/* Two big buttons: send a photo (menu card, price list; no prices) or add an item with prices. Both can be mixed. */}
-        <AddChoice stay={f.category === "stay"} photos={f.photos || []} setPhotos={(fn) => setF((p) => ({ ...p, photos: fn(p.photos || []) }))}
-          photoRoom={Math.min(PHOTO_ONLY_MAX, maxItemsFor(f.category) - f.items.length)} photoFull={photoCount >= photosMaxFor(f.category)}
-          full={f.items.length + photoEntries.length >= maxItemsFor(f.category)} max={maxItemsFor(f.category)} hasItems={f.items.length > 0}
-          picker={freeText ? <TypeItem full={f.items.length + photoEntries.length >= maxItemsFor(f.category)} max={maxItemsFor(f.category)} onAdd={(n) => { if (!picked(n)) togglePick(n); }} />
-            : <ItemPicker options={f.category === "stay" ? (lists.items.stay || [])
-              : [...(myItems || []).map((x) => x.name).filter((n) => !(lists.items[listKey] || []).includes(n) && !(f.food === "veg" && isNonVeg(n))), ...(lists.items[listKey] || [])]}
-            allowOther={f.category !== "stay"} picked={f.items.map((x) => x.n)} full={f.items.length + photoEntries.length >= maxItemsFor(f.category)} max={maxItemsFor(f.category)} onAdd={(n) => { if (!picked(n)) togglePick(n); }} />} />
-        </>
+          : photoOnlyOk ? <PhotoGrid photos={f.photos || []} max={Math.min(PHOTO_ONLY_MAX, maxItemsFor(f.category))} setPhotos={(fn) => setF((p) => ({ ...p, photos: fn(p.photos || []) }))} pricesOk={f.pricesOk} setPricesOk={(v) => set("pricesOk", v)} category={f.category} food={f.food} />
           : <div className="fld"><label>{f.category === "stay" ? "Room types" : "Items"}</label>
           <ItemPicker options={f.category === "stay" ? (lists.items.stay || [])
               : [...(myItems || []).map((x) => x.name).filter((n) => !(lists.items[listKey] || []).includes(n) && !(f.food === "veg" && isNonVeg(n))), ...(lists.items[listKey] || [])]}
@@ -814,8 +812,9 @@ export function PostOffer() {
             {choices.map((h) => <option key={h} value={h}>{h === "close" ? `${hourLabel(closeHour)}${allDay ? "" : " (closing time)"}` : hourLabel(Number(h.slice(1)))}</option>)}
           </select>
           <span className="hint">Your offer goes live as soon as you post it. {allDay ? "Every 30 minutes, up to 12 midnight." : "Every 30 minutes, up to 11 PM."}</span></div>}
+        {!isAds && !job && <RepeatPicker f={f} set={set} endH={f.hours === "close" || !choices.includes(f.hours) ? closeHour : Number(f.hours.slice(1))} openH={allDay ? 0 : 4} hourLabel={hourLabel} />}
         </>}
-        <div className="muted small">Customers will contact you on <b>{prettyPhone(business.phone)}</b> ({business.city}). <a className="link" href="#/owner/business">Change</a></div>
+        <div className="muted small">{business.hidePhone ? <>Customers will contact you on <b>{[business.instagram && "Instagram", business.youtube && "YouTube"].filter(Boolean).join(" / ")}</b> (your number is hidden).</> : <>Customers will contact you on <b>{prettyPhone(business.phone)}</b> ({business.city}).</>} <a className="link" href="#/owner/business">Change</a></div>
       </div>
       <div className="label-up">How customers see it</div>
       <div style={{ paddingTop: 8 }}><OfferCard offer={preview} preview /></div>
@@ -880,31 +879,75 @@ function PickOrType({ value, options, onChange, max = 60, placeholder, pickLabel
 // Items for an offer, picked from the category's list (your own earlier "Other" items first); Other adds a typed one.
 // Photos with no prices (a menu card, price list or product photo): up to 2 an offer, in any category with photos.
 // No caption: the offer name says what it is; customers see "Photo 1", "Photo 2" and "Call for price".
-function AddChoice({ stay, photos, setPhotos, photoRoom, photoFull, full, max, hasItems, picker }) {
-  const [adding, setAdding] = useState(false);
-  const shown = photos.filter((x) => x.ph);
-  const canPhoto = !full && shown.length < photoRoom && !photoFull;
+
+// Repeat an offer for up to 7 days as one post (20 Dec 2026). Today it goes live at once; each next day it goes live
+// by itself at the daily start time and ends at the same end time. Only today uses a post; "End now" stops it.
+export const REPEAT_MAX_DAYS = 7;
+// daily start time in minutes after midnight: the partner's pick, or now (rounded down to the half hour), kept between
+// opening time and 30 minutes before the end time
+function repeatStartOf(pick, endH, openH) {
+  const nowMin = Math.floor(((Date.now() + 19800000) % 86400000) / 60000 / 30) * 30;
+  const v = pick == null ? nowMin : pick;
+  return Math.max(openH * 60, Math.min(v, endH * 60 - 30));
+}
+function RepeatPicker({ f, set, endH, openH, hourLabel }) {
+  const start = repeatStartOf(f.dailyStart, endH, openH);
+  const opts = []; for (let m = openH * 60; m <= endH * 60 - 30; m += 30) opts.push(m);
+  const at = (k) => new Date(Date.now() + 19800000 + k * 86400000);
+  const wd = (k) => (k === 0 ? "Today" : at(k).toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" }));
+  const dm = (k) => at(k).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+  const n = f.repeat || 1;
   return (
-    <div className="fld"><label>What are you offering today?</label>
-      <div className="addchoice">
-        {canPhoto
-          ? <OfferPhotoPicker value={null} onChange={(v) => { if (v) setPhotos((l) => [...l.filter((y) => y.ph), { ph: v }]); }}
-              emptyClass="acard" emptyLabel={<><span className="ac-ic" aria-hidden="true">📷</span><b>Send photos</b><span>Menu card, price list or product photos (up to {PHOTO_ONLY_MAX})</span><span className="ac-sub">No price needed</span></>} />
-          : <div className="acard is-full"><span className="ac-ic" aria-hidden="true">📷</span><b>{shown.length ? `${shown.length} photo${shown.length > 1 ? "s" : ""} added` : "Send photos"}</b><span>{full ? `${max} in total, the most` : `Up to ${PHOTO_ONLY_MAX} photos`}</span></div>}
-        <button type="button" className={"acard" + (adding || hasItems ? " on" : "")} disabled={full} onClick={() => setAdding(true)}>
-          <span className="ac-ic" aria-hidden="true">➕</span><b>{stay ? "Add room types" : "Add items"}</b><span>each with actual and offer price (up to {max})</span></button>
+    <div className="fld repeatcard">
+      <div className="rc-head"><span className="rc-ic" aria-hidden="true">🔁</span>
+        <div><b>Repeat this offer</b><span>Same post on more days, up to {REPEAT_MAX_DAYS} days. Tap the last day.</span></div></div>
+      <div className="rc-days" role="radiogroup" aria-label="Repeat until which day">
+        {Array.from({ length: REPEAT_MAX_DAYS }, (_, k) => (
+          <button key={k} type="button" role="radio" aria-checked={n === k + 1} aria-label={`${k === 0 ? "Today only" : `Until ${dm(k)} (${k + 1} days)`}`}
+            className={"rc-day" + (k < n ? " in" : "") + (k === 0 ? " first" : "") + (k === n - 1 ? " last" : "")} onClick={() => set("repeat", k + 1)}>
+            <small>{wd(k)}</small><b>{at(k).getUTCDate()}</b></button>))}
       </div>
-      <span className="hint">Up to {max} in total (up to {PHOTO_ONLY_MAX} photos). You can post with only photos and the end time.</span>
-      {(adding || hasItems) && !full && <div style={{ marginTop: 8 }}>{picker}</div>}
-      {full && <div className="hint">You've added {max}, the most for one offer.</div>}
-      {shown.length > 0 && <div className="pitems" style={{ marginTop: 10 }}>
+      {n > 1 ? (
+        <div className="rc-plan">
+          <div className="rc-row"><span>From tomorrow, goes live at</span>
+            <select value={start} onChange={(e) => set("dailyStart", Number(e.target.value))} aria-label="Daily start time">
+              {opts.map((m) => <option key={m} value={m}>{hourLabel(m / 60)}</option>)}
+            </select></div>
+          <div className="rc-sum"><b>{n} days</b> · {dm(0)} to {dm(n - 1)} · live {hourLabel(start / 60)} to {hourLabel(endH)} each day</div>
+          <ul className="rc-notes"><li>Dates change by themselves</li><li>Uses only today's post</li><li>Stop any time with "End now"</li></ul>
+        </div>
+      ) : <div className="rc-sum muted">Today only. Tap a later day to repeat this offer.</div>}
+    </div>
+  );
+}
+
+
+// Shop offers since 20 Dec 2026: up to 6 photos and nothing else (no price boxes). The partner writes the actual price
+// and the offer price on each photo, or shows a menu card or price list.
+// an example photo for each category (web/public/price-examples/<category>.jpg): a price list with actual and offer prices
+const PRICE_EXAMPLES = ["food", "food-nonveg", "bakery", "icecream", "stay", "beauty", "makeup", "photography", "fashion", "appliances", "ads"];
+function PhotoGrid({ photos, setPhotos, max, pricesOk, setPricesOk, category, food }) {
+  const exKey = category === "food" && food === "nonveg" ? "food-nonveg" : PRICE_EXAMPLES.includes(category) ? category : "ads";
+  const shown = photos.filter((x) => x.ph);
+  const [ex, setEx] = useState(false);
+  return (
+    <div className="fld photogrid"><label>Photos of your offer <span className="muted small">(up to {max})</span></label>
+      <div className="pg-note"><span aria-hidden="true">⚠️</span><span><b>Every photo must show the actual price and the offer price.</b> Write both on your menu card, price list or product photo (for example: <s>₹80</s> ₹60). Photos without both prices will be removed.
+        <button type="button" className="link" onClick={() => setEx((v) => !v)}>{ex ? "Hide example" : "See an example"}</button></span></div>
+      {ex && <img className="pg-example" src={`${import.meta.env.BASE_URL || "/"}price-examples/${exKey}.jpg`} alt="Example: a price list with the actual price crossed out and the offer price for each item" />}
+      <div className="pg-grid">
         {shown.map((x, i) => (
-          <div className="pitem" key={x.ph.card || i}>
-            <div className="pin"><b>📷 Photo {i + 1} <span className="muted small">· no price</span></b><button type="button" className="ix" onClick={() => setPhotos((l) => l.filter((y) => y !== x))} aria-label={`Remove photo ${i + 1}`}><Icon d="x" size={16} stroke={2.4} /></button></div>
-            <OfferPhotoPicker value={x.ph} onChange={(v) => setPhotos((l) => (v ? l.map((y) => (y === x ? { ...y, ph: v } : y)) : l.filter((y) => y !== x)))} />
+          <div className="pg-cell" key={x.ph.card || i}>
+            <img src={x.ph.cardUrl} alt={`Photo ${i + 1}`} />
+            <span className="pg-n">{i + 1}</span>
+            <button type="button" className="pg-x" aria-label={`Remove photo ${i + 1}`} onClick={() => setPhotos((l) => l.filter((y) => y !== x))}><Icon d="x" size={14} stroke={2.6} /></button>
           </div>
         ))}
-      </div>}
+        {shown.length < max && <div className="pg-cell add"><OfferPhotoPicker value={null} onChange={(v) => { if (v) setPhotos((l) => [...l.filter((y) => y.ph), { ph: v }]); }}
+          emptyClass="pg-add" emptyLabel={<><Icon d="camera" size={24} stroke={2} /><b>Add photo</b><small>{shown.length ? `${shown.length} of ${max}` : "1 to " + max}</small></>} /></div>}
+      </div>
+      {shown.length > 0 && <label className="pg-confirm"><input type="checkbox" checked={!!pricesOk} onChange={(e) => setPricesOk(e.target.checked)} />
+        <span>Yes, my photo{shown.length > 1 ? "s show" : " shows"} the <b>actual price</b> and the <b>offer price</b> clearly</span></label>}
     </div>
   );
 }
@@ -1137,6 +1180,36 @@ function PlaceNameRow({ business }) {
       </div></div>
   );
 }
+// Instagram page and YouTube channel, and a switch to show or hide the phone number on offers (20 Dec 2026).
+// The number can be hidden only when a link is there, so customers always have a way to reach the shop.
+function SocialRow({ business }) {
+  const { refresh, toast } = useApp();
+  const [ig, setIg] = useState(business.instagram || ""); const [yt, setYt] = useState(business.youtube || "");
+  const [hide, setHide] = useState(!!business.hidePhone); const [busy, setBusy] = useState(false);
+  const changed = ig.trim() !== (business.instagram || "") || yt.trim() !== (business.youtube || "") || hide !== !!business.hidePhone;
+  const save = async (h = hide) => {
+    setBusy(true);
+    try { const b = await api.setSocial({ instagram: ig.trim(), youtube: yt.trim(), hidePhone: h }); setIg(b.instagram || ""); setYt(b.youtube || ""); setHide(!!b.hidePhone); await refresh(); toast("Saved"); }
+    catch (e) { toast(errText(e)); setHide(!!business.hidePhone); }
+    setBusy(false);
+  };
+  const hasLink = !!(ig.trim() || yt.trim());
+  return (
+    <div className="socialrow">
+      <div className="fld"><label>Instagram page <span className="muted small">(optional)</span></label>
+        <input value={ig} onChange={(e) => setIg(e.target.value)} placeholder="instagram.com/yourshop or @yourshop" inputMode="url" autoCapitalize="off" maxLength={200} /></div>
+      <div className="fld"><label>YouTube channel <span className="muted small">(optional)</span></label>
+        <input value={yt} onChange={(e) => setYt(e.target.value)} placeholder="youtube.com/@yourshop" inputMode="url" autoCapitalize="off" maxLength={200} /></div>
+      <div className="fld"><label>Phone number on your offers</label>
+        <div className="seg" role="radiogroup" aria-label="Phone number on your offers">
+          <button type="button" role="radio" aria-checked={!hide} className={"chip" + (!hide ? " on" : "")} onClick={() => setHide(false)}>📞 Show my number</button>
+          <button type="button" role="radio" aria-checked={hide} className={"chip" + (hide ? " on" : "")} disabled={!hasLink} onClick={() => setHide(true)}>🙈 Hide my number</button>
+        </div>
+        <span className="hint">{hide ? "Customers won't see your number. They contact you on Instagram / YouTube." : hasLink ? "Customers see your number and your Instagram / YouTube buttons." : "To hide your number, add your Instagram or YouTube link first."}</span></div>
+      {changed && <button type="button" className="btn main" disabled={busy} onClick={() => save()}>{busy ? "Saving…" : "Save"}</button>}
+    </div>
+  );
+}
 function LockedRow({ label, value }) {
   return <div className="fld"><label>{label}</label><div className="locked-field" aria-label={`${label} (locked)`}><span>{value || "–"}</span><span aria-hidden="true">🔒</span></div></div>;
 }
@@ -1168,6 +1241,7 @@ function LockedProfile({ business, needsConsent, termsDoc, setTermsDoc, agree, s
         <div className="fld"><label>Main category</label><div className="locked-field" aria-label="Category (locked)"><span>{categoryOf(business.category)?.label}</span><span aria-hidden="true">🔒</span></div>
           <span className="hint">Picked once when you joined. To change it, e-mail <a className="link" href={"mailto:" + SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a>.</span></div>
         <LockedRow label="Contact number for customers" value={phone ? prettyPhone(phone) : ""} />
+        <SocialRow business={business} />
         <LockedRow label="Shop address" value={business.address} />
         <div className="two">
           <PlaceNameRow business={business} />

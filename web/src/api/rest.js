@@ -237,6 +237,7 @@ export const api = {
   // a short Google Maps link (maps.app.goo.gl/…) → { lat, lng }: opened by our server
   async resolveMapLink(url) { return post("/api/map-link", { url }); },
   async saveBusiness(b) { const r = await call("PUT", "/api/business", b); clearCache(); return r.id; },
+  async setSocial(body) { const r = await call("PATCH", "/api/business/social", body); clearCache(); return r; },
   async setPlaceName(city) { const r = await call("PATCH", "/api/business/place-name", { city }); clearCache(); return r; },
 
   // ---------- offers ----------

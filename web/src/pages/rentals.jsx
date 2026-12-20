@@ -301,6 +301,12 @@ function ContactOwner({ l }) {
   const get = async () => { try { setC(await api.rentalContact(l.id)); } catch (e) { setErr(errText(e)); } };
   if (err) return <div className="error">{err}</div>;
   if (!c) return <button type="button" className="btn main" onClick={get}>Show owner's number</button>;
+  if (c.hidden) return (
+    <div className="grid2">
+      {c.instagram && <a className="btn dark" href={c.instagram} target="_blank" rel="noopener noreferrer">Message on Instagram</a>}
+      {c.youtube && <a className="btn ghost" href={c.youtube} target="_blank" rel="noopener noreferrer">YouTube</a>}
+    </div>
+  );
   if (!c.phone) return <div className="muted">The owner hasn't added a number.</div>;
   const msg = encodeURIComponent(`Hi, I saw your ${l.type} on LastPick. Is it still available?`);
   return (

@@ -61,6 +61,9 @@ export const TERMS_SECTIONS = [
       `Hold every licence and registration your business needs (for example FSSAI for food, permits for travel operators, GST where it applies) and follow all laws, including consumer protection, weights and measures, and labour laws.`,
       `Use a customer's details only to reply about the offer they showed interest in. No marketing lists, spam, resale or sharing with anyone else.`,
       `Do not post, buy or arrange fake reviews, and do not reward customers for reviews or ratings on LastPick, Google Maps or anywhere else: offers must not ask for a review or rating in return for a discount, gift or payment. If an offer is fake or misleading and Customers complain, and our team finds it was false, we may remove it, warn you, suspend your account or cancel your membership (Business Pro or pack) without a refund, depending on how serious it is; serious cases may be reported to the authorities. You may reply to reviews but cannot remove them.`,
+      `Shop offers are photos (up to 6 an offer): write the normal price and the offer price clearly on each photo, or show your menu card or price list. Photos must be real and your own, with no misleading prices.`,
+      `An offer you set to repeat (up to 7 days) runs as the same offer each day at the times you picked; you must still honour it every day it is live, and end it as soon as you can't.`,
+      `You may hide your phone number and take enquiries on your own Instagram page or YouTube channel instead; those links must be your business's own.`,
       `You are fully responsible for your offers, your service and your dealings with customers.`,
     ],
   ]],
@@ -195,9 +198,9 @@ export const PARTNER_RULES = {
     `Ice cream and frozen desserts are stored frozen at the right temperature and are safe to eat; nothing melted and re-frozen or past its date.`,
     `I state clearly whether a product is ice cream or a frozen dessert, and egg / eggless, as the law requires.`,
   ]],
-  farm: ["Farm fresh (farmers and growers)", [
-    `I sell my own fresh produce (vegetables, fruit, milk, eggs, flowers), weighed honestly and priced per kg, litre or piece as stated.`,
-    `Produce is fresh and safe to eat; I hold FSSAI registration where the law needs it for what I sell.`,
+  photography: ["Photography (photographers, videographers and photo studios)", [
+    `I offer my own photography or video services (weddings, functions, portraits, products and more) at the price and terms I post, and I deliver the photos, videos or albums as promised.`,
+    `Photos I post are my own work or my studio's, and I have the consent of the people in them; I never post anyone's private or intimate pictures.`,
   ]],
   bus: ["Travel (bus tickets from licensed bus operators and ticket agents)", [
     `I am a bus operator or a ticket agent holding a valid licence or permit from the transport authority for the routes I post, and I will show it to ${APP_NAME} on request.`,
@@ -266,7 +269,7 @@ export const POSTING_RULES = {
     makeup: "Makeup: no counterfeit or expired cosmetics, and no false \"guaranteed results\" claims.",
     bakery: "Bakery: no stale, expired or unhygienic items, and nothing you aren't licensed (FSSAI) to sell.",
     icecream: "Ice cream: nothing melted and re-frozen or past its date, and frozen desserts not sold as ice cream.",
-    farm: "Farm fresh: no spoiled produce, banned pesticides or short weights.",
+    photography: "Photography: only your own work in your photos, consent from the people in them, and no hidden charges beyond the price you post.",
     fashion: "Fashion: no fake branded goods or copied labels. Item photos must be real photos of the item on offer, with no people's faces.",
     appliances: "Electronics & Home appliances: no stolen, smuggled or fake-warranty goods, and nothing sold above MRP. Item photos must be real photos of the item on offer, with no people's faces.",
     rentals: "Rentals: only places you own or may rent out, true photos and rent, no discrimination against tenants, and \"Rented out\" as soon as it's taken.",

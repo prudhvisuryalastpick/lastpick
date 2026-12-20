@@ -74,8 +74,8 @@ export const CUSTOMER_SLIDES = [
     art: [["tag", "#EDE9FE", "#6D28D9"], ["bag", "#FCE7F3", "#BE185D"], ["star", "#FEF3C7", "#92400E"]] },
   { cat: "appliances", tag: "Today only", title: "Gadgets at\ntoday's price", sub: "Phones, TVs and appliances from stores near you, for today only.", cta: "See gadgets",
     art: [["tv", "#E0F2FE", "#0369A1"], ["phoneDevice", "#DBEAFE", "#1D4ED8"], ["rupeeSave", "#DCFCE7", "#15803D"]] },
-  { cat: "farm", tag: "Picked today", title: "Fresh from\nthe farm", sub: "Vegetables, fruit, milk and eggs straight from farmers near you.", cta: "See farm deals",
-    art: [["leaf", "#DCFCE7", "#15803D"], ["bag", "#FEF3C7", "#92400E"], ["heart", "#FCE7F3", "#BE185D"]] },
+  { cat: "photography", tag: "Book today", title: "Photo shoots\nnear you", sub: "Wedding, birthday, baby and studio shoots from photographers near you.", cta: "See photo deals",
+    art: [["camera", "#EDE9FE", "#5B21B6"], ["heart", "#FCE7F3", "#BE185D"], ["star", "#FEF3C7", "#92400E"]] },
   { cat: "ads", tag: "Near you", title: "Every other\ndiscount, today", sub: "Mobiles, gifts, stationery, classes and more: today's discounts from shops around you.", cta: "See other discounts",
     art: [["megaphone", "#FFEDD5", "#9A3412"], ["store", "#FEF3C7", "#92400E"], ["place", "#CCFBF1", "#0F766E"]] },
 ];

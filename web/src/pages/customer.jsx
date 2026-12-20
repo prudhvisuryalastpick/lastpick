@@ -4,7 +4,7 @@ import { SponsoredBanner } from "./revenue.jsx";
 import { StickerHero, IconSticker, PhotoSticker } from "./hero.jsx";
 import { ContactCard } from "./contactus.jsx";
 import { Logo } from "../lib/brand.jsx";
-import { RefreshButton, ServedStates, LocationHelp, copyText, shareAnywhere, useNoPayApp, InstallTopButton, useCanInstall, useInstall, JoinedTicker, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, daysAfterToday, Disclaimer, Empty, MapView, NeedLogin, WaReplyBox, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip, PlayCard } from "../components.jsx";
+import { ShopSocial, RefreshButton, ServedStates, LocationHelp, copyText, shareAnywhere, useNoPayApp, InstallTopButton, useCanInstall, useInstall, JoinedTicker, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, daysAfterToday, Disclaimer, Empty, MapView, NeedLogin, WaReplyBox, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip, PlayCard } from "../components.jsx";
 import { APP_NAME, CATEGORIES, IS_CUSTOMER_APP, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, PARTNER_URL, PLANS, PLAY_URLS, REPORT_REASONS, categoryOf, cityKey } from "../lib/config.js";
 import { HOME_TILES, Icon, catStyle } from "../lib/icons.jsx";
 import { RatingBadge, ReviewSheet, ReviewsBlock } from "./reviews.jsx";
@@ -203,7 +203,7 @@ export function Home() {
         {!known && !error && !needGps && <Spinner />}
         <div className="bigbanners">
           <button className="bigban dark" onClick={() => open("stay")}><span><small>HOTELS</small><b>Rooms for tonight</b><em>Hotels drop prices for empty rooms</em></span><IconSticker icon="bed" bg="#DBEAFE" fg="#1D4ED8" size={70} rot={8} /></button>
-          <button className="bigban light" onClick={() => open("farm")}><span><small>PICKED TODAY</small><b>Fresh from the farm</b><em>Farmers near you, today's prices</em></span><IconSticker icon="leaf" bg="#DCFCE7" fg="#15803D" size={70} rot={-6} /></button>
+          <button className="bigban light" onClick={() => open("photography")}><span><small>PHOTO SHOOTS</small><b>Photographers near you</b><em>Weddings, birthdays, studio shoots</em></span><IconSticker icon="camera" bg="#EDE9FE" fg="#5B21B6" size={70} rot={-6} /></button>
         </div>
         <SectionHead title="How LastPick works" />
         <div className="howgrid">
@@ -514,7 +514,12 @@ function OfferInner({ id }) {
         <h1 className="title" style={{ margin: "6px 0 6px", lineHeight: 1.2 }}>{offer.title}</h1>
         {offer.description && <div className="muted" style={{ whiteSpace: "pre-line" }}>{offer.description}</div>}
         {offer.category === "bus" && offer.items?.length > 0 && <><BusRoutes items={offer.items} /><BusTrust /></>}
-        {offer.category !== "bus" && offer.items?.length > 0 && <div className="olist" aria-label="Items in this offer">{offer.items.map((it, i) => (
+        {allPhoto(offer) && <div className="ogallery" aria-label="Photos of this offer">
+          <div className="og-note">📷 Prices are on the photos. Tap a photo to see it big.</div>
+          <div className="og-grid">{offer.items.filter((it) => it.img).map((it, i) => (
+            <button type="button" key={i} onClick={() => setBig(it)} aria-label={`See photo ${i + 1}`}><img src={it.img} alt="" loading="lazy" /></button>))}</div>
+        </div>}
+        {offer.category !== "bus" && !allPhoto(offer) && offer.items?.length > 0 && <div className="olist" aria-label="Items in this offer">{offer.items.map((it, i) => (
           it.t
             ? <div className="oi" key={i}><span>{it.n}{it.b && <em className="qleft">{it.b}</em>}</span><span><b>{saleTypeOf(it.t).text(it.d)}</b></span></div>
             : <div className={"oi" + (it.img ? " withimg" : "")} key={i}>
@@ -522,7 +527,7 @@ function OfferInner({ id }) {
                 <span>{it.n}{it.q && <em className="qleft">{it.q} left</em>}</span>{it.po ? <span className="muted small">📷 Call for price</span> : <span><s>{rupee(it.a)}</s><b>{rupee(it.p)}</b><small>{Math.round((1 - it.p / it.a) * 100)}% off</small></span>}</div>
         ))}</div>}
         {big && <div className="photoview" role="dialog" aria-label={`Photo of ${big.n}`} onClick={() => setBig(null)}>
-          <img src={big.imgFull || big.img} alt={big.n} /><div className="pv-cap">{big.n}{big.po ? " · call for price" : <> · <s>{rupee(big.a)}</s> <b>{rupee(big.p)}</b></>}</div>
+          <img src={big.imgFull || big.img} alt={big.n} /><div className="pv-cap">{big.po ? "Prices are on the photo" : big.n}{big.po ? "" : <> · <s>{rupee(big.a)}</s> <b>{rupee(big.p)}</b></>}</div>
           <button type="button" className="pv-x" aria-label="Close">✕</button></div>}
         <OfferQuote offer={offer} big />
 
@@ -543,9 +548,12 @@ function OfferInner({ id }) {
             <div className="grow"><b>{offer.business?.name}</b> <RatingBadge rating={offer.business?.rating} /><div className="verified" style={{ display: "flex", alignItems: "center", gap: 4 }}><Icon d="shield" size={14} stroke={2.2} />Verified partner{offer.business?.city ? " · " + offer.business.city : ""}</div>
               {(offer.business?.address || offer.business?.pincode) && <div className="muted small" style={{ marginTop: 2 }}>📍 {[offer.business.address, offer.business.city].filter(Boolean).join(", ")}{offer.business.pincode ? " - " + offer.business.pincode : ""}{offer.business.lat != null && <> · <a className="link" href={`https://www.google.com/maps/search/?api=1&query=${offer.business.lat},${offer.business.lng}`} target="_blank" rel="noreferrer">Directions</a></>}</div>}</div>
           </div>
+          <ShopSocial instagram={offer.business?.instagram} youtube={offer.business?.youtube} name={offer.business?.name} style={{ marginTop: 12 }} />
 
           {own ? (
-            <div className="banner ok" style={{ margin: "12px 0 0" }}>This is your offer. Customers who log in see your number here.</div>
+            <div className="banner ok" style={{ margin: "12px 0 0" }}>{offer.business?.phoneHidden ? "This is your offer. Your number is hidden: customers contact you on Instagram / YouTube." : "This is your offer. Customers who log in see your number here."}</div>
+          ) : offer.business?.phoneHidden && (offer.business?.instagram || offer.business?.youtube) ? (
+            <div className="muted" style={{ marginTop: 10 }}>{offer.business?.name} takes enquiries on {[offer.business?.instagram && "Instagram", offer.business?.youtube && "YouTube"].filter(Boolean).join(" and ")}. Send them a message there.</div>
           ) : !session || !isCustomer ? (
             <>
               <div className="num blur" style={{ marginTop: 12 }} aria-hidden="true">+91 98••• •••••</div>
@@ -563,7 +571,9 @@ function OfferInner({ id }) {
             /no(t added a)? contact number/i.test(contactErr)
               ? <div className="walkin"><b>Walk in to get this deal</b><span>This business hasn't shared a phone number. Visit them at {[offer.business?.address, offer.business?.city].filter(Boolean).join(", ")}.</span></div>
               : <><div className="error" style={{ marginTop: 12 }}>{contactErr}</div><TicketHint /></>
-          ) : !contact ? <Spinner /> : (
+          ) : !contact ? <Spinner /> : contact.hidden ? (
+            <div className="muted" style={{ marginTop: 10 }}>{offer.business?.name} takes enquiries on Instagram / YouTube. Send them a message there.</div>
+          ) : (
             <>
               <div className="num" style={{ marginTop: 12 }}>{prettyPhone(contact.phone)}</div>
               {!ended && <a className="btn main" style={{ marginTop: 10 }} href={"tel:" + contact.phone} onClick={() => api.logContact?.(offer.id, "Called")}><Icon d="phone" size={18} stroke={2.2} />{offer.category === "bus" ? "Call to book" : `Call ${offer.business?.name || "the business"}`}</a>}
@@ -675,6 +685,7 @@ function ContactsInner() {
               <div className="muted small">{how} · {ago(c.at)}{p?.error && !/contact number/i.test(p.error) ? " · can't contact now" : p?.error ? " · walk-in only" : ""}</div>
               {tag && <span className={"htag " + tag[0]}>{tag[1]}</span>}
             </a>
+            {p?.hidden && (p.instagram || p.youtube) && <a className="hcall" href={p.instagram || p.youtube} target="_blank" rel="noopener noreferrer" aria-label={`Message ${c.offer.business?.name}`}>{p.instagram ? "Instagram" : "YouTube"}</a>}
             {p?.phone && <a className="hcall" href={"tel:" + p.phone} aria-label={`Call ${c.offer.business?.name}`}><Icon d="phone" size={16} stroke={2.2} />Call</a>}
             {c.offer.businessId && <button className="icon-btn soft" aria-label={`Rate ${c.offer.business?.name}`} onClick={() => setRating(c.offer)}><Icon d="star" size={18} stroke={2} /></button>}
           </div>
@@ -836,7 +847,7 @@ function AccountInner() {
       </div>
 
       <MenuGroup title="Your LastPick" items={[
-        !IS_NATIVE && ["install", "Get the app on Google Play · Android only", IS_OWNER_APP ? PLAY_URLS.partner : PLAY_URLS.customer, IS_OWNER_APP ? "#FFEAD5" : "#E4F5F2", IS_OWNER_APP ? "#3B1606" : "#0F6E5C", true],
+        !IS_NATIVE && ["install", "Get the app on Google Play · Android only", IS_OWNER_APP ? PLAY_URLS.partner : PLAY_URLS.customer, IS_OWNER_APP ? "#F1E4EE" : "#E4F5F2", IS_OWNER_APP ? "#2E0F33" : "#0F6E5C", true],
         !(IS_CUSTOMER_APP && customersFree) && !noPay && ["card", "Plans and pricing", "#/plans"],
         IS_CUSTOMER_APP ? ["store", "Own a business? Get LastPick Partner", PLAY_URLS.partner, "#FFF1E0", "#B35A00", true]
           : IS_OWNER_APP ? ["store", "Business profile", "#/owner/business"]

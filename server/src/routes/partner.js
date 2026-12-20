@@ -7,9 +7,9 @@ import { freeMode, planActive } from "../plans.js";
 import { getSetting, partnerAppSignupOn } from "../settings.js";
 import { limit } from "../ratelimit.js";
 import { olderHistoryCsv } from "../history.js";
-import { CHANGE_FIELDS, audit, mapBusiness, mapChangeRequest, mapOffer, mapReview, needConsent, offerSelect } from "../shared.js";
+import { CHANGE_FIELDS, audit, mapBusiness, mapChangeRequest, mapOffer, mapReview, needConsent, offerSelect, socialLink } from "../shared.js";
 import {
-  POSTING_HOURS, closingTimeIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_MAX, postsPerDay, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
+  POSTING_HOURS, REPEAT_MAX_DAYS, closingTimeIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_MAX, postsPerDay, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
 } from "../util.js";
 import { locateShop } from "../geocode.js";
 import { newKey, offerPhotoUrl, saveFile } from "../storage.js";
@@ -50,7 +50,7 @@ const NOT_FOOD = /\b(sweets|mithai|cakes?|pastr(y|ies)|ice[ -]?creams?|kulfi|lad
 const REVIEW_BAIT = /\b(reviews?|ratings?|rate us|5[ -]?stars?|five[ -]?stars?|google review)\b/i;
 const istDay = (d) => new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 const HALF_HOUR = 30 * 60000; // every time a partner picks is on :00 or :30 (India is UTC+5:30, so the same marks)
-export const CATEGORY_IDS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus", "rentals", "ads"]; // 11 Dec 2026: Other discounts (ads) is back in place of Pet care
+export const CATEGORY_IDS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "photography", "fashion", "appliances", "bus", "rentals", "ads"]; // 11 Dec 2026: Other discounts (ads) is back in place of Pet care
 const DAY = 86400000; // everything posted ends the same day (before midnight, India time)
 // Gym and Other (Nov 2026) and Pet care (Dec 2026) were removed: old records with an unknown category show as Other discounts ("ads").
 export const normCategory = (c) => (CATEGORY_IDS.includes(c) ? c : "ads");
@@ -94,6 +94,25 @@ export function partnerRoutes(r) {
     await q("UPDATE businesses SET city = $2, city_key = $3, updated_at = now() WHERE id = $1", [u.id, city, cityKey(city)]);
     audit("partner_place_name", u.id, { from: prev.city, to: city });
     clearCache("feed:"); clearCache("cities:");
+    return myBusiness(u.id);
+  });
+
+  // Instagram page and YouTube channel, and whether customers see the phone number. The number can be hidden only when
+  // at least one link is there, so customers always have a way to reach the shop.
+  r.patch("/api/business/social", async (ctx) => {
+    const u = needUser(ctx);
+    const b = ctx.body || {};
+    const instagram = socialLink("instagram", b.instagram);
+    const youtube = socialLink("youtube", b.youtube);
+    if (instagram === null) throw bad("Enter your Instagram page, like instagram.com/yourshop or @yourshop");
+    if (youtube === null) throw bad("Enter your YouTube channel, like youtube.com/@yourshop");
+    const hidePhone = b.hidePhone === true;
+    if (hidePhone && !instagram && !youtube) throw bad("Add your Instagram or YouTube link first, so customers can reach you");
+    await limit("u:" + u.id, "social", 30, 86400);
+    const r0 = await one("UPDATE businesses SET instagram = $2, youtube = $3, hide_phone = $4, updated_at = now() WHERE id = $1 RETURNING id", [u.id, instagram || null, youtube || null, hidePhone]);
+    if (!r0) throw notFound("Register your shop first");
+    audit("partner_social", u.id, { instagram: !!instagram, youtube: !!youtube, hidePhone });
+    clearCache("feed:");
     return myBusiness(u.id);
   });
 
@@ -358,6 +377,18 @@ export function partnerRoutes(r) {
       }
     }
     const photo = null; // old in-database photos are no longer made
+    // Repeat for up to REPEAT_MAX_DAYS days as one post: today as posted, then each next day from dailyStart (India
+    // time; default: the time it was posted) to the same end time. Only today uses a post; the partner can end it any time.
+    const repeatDays = d.repeatDays == null ? 1 : Number(d.repeatDays);
+    if (!Number.isInteger(repeatDays) || repeatDays < 1 || repeatDays > REPEAT_MAX_DAYS) throw bad(`Repeat an offer for 1 to ${REPEAT_MAX_DAYS} days`);
+    if (repeatDays > 1 && (adPlan || category === "rentals")) throw bad("This offer can't repeat");
+    const endMin = Math.round((endsAt - startOfDayIST(endsAt)) / 60000) || 24 * 60;
+    let startMin = null;
+    if (repeatDays > 1) {
+      startMin = d.dailyStart == null ? Math.floor((Date.now() - startOfDayIST()) / 60000 / 30) * 30 : Number(d.dailyStart);
+      const open = allDay ? 0 : POSTING_HOURS.from * 60;
+      if (!Number.isInteger(startMin) || startMin < open || startMin > endMin - 30) throw bad(`Pick a daily start time from ${allDay ? "12 midnight" : `${POSTING_HOURS.from} AM`}, at least 30 minutes before the offer ends`);
+    }
 
     await limit(u.id, "offer", 30, 86400);
     const result = await tx(async (c) => {
@@ -365,18 +396,18 @@ export function partnerRoutes(r) {
       await c.query("SELECT 1 FROM businesses WHERE id = $1 FOR UPDATE", [u.id]);
       // count today's ended offers too: they leave the live table within 5 minutes, and must still use up a post
       const today = (await c.query(
-        `SELECT (SELECT count(*) FROM offers WHERE owner_id = $1 AND created_at >= $2)
-              + (SELECT count(*) FROM offer_archive WHERE owner_id = $1 AND created_at >= $2) AS n`, [u.id, new Date(startOfDayIST())])).rows[0].n;
+        `SELECT (SELECT count(*) FROM offers WHERE owner_id = $1 AND created_at >= $2 AND repeat_day = 1)
+              + (SELECT count(*) FROM offer_archive WHERE owner_id = $1 AND created_at >= $2 AND repeat_day = 1) AS n`, [u.id, new Date(startOfDayIST())])).rows[0].n;
       const perDay = postsPerDay(category);
       if (adPlan && (await c.query("SELECT 1 FROM offers WHERE owner_id = $1 AND category = 'ads' AND status = 'live' AND ends_at > now()", [u.id])).rowCount)
         throw precondition("Your ad is already live. You can post a new ad when your plan ends.");
       if (!adPlan && today >= perDay) throw precondition(`You can post ${perDay === 1 ? "1 ad" : `${perDay} offers`} a day. Your posts reset at 12 midnight${runs24x7(category) ? "" : "; posting opens at 4 AM"}.`);
       const { rows } = await c.query(
-        `INSERT INTO offers (owner_id, title, description, category, emoji, photo_thumb, has_photo, orig_price, price, quantity, ends_at, flags, items, festival, starts_at, status, photo_ref)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`,
+        `INSERT INTO offers (owner_id, title, description, category, emoji, photo_thumb, has_photo, orig_price, price, quantity, ends_at, flags, items, festival, starts_at, status, photo_ref, repeat_days, repeat_left, daily_start_min, daily_end_min)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21) RETURNING id`,
         [u.id, title, str(d.description, 1000), category, str(d.emoji, 8) || "📦", photoThumb, !!photoRef, hiring ? price : origPrice, price, str(d.quantity, 60),
           new Date(endsAt), [...(!hiring && !allPhoto && 1 - price / origPrice >= 0.9 ? ["very-high-discount"] : []), ...(adPlan ? ["plan-ad"] : []), ...(foodType ? [foodType] : [])], JSON.stringify(items),
-          festival, startsAt ? new Date(startsAt) : null, startsAt ? "scheduled" : "live", photoRef]);
+          festival, startsAt ? new Date(startsAt) : null, startsAt ? "scheduled" : "live", photoRef, repeatDays, repeatDays - 1, startMin, repeatDays > 1 ? endMin : null]);
       if (photo) await c.query("INSERT INTO offer_photos (offer_id, data) VALUES ($1, $2)", [rows[0].id, photo]);
       return { id: rows[0].id, postsLeftToday: adPlan ? 0 : perDay - today - 1, ...(adPlan ? { endsAt } : {}) };
     });

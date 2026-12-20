@@ -208,7 +208,7 @@ export function OfferCard({ offer, preview = false }) {
         <div className="t">{offer.featured && <span className="featpill">Featured</span>}{offer.title}</div>
         <div className="s">{offer.business?.name}{r?.count ? <> · <span className="star">★ {Number(r.avg).toFixed(1)}</span></> : null} · {offer.business?.city}{km != null && km < 100 ? " · " + kmText(km) : ""}</div>
         <div className="foot">
-          <div className="price">{offer.category === "bus" && offer.items?.length ? <><b>{offer.items.length} route{offer.items.length > 1 ? "s" : ""} · from {rupee(Math.min(...offer.items.map((x) => x.p)))}</b><span className="pct">Up to {discount(offer)}% off</span></> : allPhoto(offer) ? <><b>{offer.items.length > 1 ? `${offer.items.length} items` : offer.items[0].n}</b><span className="pct">📷 Call for price</span></> : offer.items?.some((x) => x.t) ? <><b>{offer.items.length > 1 ? `${offer.items.length} sale lines` : offer.items[0].n}</b><span className="pct">Up to {discount(offer)}% off</span></> : offer.items?.length > 1 ? <><b>{offer.items.length} items</b>{discount(offer) > 0 && <span className="pct">Up to {discount(offer)}% off</span>}</> : isJob(offer) ? <b>Pay {rupee(offer.price)}</b> : <><b>{offer.price == null ? "₹ –" : offer.price === 0 ? "Free" : rupee(offer.price)}</b>{offer.price != null && offer.origPrice > offer.price && <><s>{rupee(offer.origPrice)}</s><span className="pct">{discount(offer)}% off</span></>}</>}</div>
+          <div className="price">{offer.category === "bus" && offer.items?.length ? <><b>{offer.items.length} route{offer.items.length > 1 ? "s" : ""} · from {rupee(Math.min(...offer.items.map((x) => x.p)))}</b><span className="pct">Up to {discount(offer)}% off</span></> : allPhoto(offer) ? <><b>📷 {offer.items.length} photo{offer.items.length > 1 ? "s" : ""}</b><span className="pct">Prices on the photos</span></> : offer.items?.some((x) => x.t) ? <><b>{offer.items.length > 1 ? `${offer.items.length} sale lines` : offer.items[0].n}</b><span className="pct">Up to {discount(offer)}% off</span></> : offer.items?.length > 1 ? <><b>{offer.items.length} items</b>{discount(offer) > 0 && <span className="pct">Up to {discount(offer)}% off</span>}</> : isJob(offer) ? <b>Pay {rupee(offer.price)}</b> : <><b>{offer.price == null ? "₹ –" : offer.price === 0 ? "Free" : rupee(offer.price)}</b>{offer.price != null && offer.origPrice > offer.price && <><s>{rupee(offer.origPrice)}</s><span className="pct">{discount(offer)}% off</span></>}</>}</div>
           <Countdown end={offer.endsAt} offer={offer} />
         </div>
         <OfferQuote offer={offer} />
@@ -274,8 +274,8 @@ export function PlanCard({ plan, fromDay, p: over }) {
 // Every partner price in one place: who pays what, when they can post, how many posts a day.
 // `mine` marks the partner's own group. Shown on the website only (the Play apps take no payments).
 export const PRICE_GROUPS = [
-  { id: "shops", names: ["Food", "Bakery", "Ice cream", "Salon", "Makeup", "Farm fresh", "Fashion", "Electronics & Home appliances", "Other discounts"],
-    cats: ["food", "bakery", "icecream", "beauty", "makeup", "farm", "fashion", "appliances", "ads"], hours: "4 AM – 11 PM", allDay: false,
+  { id: "shops", names: ["Food", "Bakery", "Ice cream", "Salon", "Makeup", "Photography", "Fashion", "Electronics & Home appliances", "Other discounts"],
+    cats: ["food", "bakery", "icecream", "beauty", "makeup", "photography", "fashion", "appliances", "ads"], hours: "4 AM – 11 PM", allDay: false,
     rules: ["3 offers a day", "Ends by 11 PM the same day"], packs: () => PLANS.owner.packs },
   { id: "rooms", names: ["Hotel rooms", "Travel"], cats: ["stay", "bus"], hours: "4 AM – 11 PM", allDay: false,
     rules: ["3 offers a day, up to 6 rooms or routes", "Ends by 11 PM (bus: when it leaves)"], packs: () => BUS_PACKS },
@@ -760,6 +760,19 @@ export function RefreshButton({ busy, at, onClick, className = "cround glassy" }
   );
 }
 
+// A shop's own Instagram page and YouTube channel (partner adds them in Business profile). Shown on the offer page.
+const IG_SVG = <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="1" fill="currentColor" /></svg>;
+const YT_SVG = <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="4" /><path d="M10 9.2v5.6l4.8-2.8z" fill="currentColor" /></svg>;
+export function ShopSocial({ instagram, youtube, name = "the shop", style }) {
+  if (!instagram && !youtube) return null;
+  return (
+    <div className="shopsocial" style={style}>
+      {instagram && <a className="ss-ig" href={instagram} target="_blank" rel="noopener noreferrer" aria-label={`${name} on Instagram`}>{IG_SVG}Instagram</a>}
+      {youtube && <a className="ss-yt" href={youtube} target="_blank" rel="noopener noreferrer" aria-label={`${name} on YouTube`}>{YT_SVG}YouTube</a>}
+    </div>
+  );
+}
+
 // Instagram icon. While a link isn't set yet, the icon is shown greyed out with "coming soon".
 export function SocialLinks({ style, className = "" }) {
   const items = [
@@ -880,9 +893,10 @@ export function PlanBar({ topUp = true }) {
   const now = useNow(60000);
   const st = planBarState({ sub: subs?.owner, trialEnd: trial?.owner, freeMode: !!config?.freeMode, now });
   if (st.kind === "none" && st.freeMode) return null; // Free mode: no plan bar, nothing about plans or prices
+  if (st.kind === "free") return null; // days given by LastPick: no plan bar at all (nothing about free days or plans for partners)
   if (st.kind === "pro") st.title = "Business Pro";
   const low = st.left > 0 && st.left <= 2;
-  const color = st.kind === "none" ? "#A23B2A" : low ? "#B45309" : "#C2410C";
+  const color = st.kind === "none" ? "#A23B2A" : low ? "#B45309" : "#8A4E57";
   // days left from the real end date and time; an hour countdown only in the last 24 hours
   const DAY = 86400000;
   const msLeft = st.kind !== "none" && st.until > now ? st.until - now : 0;

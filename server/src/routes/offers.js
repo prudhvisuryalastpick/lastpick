@@ -132,6 +132,12 @@ export function offerRoutes(r) {
     const o = await offerFor(ctx, ctx.params.id);
     const own = o.ownerId === u.id;
     if (!own) needOpen(o);
+    // the partner chose to hide the number: customers contact them on Instagram / YouTube (links are on the offer;
+    // nothing secret, so no Customer Pass needed)
+    if (!own) {
+      const h = await one("SELECT hide_phone, instagram, youtube FROM businesses WHERE id = $1", [o.ownerId]);
+      if (h?.hide_phone && (h.instagram || h.youtube)) return { phone: null, hidden: true, instagram: h.instagram || "", youtube: h.youtube || "" };
+    }
     const customer = await planActive(u.id, "customer");
     if (!customer && !own && !isStaff(u)) throw denied("Subscribe to the Customer Pass to see this number");
     const c = await one("SELECT phone FROM business_contacts WHERE business_id = $1", [o.ownerId]);

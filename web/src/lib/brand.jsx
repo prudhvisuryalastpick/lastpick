@@ -1,6 +1,6 @@
 // The "LP" monogram logo: L and P in white, with a price-tag hole in the P (partner adds a PARTNER label).
 // Same mark in each app's own colour, so the apps never look the same:
-//   customer: teal tile, lime dot · partner: gold tile, cream dot · admin: slate tile, blue dot
+//   customer: teal tile, lime dot · partner: plum tile, mauve dot · admin: slate tile, blue dot
 import { APP_NAME, IS_ADMIN_APP, IS_OWNER_APP, IS_SUPPORT_APP } from "./config.js";
 import { logoSvg as rawLogoSvg } from "./brand-svg.js";
 
@@ -11,7 +11,7 @@ const MARKS = {
     bg: ["#13867F", "#06373A"], label: APP_NAME, sub: "Deals near you", theme: "#06373A",
   },
   partner: {
-    bg: ["#F2B654", "#8A3B0E"], label: `${APP_NAME} Partner`, sub: "For businesses", theme: "#3B1606",
+    bg: ["#8A4E57", "#2E0F33"], label: `${APP_NAME} Partner`, sub: "For businesses", theme: "#2E0F33",
   },
   admin: {
     bg: ["#475569", "#0F172A"], label: `${APP_NAME} Admin`, sub: "Team only", theme: "#0F172A",

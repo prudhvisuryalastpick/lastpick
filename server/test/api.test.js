@@ -1202,13 +1202,13 @@ test("partners can't change their category; admins can (live offers end, reason 
   }
   const id = (await o.get("/api/me")).data.id;
   const a = client("admin"); await a.login("admin@test.lastpick.in");
-  assert.equal((await a.post(`/api/admin/businesses/${id}/category`, { category: "farm" })).status, 400); // reason needed
-  const ch = await a.post(`/api/admin/businesses/${id}/category`, { category: "farm", reason: "Shop now sells vegetables" });
+  assert.equal((await a.post(`/api/admin/businesses/${id}/category`, { category: "photography" })).status, 400); // reason needed
+  const ch = await a.post(`/api/admin/businesses/${id}/category`, { category: "photography", reason: "Shop now does photo shoots" });
   assert.equal(ch.status, 200);
-  assert.equal(ch.data.category, "farm");
+  assert.equal(ch.data.category, "photography");
   const after = (await o.get("/api/business")).data;
-  assert.equal(after.category, "farm");
-  assert.deepEqual(after.categories, ["farm"]);
+  assert.equal(after.category, "photography");
+  assert.deepEqual(after.categories, ["photography"]);
   assert.equal((await o.get("/api/owner/offers")).data.filter?.((x) => x.status === "live").length ?? 0, 0);
   // a moderator or a partner can't do it
   assert.equal((await o.post(`/api/admin/businesses/${id}/category`, { category: "food", foodType: "veg", reason: "try" })).status >= 400, true);
@@ -1562,8 +1562,9 @@ test("photo-only items: up to 2 an offer in Food, Bakery, Other discounts and ot
   const [ph1, ph2, ph3] = [await up(), await up(), await up()];
   const priced = { n: "Plum cake", a: 500, p: 300 };
   const post = (items) => o.post("/api/owner/offers", { title: "Evening bakery offer", category: "bakery", items, endsAt: ends });
-  const three = await post([priced, { n: "Cream bun", po: true, ph: ph1 }, { n: "Veg puff", po: true, ph: ph2 }, { n: "Cookies", po: true, ph: ph3 }]);
-  assert.equal(three.status, 400); assert.match(three.data.error, /Up to 2 items/);
+  // since 20 Dec 2026 an offer can be up to 6 photos (prices written on them): 7 is too many
+  const seven = await post([priced, ...[ph1, ph2, ph3, ph1, ph2, ph3].map((ph, i) => ({ n: `Photo ${i + 1}`, po: true, ph }))]);
+  assert.equal(seven.status, 400); assert.match(seven.data.error, /up to 6 items/);
   // photo-only items alone are fine too (no prices: 0 and 0, no % in the title)
   const allPhoto = await post([{ n: "Cream bun", po: true, ph: ph1 }, { n: "Veg puff", po: true, ph: ph2 }]);
   assert.equal(allPhoto.status, 200, JSON.stringify(allPhoto.data));
@@ -1584,7 +1585,7 @@ test("photo-only items: up to 2 an offer in Food, Bakery, Other discounts and ot
   const ads = await o.post("/api/owner/offers", { title: "Mobile covers offer", category: "ads", items: [{ n: "Mobile cover", a: 300, p: 200 }, { n: "Screen guard", po: true, ph: ph3 }], endsAt: ends });
   assert.equal(ads.status, 200, JSON.stringify(ads.data));
   const ads3 = await o.post("/api/owner/offers", { title: "Mobile covers offer", category: "ads", items: [{ n: "Mobile cover", a: 300, p: 200 }, { n: "Screen guard", po: true, ph: ph1 }, { n: "Charger", po: true, ph: ph2 }, { n: "Earphones", po: true, ph: ph3 }], endsAt: ends });
-  assert.equal(ads3.status, 400); assert.match(ads3.data.error, /Up to 2 items/);
+  assert.doesNotMatch(ads3.data?.error || "", /Up to \d items|photo/); // 3 photos are fine now (up to 6); only the daily post limit can stop it
 
   await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "end" });
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", foodType: "veg", reason: "test done" })).status, 200);
@@ -1825,7 +1826,7 @@ test("item photos: every category except bus tickets", async () => {
   const tiny = "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
   const setCat = (c) => pool.query("UPDATE businesses SET category = $1, categories = ARRAY[$1] WHERE id = (SELECT id FROM users WHERE email = 'owner@test.lastpick.in')", [c]);
   try {
-    for (const c of ["food", "stay", "beauty", "farm", "ads"]) {
+    for (const c of ["food", "stay", "beauty", "photography", "ads"]) {
       await setCat(c);
       const r = await p.post("/api/owner/offer-photo", { card: tiny, full: tiny });
       assert.notEqual(r.status, 400, `${c} can add photos: ` + JSON.stringify(r.data));
@@ -1893,5 +1894,85 @@ test("offer photo: shrunk pictures upload, only the partner's own files can be p
       assert.equal(left, 0, "the files are deleted");
     }
     await closePools(); // the jobs module opened its own database connection in this test process
+  } finally { await pool.end(); }
+});
+
+test("shop links: Instagram / YouTube, and a partner can hide the phone number (customers get the links instead)", async () => {
+  const a = client("admin"); await a.login("admin@test.lastpick.in");
+  const o = client("partner"); await o.login("owner@test.lastpick.in");
+  const me = (await o.get("/api/me")).data;
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "pack", days: 15 })).status, 200);
+  // hiding needs a link first; only real Instagram / YouTube links
+  assert.equal((await o.patch("/api/business/social", { hidePhone: true })).status, 400);
+  assert.equal((await o.patch("/api/business/social", { instagram: "https://evil.example.com/x" })).status, 400);
+  assert.equal((await o.patch("/api/business/social", { youtube: "https://youtube.com.evil.in/@x" })).status, 400);
+  const s = await o.patch("/api/business/social", { instagram: "@sri_bakery.nlr", youtube: "https://www.youtube.com/@sribakery?si=x", hidePhone: true });
+  assert.equal(s.status, 200, JSON.stringify(s.data));
+  assert.equal(s.data.instagram, "https://instagram.com/sri_bakery.nlr"); assert.equal(s.data.youtube, "https://youtube.com/@sribakery"); assert.equal(s.data.hidePhone, true);
+  const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
+  const pool = new Pool({ connectionString: DB });
+  try { await pool.query("UPDATE offers SET created_at = now() - interval '2 days' WHERE owner_id = $1", [me.id]); } finally { await pool.end(); }
+  const cat = (await o.get("/api/business")).data.category;
+  const tiny = "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
+  const ph = (await o.post("/api/owner/offer-photo", { card: tiny, full: tiny })).data.photo;
+  const posted = await o.post("/api/owner/offers", { title: "Shop links test offer", category: cat, items: [{ n: "Menu card", po: true, ph: { c: ph.card, f: ph.full } }], endsAt: soon(60) });
+  assert.equal(posted.status, 200, JSON.stringify(posted.data));
+  const c = client("customer");
+  const su = await c.post("/api/auth/signup", { email: "links@test.lastpick.in", password: "longpassword", name: "Links Viewer", phone: "9811177731", consent: fullConsent() });
+  assert.equal(su.status, 200, JSON.stringify(su.data)); c.token = su.data.token;
+  const off = (await c.get(`/api/offers/${posted.data.id}`)).data;
+  assert.equal(off.business.instagram, "https://instagram.com/sri_bakery.nlr"); assert.equal(off.business.phoneHidden, true);
+  const rv = await c.post(`/api/offers/${posted.data.id}/reveal`);
+  assert.equal(rv.status, 200); assert.equal(rv.data.phone, null); assert.equal(rv.data.hidden, true);
+  // the partner's own offer page isn't hidden from the partner
+  assert.notEqual((await o.post(`/api/offers/${posted.data.id}/reveal`)).data?.hidden, true);
+  assert.equal((await o.patch("/api/business/social", { instagram: "@sri_bakery.nlr", youtube: "", hidePhone: false })).status, 200);
+  assert.notEqual((await c.post(`/api/offers/${posted.data.id}/reveal`)).data?.hidden, true); // number again (or the Customer Pass rule)
+  assert.equal((await o.post(`/api/owner/offers/${posted.data.id}/end`)).status, 200);
+  await o.patch("/api/business/social", { instagram: "", youtube: "", hidePhone: false });
+});
+
+test("repeat: one post runs up to 7 days, goes live each day at its start time, only day 1 uses a post, End now stops it", async () => {
+  const o = client("partner"); await o.login("owner@test.lastpick.in");
+  const me = (await o.get("/api/me")).data;
+  const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
+  const pool = new Pool({ connectionString: DB });
+  try {
+    await pool.query("UPDATE offers SET created_at = now() - interval '2 days' WHERE owner_id = $1", [me.id]);
+    await pool.query("UPDATE offer_archive SET created_at = now() - interval '2 days' WHERE owner_id = $1", [me.id]);
+    const cat = (await o.get("/api/business")).data.category;
+    const tiny = "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
+    const ph = (await o.post("/api/owner/offer-photo", { card: tiny, full: tiny })).data.photo;
+    const body = { title: "Week special", category: cat, items: [{ n: "Menu card", po: true, ph: { c: ph.card, f: ph.full } }], endsAt: soon(60) };
+    assert.equal((await o.post("/api/owner/offers", { ...body, repeatDays: 8 })).status, 400);
+    assert.equal((await o.post("/api/owner/offers", { ...body, repeatDays: 3, dailyStart: -30 })).status, 400); // before opening time (tests open posting at 12 midnight)
+    const r = await o.post("/api/owner/offers", { ...body, repeatDays: 3, dailyStart: 0 });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    let mine = (await o.get("/api/owner/offers")).data.find((x) => x.id === r.data.id);
+    assert.deepEqual(mine.repeat, { days: 3, day: 1, left: 2 });
+    // the day ends: it goes on to tomorrow at its start time, same end time, and doesn't count as a new post
+    const endMin = (await pool.query("SELECT daily_end_min FROM offers WHERE id = $1", [r.data.id])).rows[0].daily_end_min;
+    await pool.query("UPDATE offers SET ends_at = now() - interval '1 minute' WHERE id = $1", [r.data.id]);
+    // the roll step of the 5-minute job (run here on the test's own connection)
+    const { ROLL_REPEATS_SQL } = await import("../src/jobs.js");
+    await pool.query(ROLL_REPEATS_SQL);
+    const row = (await pool.query(`SELECT status, repeat_day, repeat_left, created_at,
+        to_char(starts_at AT TIME ZONE 'Asia/Kolkata', 'HH24:MI') AS st, extract(epoch FROM ends_at - starts_at)::int AS len,
+        (starts_at AT TIME ZONE 'Asia/Kolkata')::date - (now() AT TIME ZONE 'Asia/Kolkata')::date AS dd FROM offers WHERE id = $1`, [r.data.id])).rows[0];
+    assert.equal(row.status, "scheduled"); assert.equal(row.repeat_day, 2); assert.equal(row.repeat_left, 1);
+    assert.equal(row.st, "00:00"); assert.equal(row.len, endMin * 60); assert.ok(row.dd >= 0 && row.dd <= 1);
+    // goes live at its time (as the 5-minute job does)
+    await pool.query("UPDATE offers SET starts_at = now() - interval '1 minute' WHERE id = $1", [r.data.id]);
+    await pool.query("UPDATE offers SET status = 'live', created_at = now() WHERE status = 'scheduled' AND starts_at <= now()");
+    mine = (await o.get("/api/owner/offers")).data.find((x) => x.id === r.data.id);
+    assert.equal(mine.status, "live"); assert.deepEqual(mine.repeat, { days: 3, day: 2, left: 1 });
+    // a repeat day doesn't use a post: count today's posts (only day-1 rows)
+    const n = (await pool.query("SELECT count(*)::int AS n FROM offers WHERE owner_id = $1 AND created_at >= now() - interval '1 hour' AND repeat_day = 1", [me.id])).rows[0].n;
+    assert.equal(n, 0);
+    // End now stops it for good
+    assert.equal((await o.post(`/api/owner/offers/${r.data.id}/end`)).status, 200);
+    await pool.query("UPDATE offers SET ends_at = now() - interval '1 minute' WHERE id = $1", [r.data.id]);
+    await pool.query(ROLL_REPEATS_SQL); // an ended offer doesn't go on to another day
+    assert.equal((await pool.query("SELECT status FROM offers WHERE id = $1", [r.data.id])).rows[0]?.status ?? "ended", "ended");
   } finally { await pool.end(); }
 });

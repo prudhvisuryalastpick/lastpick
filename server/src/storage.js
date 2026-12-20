@@ -164,7 +164,7 @@ export async function storageCheck() {
 // Category photos on Home: 5 per category, at fixed keys categories/<id>-<n>.webp (uploaded at deploy; admins
 // can replace one: the new file gets its own key, kept in the "category_photos" setting, so phones load the new
 // photo instead of a cached old one). Links are signed for the whole day (same link all day, kept cached).
-export const CATEGORY_PHOTO_IDS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus", "rentals", "ads", "pets"];
+export const CATEGORY_PHOTO_IDS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "photography", "fashion", "appliances", "bus", "rentals", "ads", "pets"];
 // Pet care has 4 photos (2 dogs, 2 cats, Unsplash License); the others have 5
 const PHOTO_COUNT = { pets: 4 };
 // Dec 2026: the built-in pictures ship inside the website and apps (fast, cached on the phone, no R2 trip): they are
@@ -183,7 +183,7 @@ export function categoryPhotoUrls(overrides = {}) {
 // combo pictures each (Food: 5 veg + 5 non-veg, chosen from the offer's words); the other categories have one. Uploaded at deploy
 // from assets/categories/<id>-offer.webp, and a super admin can replace it in the admin panel ("<id>-offer" in the
 // category_photos setting). Travel (bus pictures), local ads and rentals don't use one.
-export const OFFER_PHOTO_IDS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "farm", "fashion", "appliances"];
+export const OFFER_PHOTO_IDS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "photography", "fashion", "appliances"];
 export function offerPhotoUrls(overrides = {}) {
   const now = new Date();
   const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));

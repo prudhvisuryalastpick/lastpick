@@ -29,9 +29,10 @@ export const visibleSql = (free) => `(o.status = 'live' AND o.ends_at > now() AN
 
 export const offerSelect = (free) => `
   o.id, o.owner_id, o.title, o.description, o.category, o.emoji, o.photo_thumb, (o.photo_ref IS NOT NULL) AS has_photo,
-  o.orig_price::float8 AS orig_price, o.price::float8 AS price, o.quantity, o.items, o.ends_at, o.status, o.views, o.created_at, o.festival, o.starts_at, o.flags,
+  o.orig_price::float8 AS orig_price, o.price::float8 AS price, o.quantity, o.items, o.ends_at, o.status, o.views, o.created_at, o.festival, o.starts_at, o.flags, o.repeat_days, o.repeat_left, o.repeat_day,
   b.name AS b_name, b.area AS b_area, b.address AS b_address, b.city AS b_city, b.state AS b_state, b.city_key AS b_city_key, b.pincode AS b_pincode,
   b.lat AS b_lat, b.lng AS b_lng, b.rating_avg::float8 AS b_rating_avg, b.rating_count AS b_rating_count,
+  b.instagram AS b_instagram, b.youtube AS b_youtube, b.hide_phone AS b_hide_phone,
   ${visibleSql(free)} AS visible,
   EXISTS (SELECT 1 FROM offer_boosts x WHERE x.offer_id = o.id AND x.status = 'active' AND x.ends_at > now()) AS featured`;
 
@@ -40,6 +41,7 @@ export const mapOffer = (r) => ({
   business: {
     id: r.owner_id, name: r.b_name, address: r.b_address || "", area: r.b_area, city: r.b_city, state: r.b_state, cityKey: r.b_city_key, pincode: r.b_pincode,
     lat: r.b_lat, lng: r.b_lng, rating: r.b_rating_count ? { avg: num(r.b_rating_avg), count: r.b_rating_count } : null,
+    instagram: r.b_instagram || "", youtube: r.b_youtube || "", phoneHidden: r.b_hide_phone === true,
   },
   title: r.title, description: r.description, category: r.category, emoji: r.emoji, photoUrl: offerPhotoUrl(r.photo_thumb), hasPhoto: !!r.has_photo,
   foodType: r.flags?.includes?.("nonveg") ? "nonveg" : r.flags?.includes?.("veg") ? "veg" : null,
@@ -48,6 +50,8 @@ export const mapOffer = (r) => ({
   items: (r.items || []).map((it) => { if (!it?.ph) return it; const { ph, ...rest } = it; return { ...rest, img: offerPhotoUrl(ph.c), imgFull: offerPhotoUrl(ph.f) }; }),
   visible: !!r.visible, views: r.views, createdAt: ms(r.created_at), featured: !!r.featured,
   festival: r.festival || null, startsAt: r.starts_at ? ms(r.starts_at) : null,
+  // a repeating offer (up to 7 days, one post): day = today's day number, of days
+  repeat: r.repeat_days > 1 ? { days: r.repeat_days, day: r.repeat_day, left: r.repeat_left } : null,
 });
 
 // Small copy of an offer kept with a customer's contact history (survives the offer being archived).
@@ -96,4 +100,21 @@ export const mapBusiness = (b) => b && ({
   about: b.about, address: b.address, area: b.area, city: b.city, state: b.state, pincode: b.pincode, lat: b.lat, lng: b.lng,
   status: b.status, statusNote: b.status_note, createdAt: ms(b.created_at), trialEndsAt: ms(b.trial_ends_at),
   phone: b.phone || "", whatsapp: b.whatsapp !== false, viaApp: b.via_app === true,
+  instagram: b.instagram || "", youtube: b.youtube || "", hidePhone: b.hide_phone === true,
 });
+
+// Instagram page and YouTube channel links: a handle ("@shop", "shop") or a link. Saved as a clean https link, or "" to remove.
+// Anything else (another site, a phone number, a long text) is refused, so nothing but these two sites can be linked.
+export function socialLink(kind, v) {
+  let s = String(v ?? "").trim();
+  if (!s) return "";
+  if (s.length > 200) return null;
+  if (kind === "instagram") {
+    const m = s.match(/^(?:https?:\/\/)?(?:www\.|m\.)?instagram\.com\/([A-Za-z0-9._]{1,30})\/?(?:\?.*)?$/i) || s.match(/^@?([A-Za-z0-9._]{1,30})$/);
+    return m && /[A-Za-z]/.test(m[1]) && !["p", "reel", "explore", "accounts"].includes(m[1].toLowerCase()) ? `https://instagram.com/${m[1]}` : null;
+  }
+  let m = s.match(/^@([A-Za-z0-9._-]{3,30})$/);
+  if (m) return `https://youtube.com/@${m[1]}`;
+  m = s.match(/^(?:https?:\/\/)?(?:www\.|m\.)?youtube\.com\/((?:@|c\/|channel\/|user\/)[A-Za-z0-9._-]{2,60})\/?(?:\?.*)?$/i);
+  return m ? `https://youtube.com/${m[1]}` : null;
+}

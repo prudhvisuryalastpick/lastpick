@@ -56,7 +56,7 @@ export const POSTS_PER_DAY = 3;
 // (keep in sync with server util.js / revenue.js)
 export const BUS_POSTS_PER_DAY = 3, BUS_MAX_ROUTES = 6, STAY_MAX_ITEMS = 6, MAX_ITEMS = 6; // items an offer: 6 in every category (Pet care 3)
 // Photo-only items (same as the server): up to 2 photos an offer with no prices, in every category that takes photos
-export const PHOTO_ONLY_MAX = 2;
+export const PHOTO_ONLY_MAX = 6; // 20 Dec 2026: an offer is up to 6 photos, prices written on the photos
 export const PETS_MAX_ITEMS = 3; // Pet care: up to 3 items an offer (one photo each)
 export const BUS_PACKS = [{ days: 15, price: 299 }, { days: 30, price: 499 }]; // bus tickets and rooms (hotels): same as shops
 export const ADS_PACKS = [{ days: 5, price: 149 }, { days: 15, price: 349 }, { days: 30, price: 599 }]; // old Local ads packs (not sold since Dec 2026)
@@ -132,7 +132,7 @@ export const CATEGORIES = [
   { id: "icecream", label: "Ice cream", icon: "🍨" },
   { id: "beauty", label: "Salon", icon: "💇" },
   { id: "makeup", label: "Makeup", icon: "💄" },
-  { id: "farm", label: "Farm fresh", icon: "🥬" },
+  { id: "photography", label: "Photography", icon: "📷" },
   { id: "appliances", label: "Electronics & Home appliances", icon: "📺" },
   { id: "rentals", label: "Rentals (homes and workspaces)", icon: "🏠" },
   { id: "ads", label: "Other discounts", icon: "🏷️" },
@@ -150,7 +150,7 @@ export const ITEM_OPTIONS = {
   stay: { label: "Room type", options: ["AC", "Non-AC"], units: ["rooms"], example: "Deluxe room, 2 guests" },
   beauty: { label: "For", options: ["Men", "Women", "Kids"], units: ["slots"], example: "Haircut" },
   makeup: { units: ["bookings", "slots"], example: "Party makeup" },
-  farm: { units: ["bags", "kg", "dozen", "bunches"], example: "Sona masoori rice, 25 kg bag" },
+  photography: { units: ["shoots", "hours", "photos", "albums"], example: "Wedding photo and video, full day" },
   // clothes: who it's for, then every size the shop has (several can be picked)
   fashion: { label: "For", options: ["Men", "Women", "Kids", "Unisex"], sizesLabel: "Sizes", sizes: ["XS", "S", "M", "L", "XL", "XXL", "XXXL", "Free size"], units: ["pieces", "sets"], example: "Cotton kurta" },
   appliances: { label: "Condition", options: ["New", "Open box"], units: ["units"], example: "1.5 ton split AC, 3 star" },
@@ -200,7 +200,7 @@ export const TEMPLATES = [
   { label: "Closing-time food", category: "food", emoji: "🍰", title: "Fresh stock before closing, half price", origPrice: 500, price: 250, quantity: "Limited stock", hours: 3 },
   { label: "Meals offer", category: "food", emoji: "🍱", title: "Today's meals at 30% off", origPrice: 200, price: 140, quantity: "40 plates", hours: 4 },
   { label: "Tonight's rooms", category: "stay", emoji: "🛏️", title: "Rooms available for tonight", origPrice: 3000, price: 1799, quantity: "3 rooms", hours: 8 },
-  { label: "Farm vegetables", category: "farm", emoji: "🥬", title: "Fresh vegetables from the farm, 30% off", origPrice: 60, price: 40, quantity: "per kg", hours: 6 },
+  { label: "Photo shoot", category: "photography", emoji: "📷", title: "Birthday photo shoot, 30% off", origPrice: 5000, price: 3500, quantity: "per shoot", hours: 6 },
   { label: "Empty bus seats", category: "travel", emoji: "🚌", title: "Seats left on tonight's bus", origPrice: 1200, price: 700, quantity: "5 seats", hours: 6 },
   { label: "Salon slots today", category: "beauty", emoji: "💇", title: "Haircut slots free this evening, 40% off", origPrice: 400, price: 240, quantity: "5 slots", hours: 6 },
   { label: "Grocery clearance", category: "grocery", emoji: "🥬", title: "Fresh vegetables and fruits, 30% off till closing", origPrice: 300, price: 210, quantity: "Today's stock", hours: 5 },

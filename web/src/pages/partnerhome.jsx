@@ -30,8 +30,8 @@ const SLIDES = [
     art: [["scissors", "#FCE7F3", "#BE185D"], ["brush", "#FDE7F3", "#A3245E"], ["clock", "#FEF3C7", "#92400E"], ["star", "#DCFCE7", "#15803D"]] },
   { cat: "makeup", tag: "For makeup artists", title: "Turn free hours\ninto bookings", sub: "Post a same-day offer. Customers call you directly.",
     art: [["brush", "#FDE7F3", "#A3245E"], ["star", "#FCE7F3", "#BE185D"], ["spark", "#FFE4E6", "#BE123C"], ["phone", "#DCFCE7", "#15803D"]] },
-  { cat: "farm", tag: "For farmers", title: "Sell today's\nharvest, today", sub: "Add your vegetables and fruit with prices. Buyers nearby call you.",
-    art: [["leaf", "#DCFCE7", "#15803D"], ["bag", "#FEF3C7", "#92400E"], ["rupeeSave", "#DCFCE7", "#15803D"], ["phone", "#FFEDD5", "#9A3412"]] },
+  { cat: "photography", tag: "For photographers", title: "Fill your free\nshoot dates", sub: "Post a photo or video shoot offer. Families and shops nearby call you.",
+    art: [["camera", "#EDE9FE", "#5B21B6"], ["heart", "#FCE7F3", "#BE185D"], ["star", "#FEF3C7", "#92400E"], ["phone", "#DCFCE7", "#15803D"]] },
   { cat: "ads", tag: "Other discounts", title: "Any shop,\nany discount", sub: "Mobiles, gifts, stationery, hardware, classes: post today's discount with one photo. People within 30 km see it.",
     art: [["megaphone", "#FFEDD5", "#9A3412"], ["store", "#FEF3C7", "#92400E"], ["place", "#CCFBF1", "#0F766E"], ["heart", "#FCE7F3", "#BE185D"]] },
 ].map((x) => ({ ...x, cta: "Create account" }));

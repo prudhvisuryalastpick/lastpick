@@ -174,7 +174,18 @@ function staff(db, superOnly = false) {
   throw new Error(superOnly ? "Super admins only" : "Admins only");
 }
 const bizVisible = (db, b) => b && b.status === "verified" && hasPlan(db, b.ownerId, "owner");
-const pub = (b) => b && ({ id: b.id, name: b.name, category: b.category, rating: b.rating?.count ? b.rating : null, about: b.about, area: b.area, city: b.city, state: b.state, cityKey: b.cityKey, pincode: b.pincode, address: b.address, lat: b.lat, lng: b.lng, status: b.status });
+const pub = (b) => b && ({ id: b.id, name: b.name, category: b.category, rating: b.rating?.count ? b.rating : null, about: b.about, area: b.area, city: b.city, state: b.state, cityKey: b.cityKey, pincode: b.pincode, address: b.address, lat: b.lat, lng: b.lng, status: b.status, instagram: b.instagram || "", youtube: b.youtube || "", phoneHidden: !!b.hidePhone });
+// same rules as socialLink() in server/src/shared.js
+const demoSocial = (kind, v) => {
+  const s = String(v ?? "").trim(); if (!s) return ""; if (s.length > 200) return null;
+  if (kind === "instagram") {
+    const m = s.match(/^(?:https?:\/\/)?(?:www\.|m\.)?instagram\.com\/([A-Za-z0-9._]{1,30})\/?(?:\?.*)?$/i) || s.match(/^@?([A-Za-z0-9._]{1,30})$/);
+    return m && /[A-Za-z]/.test(m[1]) && !["p", "reel", "explore", "accounts"].includes(m[1].toLowerCase()) ? `https://instagram.com/${m[1]}` : null;
+  }
+  let m = s.match(/^@([A-Za-z0-9._-]{3,30})$/); if (m) return `https://youtube.com/@${m[1]}`;
+  m = s.match(/^(?:https?:\/\/)?(?:www\.|m\.)?youtube\.com\/((?:@|c\/|channel\/|user\/)[A-Za-z0-9._-]{2,60})\/?(?:\?.*)?$/i);
+  return m ? `https://youtube.com/${m[1]}` : null;
+};
 const boostLive = (db, id) => (db.boosts || []).some((x) => x.offerId === id && x.status === "active" && x.endsAt > Date.now());
 const withBiz = (db, o) => ({ ...o, featured: boostLive(db, o.id), business: pub(db.businesses.find((b) => b.id === o.businessId)) });
 let lastSession = (() => { try { return JSON.parse(localStorage.getItem(KEY) || "null")?.session || null; } catch { return null; } })(); // the clock restarts only when the login changes
@@ -335,6 +346,15 @@ export const api = {
     return b ? { ...b, trialEndsAt: b.trialEndsAt || null } : null;
   },
   async resolveMapLink() { return { lat: 17.4935, lng: 78.3918 }; },
+  async setSocial({ instagram, youtube, hidePhone }) {
+    await wait(); const db = load(); const u = me(db); const b = db.businesses.find((x) => x.id === u.id || x.ownerId === u.id);
+    if (!b) throw new Error("Register your shop first");
+    const ig = demoSocial("instagram", instagram), yt = demoSocial("youtube", youtube);
+    if (ig === null) throw new Error("Enter your Instagram page, like instagram.com/yourshop or @yourshop");
+    if (yt === null) throw new Error("Enter your YouTube channel, like youtube.com/@yourshop");
+    if (hidePhone && !ig && !yt) throw new Error("Add your Instagram or YouTube link first, so customers can reach you");
+    b.instagram = ig; b.youtube = yt; b.hidePhone = !!hidePhone; save(db); return b;
+  },
   async setPlaceName(city) {
     await wait(); const db = load(); const u = me(db); const b = db.businesses.find((x) => x.id === u.id || x.ownerId === u.id);
     const c = String(city || "").trim().replace(/\s+/g, " ").slice(0, 80);
@@ -416,10 +436,10 @@ export const api = {
     const db = load();
     // the same built-in pictures as the real server ("@categories/..." ship inside the app)
     const five = (n) => [1, 2, 3, 4, 5].map((k) => `@categories/${n}-${k}.webp`);
-    const categoryPhotos = Object.fromEntries(["food", "bakery", "icecream", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus", "rentals", "ads"].map((c) => [c, five(c)]));
+    const categoryPhotos = Object.fromEntries(["food", "bakery", "icecream", "stay", "beauty", "makeup", "photography", "fashion", "appliances", "bus", "rentals", "ads"].map((c) => [c, five(c)]));
     categoryPhotos.pets = five("pets").slice(0, 4);
     const offerPhotos = { food: { veg: five("food-veg"), nonveg: five("food-nonveg") }, bakery: five("bakery-offer"), icecream: five("icecream-offer"),
-      ...Object.fromEntries(["stay", "beauty", "makeup", "farm", "fashion", "appliances"].map((c) => [c, `@categories/${c}-offer.webp`])) };
+      ...Object.fromEntries(["stay", "beauty", "makeup", "photography", "fashion", "appliances"].map((c) => [c, `@categories/${c}-offer.webp`])) };
     return { freeMode: db.settings?.freeMode !== false, mapsOn: db.settings?.mapsOn !== false, customersFree: !db.config?.customerPass, night: night(), hours: { open: 4, close: 23 }, alwaysOpen: ALWAYS_OPEN, packs: demoPlans(db), notices: noticesState(demoNotices(db)), categoryPhotos, offerPhotos };
   },
   async adminSettings() { const db = load(); staff(db); return settingsOut(db); },
@@ -549,7 +569,7 @@ export const api = {
     const demoItems = (o.items || []).map((it) => { if (!it.ph) return it; const { ph, ...rest } = it; return { ...rest, img: window.__demoPhotos?.[ph.card], imgFull: window.__demoPhotos?.[ph.full], ph: { ...ph, cardUrl: window.__demoPhotos?.[ph.card] } }; });
     const firstPh = (o.items || []).find((it) => it.ph)?.ph;
     db.offers.push({ id, businessId: b.id, foodType: o.foodType || null, title: o.title, description: o.description, category: o.category, emoji: o.emoji, photoUrl: firstPh ? window.__demoPhotos?.[firstPh.card] || null : null,
-      hasPhoto: !!firstPh, items: demoItems, origPrice: o.origPrice, price: o.price, quantity: o.quantity, endsAt: o.endsAt, status: "live", views: 0, createdAt: Date.now(),
+      hasPhoto: !!firstPh, items: demoItems, origPrice: o.origPrice, price: o.price, quantity: o.quantity, endsAt: o.endsAt, status: "live", views: 0, createdAt: Date.now(), repeat: o.repeatDays > 1 ? { days: o.repeatDays, day: 1, left: o.repeatDays - 1 } : null,
       flags: o.category !== "jobs" && !allPhotoItems && 1 - o.price / o.origPrice >= 0.9 ? ["very-high-discount"] : [] });
     if (firstPh && window.__demoPhotos?.[firstPh.full]) { db.photos = db.photos || {}; db.photos[id] = window.__demoPhotos[firstPh.full]; }
     save(db);
@@ -641,6 +661,7 @@ export const api = {
     if (!own && hasPlan(db, u.id, "customer") && !db.contacts.some((c) => c.customerId === u.id && c.offerId === offerId)) {
       db.contacts.push({ customerId: u.id, offerId, how: "viewed", at: Date.now() }); save(db);
     }
+    if (!own && b.hidePhone && (b.instagram || b.youtube)) return { phone: null, hidden: true, instagram: b.instagram || "", youtube: b.youtube || "" };
     return { phone: b.phone, whatsapp: b.whatsapp };
   },
   async logContact(offerId, how) {

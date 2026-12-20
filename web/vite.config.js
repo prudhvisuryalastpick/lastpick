@@ -18,7 +18,7 @@ function partnerIdentity() {
         .replace('href="/manifest.webmanifest"', 'href="/manifest-partner.webmanifest"')
         .replace('href="/apple-touch-customer.png"', 'href="/apple-touch-partner.png"')
         .replace('content="LastPick" />', 'content="LP Partner" />')
-        .replace('<meta name="theme-color" content="#06373A" />', '<meta name="theme-color" content="#3B1606" />')
+        .replace('<meta name="theme-color" content="#06373A" />', '<meta name="theme-color" content="#2E0F33" />')
         .replace("<title>LastPick</title>", "<title>LastPick Partner</title>");
     },
     closeBundle() {

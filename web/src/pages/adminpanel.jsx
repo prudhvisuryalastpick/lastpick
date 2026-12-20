@@ -462,7 +462,7 @@ function PartnerEmail({ toast }) {
 }
 
 // Home category photos: 5 per category, from R2. Tap one to replace it (shrunk to 160 px on this device first).
-const PHOTO_CATS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus", "rentals", "ads"];
+const PHOTO_CATS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "photography", "fashion", "appliances", "bus", "rentals", "ads"];
 function CategoryPhotos({ toast }) {
   const { config } = useApp();
   const [cat, setCat] = useState("food");
@@ -605,7 +605,7 @@ function MaintenanceSchedule({ m, busy, save }) {
 }
 
 // ---------- Offer lists: the dropdowns partners pick from when posting, and festivals (no app update needed) ----------
-const LIST_CATS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "farm", "fashion", "appliances", "bus"];
+const LIST_CATS = ["food", "bakery", "icecream", "stay", "beauty", "makeup", "photography", "fashion", "appliances", "bus"];
 const toLines = (a) => (a || []).join("\n");
 const fromLines = (t) => [...new Set(String(t || "").split("\n").map((x) => x.trim()).filter(Boolean))];
 const festToText = (l) => (l || []).map((f) => `${f.name} | ${f.date} | ${(f.cats || []).join(", ")}`).join("\n");
@@ -662,7 +662,7 @@ function OfferLists({ toast }) {
             {cat !== "bus" && <button className="btn ghost sm" onClick={() => setPart("items", (ed.items[cat] ? ed.items[cat] + "\n" : "") + x.name.replace(/\b\w/g, (c) => c.toUpperCase()))}>Add to list</button>}
           </div>))}</div>)}
       <h3>Festivals</h3>
-      <p className="muted small">One per line: <b>Name | YYYY-MM-DD | categories</b>. Partners see a festival from 14 days before its date until the day after. Please check the dates each year. Categories: food, stay, beauty, makeup, farm, fashion, appliances.</p>
+      <p className="muted small">One per line: <b>Name | YYYY-MM-DD | categories</b>. Partners see a festival from 14 days before its date until the day after. Please check the dates each year. Categories: food, stay, beauty, makeup, photography, fashion, appliances.</p>
       <textarea style={{ ...box, minHeight: 220 }} value={ed.festivals} onChange={(e) => setEd((x) => ({ ...x, festivals: e.target.value }))} />
       <div className="row" style={{ gap: 8, marginTop: 12 }}>
         <button className="btn main" disabled={busy} onClick={save}>{busy ? "Saving…" : "Save offer lists"}</button>
@@ -680,7 +680,7 @@ function OfferLists({ toast }) {
 // Admin → Plans: the packs partners can buy on the website, per group. Saved plans show at once on the website
 // (tiles, plan boxes, Plans page) and the server charges exactly these prices. Partners who already paid keep their plan.
 const PLAN_GROUPS = [
-  ["shops", "Food, Bakery, Ice cream, Salon, Makeup, Farm fresh, Fashion, Electronics & Home appliances, Other discounts"],
+  ["shops", "Food, Bakery, Ice cream, Salon, Makeup, Photography, Fashion, Electronics & Home appliances, Other discounts"],
   ["rooms", "Hotels and Travel"],
   ["rentals", "Rentals (per listing)"],
 ];

@@ -116,5 +116,5 @@ export function hoursText(ms) {
 export const multiItem = (o) => (o?.items?.length || 0) > 1 && o.category !== "bus" && o.category !== "jobs";
 // an offer whose items are all photo only (no prices): "Call for price" instead of a % or ₹0
 export const allPhoto = (o) => (o?.items?.length || 0) > 0 && o.items.every((x) => x.po);
-export const itemsSummary = (o) => (allPhoto(o) ? `${o.items.length === 1 ? o.items[0].n : `${o.items.length} items`} · Call for price`
+export const itemsSummary = (o) => (allPhoto(o) ? `📷 ${o.items.length} photo${o.items.length === 1 ? "" : "s"} · prices on the photos`
   : discount(o) > 0 ? `${o.items.length} items · Up to ${discount(o)}% off` : `${o.items.length} items`);
