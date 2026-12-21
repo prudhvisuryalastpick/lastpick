@@ -1,5 +1,5 @@
 import { Plans } from "./account.jsx";
-import { NoticeBell, UpdateStrip } from "./notices.jsx";
+import { NoticeBell } from "./notices.jsx";
 import { BIZ_TYPE_KEY } from "./auth.jsx";
 import { ContactCard } from "./contactus.jsx";
 import { TermsBox } from "./privacy.jsx";
@@ -155,7 +155,6 @@ function OfferDashboard() {
       </div>
       {business.status === "verified" && <PlanBar />}
       <StatusBanner />
-      <UpdateStrip />
       <QualityNote />
       {stats && <>
         <JoinedTicker joined={stats.joined} />
