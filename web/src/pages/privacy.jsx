@@ -103,7 +103,7 @@ export function ConsentGate() {
   const accept = async () => {
     setBusy(true);
     try { await api.recordConsent("user", consentPayload(c)); await refresh(); toast("Thanks. You can change this anytime in Account → Privacy."); }
-    catch (e) { toast(errText(e)); setBusy(false); }
+    catch (e) { toast({ fail: errText(e) }); setBusy(false); }
   };
   return (
     <div className="pad" style={{ paddingTop: 30 }}>
@@ -244,7 +244,7 @@ function GrievanceForm() {
   const send = async () => {
     setBusy(true);
     try { const r = await api.submitGrievance(f); toast(`Ticket ${r.ticket} raised. We'll resolve it in 1–5 working days.`); setF({ ...f, subject: "", details: "" }); load(); }
-    catch (e) { toast(errText(e)); }
+    catch (e) { toast({ fail: errText(e) }); }
     setBusy(false);
   };
   const label = { open: "Received", acknowledged: "Being worked on", resolved: "Resolved", rejected: "Closed" };
@@ -285,13 +285,13 @@ function PrivacyCenterInner() {
       const a = document.createElement("a"); a.href = url; a.download = `lastpick-my-data-${new Date().toISOString().slice(0, 10)}.json`; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
       toast("Your data was downloaded");
-    } catch (e) { toast(errText(e)); }
+    } catch (e) { toast({ fail: errText(e) }); }
     setBusy("");
   };
   const remove = async () => {
     setBusy("delete");
     try { await api.deleteMyAccount(); toast("Your account was deleted"); navigate("/", { replace: true }); }
-    catch (e) { toast(errText(e)); setBusy(""); }
+    catch (e) { toast({ fail: errText(e) }); setBusy(""); }
   };
   return (
     <>

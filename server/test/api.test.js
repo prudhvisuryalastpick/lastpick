@@ -272,9 +272,17 @@ test("partner: business, verification, offers, daily limit", async () => {
   assert.equal(mine.endsAt % (30 * 60000), 0, "ends on the hour or half hour");
   assert.deepEqual(mine.items.map((x) => [x.n, x.t, x.d, x.p]), [["Deluxe room", "flat", 20, 80], ["Suite", "b1g1", 50, 50]]);
   assert.equal(mine.price, 50); // best deal: Buy 1 Get 1 (50%)
-  const fourth = await p.post("/api/owner/offers", { title: "Fourth", category: "food", foodType: "veg", origPrice: 100, price: 50, endsAt: ends });
+  // Dec 2026: hotels and travel keep 3 posts a day (this business already posted 3 today); shops get 10
+  const fourth = await p.post("/api/owner/offers", { title: "Fourth", category: "stay", items: [{ n: "Deluxe room", t: "flat", d: 20 }], endsAt: ends });
   assert.equal(fourth.status, 409);
   assert.match(fourth.data.error, /3 offers a day/);
+  const { postsPerDay, onePhotoPost } = await import("../src/util.js");
+  assert.equal(postsPerDay("food"), 10); assert.equal(postsPerDay("ads"), 10); assert.equal(postsPerDay("beauty"), 10);
+  assert.equal(postsPerDay("stay"), 3); assert.equal(postsPerDay("bus"), 3);
+  assert.ok(onePhotoPost("food") && onePhotoPost("ads") && !onePhotoPost("stay"));
+  // salons are closed on Tuesday: a salon repeat offer rolls from Monday to Wednesday (not counted); others go day by day
+  const { ROLL_REPEATS_SQL } = await import("../src/jobs.js");
+  assert.match(ROLL_REPEATS_SQL, /category = 'beauty'/); assert.match(ROLL_REPEATS_SQL, /isodow/);
 });
 
 test("logged out: only the live count, no offers", async () => {
@@ -1520,18 +1528,18 @@ test("other discounts (back in place of pet care): 3 posts a day, both prices, a
   const p1 = await o.post("/api/owner/offer-photo", { card: tiny, full: tiny }); assert.equal(p1.status, 200, JSON.stringify(p1.data));
   const p2 = await o.post("/api/owner/offer-photo", { card: tiny, full: tiny }); assert.equal(p2.status, 200);
   const ph = (x) => ({ c: x.data.photo.card, f: x.data.photo.full });
-  // a photo for each item (up to 6), like every shop
-  const one_ = await o.post("/api/owner/offers", { title: "Gifts sale", category: "ads", items: [{ n: "Photo frame", a: 500, p: 300, ph: ph(p1) }, { n: "Soft toy", a: 400, p: 250, ph: ph(p2) }], endsAt: ends });
+  // Dec 2026: one photo or video a post (two are refused), like every shop
+  const two = await o.post("/api/owner/offers", { title: "Gifts sale", category: "ads", items: [{ n: "Photo frame", a: 500, p: 300, ph: ph(p1) }, { n: "Soft toy", a: 400, p: 250, ph: ph(p2) }], endsAt: ends });
+  assert.equal(two.status, 400); assert.match(two.data.error, /One photo or video a post/);
+  const one_ = await o.post("/api/owner/offers", { title: "Gifts sale", category: "ads", items: [{ n: "Photo frame", a: 500, p: 300, ph: ph(p1) }, { n: "Soft toy", a: 400, p: 250 }], endsAt: ends });
   assert.equal(one_.status, 200, JSON.stringify(one_.data));
-  assert.equal((await o.get("/api/owner/offers")).data.find((x) => x.id === one_.data.id).items.filter((x) => x.ph).length, 2, "both item photos kept");
-  assert.equal(one_.data.postsLeftToday, 2);
-  // 3 posts a day, like every shop
+  assert.equal((await o.get("/api/owner/offers")).data.find((x) => x.id === one_.data.id).items.filter((x) => x.ph).length, 1, "the photo is kept");
+  assert.equal(one_.data.postsLeftToday, 9);
+  // 10 posts a day, like every shop
   for (let i = 0; i < 2; i++) {
     const r = await o.post("/api/owner/offers", { title: `Stationery offer ${i}`, category: "ads", items: [{ n: "Notebook", a: 100, p: 60 }], endsAt: ends });
-    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.postsLeftToday, 8 - i);
   }
-  const fourth = await o.post("/api/owner/offers", { title: "Hardware offer", category: "ads", items: [{ n: "Tool kit", a: 900, p: 600 }], endsAt: ends });
-  assert.equal(fourth.status, 409); assert.match(fourth.data.error, /3 offers a day/);
   // priced like every shop (15 and 30 days)
   const { packsFor } = await import("../src/routes/revenue.js");
   assert.deepEqual(packsFor("owner", "ads").map((x) => x.days), packsFor("owner", "food").map((x) => x.days));
@@ -1546,7 +1554,56 @@ test("other discounts (back in place of pet care): 3 posts a day, both prices, a
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", foodType: "veg", reason: "test done" })).status, 200);
 });
 
-test("photo-only items: up to 2 an offer in Food, Bakery, Other discounts and other shops, each with a photo (even with no priced item)", async () => {
+
+test("edit a live offer (Dec 2026): fix photos, prices, items or the end time in place, without using a post", async () => {
+  const a = client("admin"); await a.login("admin@test.lastpick.in");
+  const o = client("partner"); await o.login("owner@test.lastpick.in");
+  const me = (await o.get("/api/me")).data;
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "ads", reason: "test: edit offers" })).status, 200);
+  await o.post("/api/auth/login", { email: "owner@test.lastpick.in", password: PASSWORD }).then((r) => { o.token = r.data.token; });
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "pack", days: 15 })).status, 200);
+  const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
+  const pool = new Pool({ connectionString: DB });
+  try { await pool.query("UPDATE offers SET created_at = now() - interval '2 days' WHERE owner_id = $1", [me.id]); } finally { await pool.end(); }
+  const tiny = "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
+  const p1 = await o.post("/api/owner/offer-photo", { card: tiny, full: tiny }); assert.equal(p1.status, 200, JSON.stringify(p1.data));
+  const p2 = await o.post("/api/owner/offer-photo", { card: tiny, full: tiny }); assert.equal(p2.status, 200);
+  const ph = (x) => ({ c: x.data.photo.card, f: x.data.photo.full });
+  const posted = await o.post("/api/owner/offers", { title: "Gift shop offer", category: "ads", items: [{ n: "Photo frame", a: 500, p: 300, ph: ph(p1) }], endsAt: soon(60) });
+  assert.equal(posted.status, 200, JSON.stringify(posted.data)); assert.equal(posted.data.postsLeftToday, 9);
+  const id = posted.data.id;
+  // the wrong photo and price are fixed in place: same offer, new photo, new price, a later end time
+  const later = soon(120);
+  const ed = await o.put(`/api/owner/offers/${id}`, { title: "Gift shop offer", category: "food", items: [{ n: "Photo frame", a: 500, p: 250, ph: ph(p2) }, { n: "Soft toy", a: 400, p: 300 }], endsAt: later });
+  assert.equal(ed.status, 200, JSON.stringify(ed.data));
+  const now = (await o.get("/api/owner/offers")).data.find((x) => x.id === id);
+  assert.equal(now.category, "ads", "the category stays");
+  assert.equal(now.items.length, 2); assert.equal(now.items[0].p, 250);
+  { // the apps get photo links, so read the stored photo from the database
+    const pool2 = new Pool({ connectionString: DB });
+    try { const row = (await pool2.query("SELECT items FROM offers WHERE id = $1", [id])).rows[0];
+      assert.equal(row.items[0].ph.c, ph(p2).c, "the new photo replaced the wrong one"); } finally { await pool2.end(); }
+  }
+  assert.equal(now.price, 250); assert.equal(now.endsAt, Math.ceil(later / 1800000) * 1800000, "the new end time (on the half hour)");
+  // the same checks as posting
+  const bad = await o.put(`/api/owner/offers/${id}`, { title: "Gift shop offer", items: [{ n: "Photo frame", a: 500, p: 500 }], endsAt: later });
+  assert.equal(bad.status, 400); assert.match(bad.data.error, /lower than/);
+  // one edit a day per post (Dec 2026): a refused edit didn't count, the second real edit is refused
+  assert.equal((await o.get("/api/owner/offers")).data.find((x) => x.id === id).editedToday, true);
+  const again = await o.put(`/api/owner/offers/${id}`, { title: "Gift shop offer", items: [{ n: "Photo frame", a: 500, p: 240 }], endsAt: later });
+  assert.equal(again.status, 409); assert.match(again.data.error, /already edited once/);
+  // editing didn't use a post: 9 posts were left, so 8 after the next one
+  const next = await o.post("/api/owner/offers", { title: "Stationery offer", category: "ads", items: [{ n: "Notebook", a: 100, p: 60 }], endsAt: soon(60) });
+  assert.equal(next.status, 200, JSON.stringify(next.data)); assert.equal(next.data.postsLeftToday, 8);
+  // only the partner's own, live offers can be edited
+  assert.equal((await o.put("/api/owner/offers/00000000-0000-4000-8000-000000000000", { title: "x", items: [{ n: "Notebook", a: 100, p: 60 }], endsAt: later })).status, 404);
+  assert.equal((await o.post(`/api/owner/offers/${id}/end`)).status, 200);
+  const ended = await o.put(`/api/owner/offers/${id}`, { title: "Gift shop offer", items: [{ n: "Photo frame", a: 500, p: 200 }], endsAt: later });
+  assert.equal(ended.status, 409); assert.match(ended.data.error, /ended/);
+  await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "end" });
+  assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", foodType: "veg", reason: "test done" })).status, 200);
+});
+test("photo-only items: one photo or video a post in Food, Bakery, Other discounts and other shops (Dec 2026)", async () => {
   const a = client("admin"); await a.login("admin@test.lastpick.in");
   const o = client("partner"); await o.login("owner@test.lastpick.in");
   const me = (await o.get("/api/me")).data;
@@ -1566,26 +1623,28 @@ test("photo-only items: up to 2 an offer in Food, Bakery, Other discounts and ot
   const seven = await post([priced, ...[ph1, ph2, ph3, ph1, ph2, ph3].map((ph, i) => ({ n: `Photo ${i + 1}`, po: true, ph }))]);
   assert.equal(seven.status, 400); assert.match(seven.data.error, /up to 6 items/);
   // photo-only items alone are fine too (no prices: 0 and 0, no % in the title)
-  const allPhoto = await post([{ n: "Cream bun", po: true, ph: ph1 }, { n: "Veg puff", po: true, ph: ph2 }]);
+  const twoPhotos = await post([{ n: "Cream bun", po: true, ph: ph1 }, { n: "Veg puff", po: true, ph: ph2 }]);
+  assert.equal(twoPhotos.status, 400); assert.match(twoPhotos.data.error, /One photo or video a post/);
+  const allPhoto = await post([{ n: "Cream bun", po: true, ph: ph1 }]);
   assert.equal(allPhoto.status, 200, JSON.stringify(allPhoto.data));
   const ap = (await o.get("/api/owner/offers")).data.find((x) => x.id === allPhoto.data.id);
   assert.equal(ap.origPrice, 0); assert.equal(ap.price, 0); assert.doesNotMatch(ap.title, /%/);
   const noPic = await post([priced, { n: "Cream bun", po: true }]);
   assert.equal(noPic.status, 400); assert.match(noPic.data.error, /Cream bun: add a photo/);
-  const ok = await post([priced, { n: "Cream bun", po: true, ph: ph1 }, { n: "Veg puff", po: true, ph: ph2 }, { n: "Cookies", a: 200, p: 150 }]);
+  const ok = await post([priced, { n: "Cream bun", po: true, ph: ph1 }, { n: "Veg puff", po: true, ph: ph2 }, { n: "Cookies", a: 200, p: 150 }].filter((x) => x.n !== "Veg puff"));
   assert.equal(ok.status, 200, JSON.stringify(ok.data));
   const mine = (await o.get("/api/owner/offers")).data.find((x) => x.id === ok.data.id);
-  assert.equal(mine.items.length, 4);
+  assert.equal(mine.items.length, 3);
   const bun = mine.items.find((x) => x.n === "Cream bun");
   assert.equal(bun.po, true); assert.equal(bun.a, undefined, "a photo-only item has no prices");
   assert.equal(mine.origPrice, 500); assert.equal(mine.price, 300, "the offer's prices come from the priced items");
-  // Other discounts works the same way (2 photo-only items out of 6)
+  // Other discounts works the same way (one photo a post)
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "ads", reason: "test: photo-only in ads" })).status, 200);
   await o.post("/api/auth/login", { email: "owner@test.lastpick.in", password: PASSWORD }).then((r) => { o.token = r.data.token; });
   const ads = await o.post("/api/owner/offers", { title: "Mobile covers offer", category: "ads", items: [{ n: "Mobile cover", a: 300, p: 200 }, { n: "Screen guard", po: true, ph: ph3 }], endsAt: ends });
   assert.equal(ads.status, 200, JSON.stringify(ads.data));
   const ads3 = await o.post("/api/owner/offers", { title: "Mobile covers offer", category: "ads", items: [{ n: "Mobile cover", a: 300, p: 200 }, { n: "Screen guard", po: true, ph: ph1 }, { n: "Charger", po: true, ph: ph2 }, { n: "Earphones", po: true, ph: ph3 }], endsAt: ends });
-  assert.doesNotMatch(ads3.data?.error || "", /Up to \d items|photo/); // 3 photos are fine now (up to 6); only the daily post limit can stop it
+  assert.equal(ads3.status, 400); assert.match(ads3.data.error, /One photo or video a post/); // 3 photos in one post are refused
 
   await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "end" });
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", foodType: "veg", reason: "test done" })).status, 200);

@@ -4,9 +4,9 @@
 // Before any code is sent, "Are these correct?" shows the mobile and e-mail together.
 // The mobile is checked by the person sending "LastPick code 123456" to our WhatsApp (server "reply" mode);
 // without it (mode off) only the e-mail code is asked. The Terms open in a reader that must be scrolled to the end.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../api/index.js";
-import { OtpBoxes, Sheet, WaReplyBox } from "../components.jsx";
+import { GuideBox, OtpBoxes, Sheet, WaReplyBox, signupGuide } from "../components.jsx";
 import { APP_NAME, CATEGORIES, IS_OWNER_APP } from "../lib/config.js";
 import { CatGlyph } from "../lib/icons.jsx";
 import { errText, indianPhone, mobileProblem, prettyPhone, typePhone } from "../lib/format.js";
@@ -117,16 +117,21 @@ export function SignUp({ onLogin }) {
     if (!consentOk) return setErr(consent.read ? "Tick the box to agree to the Terms" : "Open the Partner Terms and read them to the end, then tick the box");
     finish();
   };
+  // Dec 2026: any problem shows as a guide box at the top of the step (what's wrong and what to do), and the box to
+  // fix gets a red outline. The page scrolls up so the guide is seen.
+  const guide = signupGuide(err);
+  useEffect(() => { if (err) { try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch { /* ignore */ } } }, [err]);
+  const need = (id) => (guide?.field === id ? " need" : "");
   const back = () => { setErr(""); setPage(page === "shop" ? "verify" : "form"); };
   const stepNo = page === "form" ? 1 : page === "verify" ? 2 : 3;
 
   const consentRow = (
-    <label className="su-consent">
+    <label className={"su-consent" + need("su-consent")}>
       <input type="checkbox" checked={consentOk} onChange={(e) => { if (IS_OWNER_APP && !bizType) { setErr("Choose what you sell first"); return; } if (!consent.read) { setReader(true); return; } setConsent({ ...consent, adult: e.target.checked }); }} />
       <span>I'm 18+ and agree to the <button type="button" className="link" onClick={(e) => { e.preventDefault(); if (IS_OWNER_APP && !bizType) { setErr("Choose what you sell first"); return; } setReader(true); }}>{IS_OWNER_APP ? "Partner Agreement" : "Terms"}</button> and <a className="link" href="#/privacy" target="_blank" rel="noopener noreferrer">Privacy notice</a>{consent.read ? "" : " (tap Terms to read)"}</span>
     </label>
   );
-  const field = (id, label, input, hint) => <div className="su-fld"><label htmlFor={id}>{label}</label>{input}{hint && <span className="su-hint">{hint}</span>}</div>;
+  const field = (id, label, input, hint) => <div className={"su-fld" + need(id)}><label htmlFor={id}>{label}</label>{input}{hint && <span className="su-hint">{hint}</span>}</div>;
 
   return (
     <div className={"su" + (IS_OWNER_APP ? " partner" : "")}>
@@ -137,6 +142,7 @@ export function SignUp({ onLogin }) {
         </div>
         <div className="su-bars">{[1, 2, 3].map((i) => <i key={i} className={i <= stepNo ? "on" : ""} />)}</div>
       </div>}
+      <GuideBox guide={guide} />
 
       {page === "form" && <form onSubmit={onFormNext} className="su-form">
         <h1>{IS_OWNER_APP ? "Your account" : "Create account"}</h1>
@@ -149,7 +155,6 @@ export function SignUp({ onLogin }) {
         {field("su-pass2", "Confirm password", <div className="su-pfx"><input id="su-pass2" type={showPw2 ? "text" : "password"} autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} aria-describedby="su-pass2-hint" /><button type="button" className="eye" aria-label={showPw2 ? "Hide password" : "Show password"} onClick={() => setShowPw2(!showPw2)}><Eye off={!showPw2} /></button></div>)}
         {password2 && <div id="su-pass2-hint" className="small" role="status" style={{ marginTop: -6, fontWeight: 600, color: password2 === password ? "var(--ok)" : "var(--bad)" }}>{password2 === password ? "✓ Passwords match" : "Passwords don't match yet"}</div>}
         {!IS_OWNER_APP && consentRow}
-        {err && <div className="error">{err}</div>}
         <button className="btn main" disabled={busy}>{busy ? "Please wait…" : IS_OWNER_APP ? "Next: verify" : "Create account"}</button>
         {!IS_OWNER_APP && (emailCodes || replyMode) && <div className="su-note">Next: a quick e-mail code{replyMode ? " and WhatsApp check" : ""}</div>}
         <button type="button" className="link" onClick={onLogin}>Already have an account? Log in</button>
@@ -158,7 +163,7 @@ export function SignUp({ onLogin }) {
       {page === "verify" && <div className="su-form">
         <h1>{IS_OWNER_APP ? "Verify e-mail and WhatsApp" : "Verify it's you"}</h1>
         <p className="lead">{IS_OWNER_APP ? "Two quick checks keep fake shops out of LastPick." : "Last step. It takes about 30 seconds."}</p>
-        {emailCodes && <div className="vbox">
+        {emailCodes && <div className={"vbox" + need("su-otp")}>
           <div className="vh"><b>Code from your e-mail</b><span className={"vs " + (emailOk === "ok" ? "ok" : emailOk === "bad" ? "bad" : "wait")}>{emailOk === "ok" ? "✓ Correct" : emailOk === "bad" ? "✗ Not right" : "Enter code"}</span></div>
           <div className="vsub">Sent to {email.trim()}</div>
           <OtpBoxes id="su-otp" value={otp} state={emailOk} autoFocus onChange={(v) => { setOtp(v); setEmailOk(""); if (v.length === 6) checkEmail(v); }} />
@@ -167,7 +172,6 @@ export function SignUp({ onLogin }) {
         {replyMode && waStart && <WaReplyBox compact={!IS_OWNER_APP} start={waStart} phone={mobile} verified={waDone}
           onVerified={(c) => { setPhoneCode(c); setWaDone(true); toast("Mobile number verified"); }}
           onNewCode={async () => { try { const r = await api.sendSmsOtp(mobile, true); setWaStart(r); setWaDone(false); setPhoneCode(""); toast("New code ready"); } catch (x) { setErr(errText(x)); } }} />}
-        {err && <div className="error">{err}</div>}
         <button type="button" className="btn main" disabled={busy} onClick={onVerifyNext}>{busy ? "Please wait…" : IS_OWNER_APP ? "Next: your shop" : "Verify and finish"}</button>
         <button type="button" className="link small" onClick={back}>Change e-mail or mobile number</button>
       </div>}
@@ -175,18 +179,17 @@ export function SignUp({ onLogin }) {
       {page === "shop" && <div className="su-form">
         <h1>Your shop</h1>
         <p className="lead">Our team checks these before your offers go live.</p>
-        <div className="su-fld"><label>What do you sell?</label>
+        <div className={"su-fld" + need("su-tiles")}><label>What do you sell?</label>
           <div className="su-tiles" role="radiogroup" aria-label="Business type">
             {CATEGORIES.map((c) => <button type="button" key={c.id} role="radio" aria-checked={bizType === c.id} className={bizType === c.id ? "on" : ""} onClick={() => { if (bizType !== c.id) setConsent((x) => ({ ...x, read: false, adult: false, doc: null })); setBizType(c.id); }}>
               <CatGlyph category={c.id} size={22} stroke={1.9} /><span>{c.short || c.label.replace(/\s*\(.*\)$/, "")}</span></button>)}
           </div></div>
-        <label className="su-photo">
+        <label className={"su-photo" + need("su-photo")}>
           {photo ? <img src={photo} alt="Your shop" /> : <span className="ph" aria-hidden="true">📷</span>}
           <span><b>Shop photo</b><small>From the front, with your name board. Only our team sees it.</small><em>{photo ? "Change photo" : "Take photo or upload"}</em></span>
           <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => pickPhoto(e.target.files?.[0])} />
         </label>
         {consentRow}
-        {err && <div className="error">{err}</div>}
         <button type="button" className="btn main" disabled={busy} onClick={onShopNext}>{busy ? "Creating…" : "Create partner account"}</button>
       </div>}
 

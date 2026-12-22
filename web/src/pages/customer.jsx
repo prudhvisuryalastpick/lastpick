@@ -4,7 +4,7 @@ import { SponsoredBanner } from "./revenue.jsx";
 import { StickerHero, IconSticker, PhotoSticker } from "./hero.jsx";
 import { ContactCard } from "./contactus.jsx";
 import { Logo } from "../lib/brand.jsx";
-import { ShopSocial, RefreshButton, ServedStates, LocationHelp, copyText, shareAnywhere, useNoPayApp, InstallTopButton, useCanInstall, useInstall, JoinedTicker, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, daysAfterToday, Disclaimer, Empty, MapView, NeedLogin, WaReplyBox, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip, PlayCard } from "../components.jsx";
+import { ShopSocial, RefreshButton, ServedStates, LocationHelp, copyText, shareAnywhere, useNoPayApp, InstallTopButton, useCanInstall, useInstall, JoinedTicker, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, daysAfterToday, Disclaimer, Empty, MapView, NeedLogin, WaReplyBox, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip, PlayCard, VideoView } from "../components.jsx";
 import { APP_NAME, CATEGORIES, IS_CUSTOMER_APP, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, PARTNER_URL, PLANS, PLAY_URLS, REPORT_REASONS, categoryOf, cityKey } from "../lib/config.js";
 import { HOME_TILES, Icon, catStyle } from "../lib/icons.jsx";
 import { RatingBadge, ReviewSheet, ReviewsBlock } from "./reviews.jsx";
@@ -13,6 +13,7 @@ import { navigate, useApp, useNow } from "../state.jsx";
 import { placeLabel } from "../lib/address.js";
 import { saleTypeOf } from "../lib/offerlists.js";
 import { NoticeBell } from "./notices.jsx";
+import { WhyCard } from "./whylp.jsx";
 
 // Offers load when the page opens, when the customer taps Refresh or pulls the page down, and when the app comes
 // back on screen after 10 minutes or more. No timer in the background: that keeps the database work low.
@@ -168,6 +169,7 @@ export function Home() {
         pill={!session && !loading ? <a className="pill light locked" href="#/login"><b>{liveTotal != null ? `${liveTotal} live near you` : "Live near you"}</b><small><Icon d="lock" size={11} stroke={2.4} /> Log in to see</small></a> : null} />
       {known && liveTotal === 0 && !noLocation && stats?.partners?.area === 0 && <ComingSoonBanner place={place} />}
       <ServedStates />
+      <div className="whyblock slim"><WhyCard kind="customer" /></div>
       <QuoteStrip variant="inline" />
       <ContactCard style={{ margin: "10px 14px 0" }} />
       <label className="csearch glassbar">
@@ -483,6 +485,8 @@ function OfferInner({ id }) {
 
   const [photo, setPhoto] = useState(null);
   const [big, setBig] = useState(null); // item photo opened full screen
+  const [play, setPlay] = useState(null); // item video playing (inside LastPick)
+  const open = (it) => (it.vd ? setPlay(it) : setBig(it));
   useEffect(() => {
     let alive = true;
     api.getOffer(id).then((o) => {
@@ -511,7 +515,7 @@ function OfferInner({ id }) {
     if (!validPhone(profile?.phone)) { toast("Add your phone number in Account first"); navigate("/account"); return; }
     setBusy(true); setConfirmShare(false);
     try { await api.shareNumber(offer.id); setShared(true); toast(`${offer.business?.name} can see 1 more customer is interested`); }
-    catch (e) { toast(errText(e)); }
+    catch (e) { toast({ fail: errText(e) }); }
     setBusy(false);
   };
   const askShare = () => {
@@ -532,20 +536,21 @@ function OfferInner({ id }) {
         {offer.description && <div className="muted" style={{ whiteSpace: "pre-line" }}>{offer.description}</div>}
         {offer.category === "bus" && offer.items?.length > 0 && <>{offer.items.some((x) => x.k) ? <CarRates items={offer.items} /> : <BusRoutes items={offer.items} />}<BusTrust /></>}
         {allPhoto(offer) && <div className="ogallery" aria-label="Photos of this offer">
-          <div className="og-note">📷 Prices are on the photos. Tap a photo to see it big.</div>
+          <div className="og-note">{offer.items.some((x) => x.vd) ? (offer.items.every((x) => x.vd) ? "🎬 Prices are shown in the video. Tap ▶ to play it here." : "📷 Prices are on the photos and in the videos. Tap a photo to see it big, or ▶ to play a video.") : "📷 Prices are on the photos. Tap a photo to see it big."}</div>
           <div className="og-grid">{offer.items.filter((it) => it.img).map((it, i) => (
-            <button type="button" key={i} onClick={() => setBig(it)} aria-label={`See photo ${i + 1}`}><img src={it.img} alt="" loading="lazy" /></button>))}</div>
+            <button type="button" key={i} className={it.vd ? "isvid" : ""} onClick={() => open(it)} aria-label={it.vd ? `Play video ${i + 1}` : `See photo ${i + 1}`}><img src={it.img} alt="" loading="lazy" />{it.vd && <span className="vplay" aria-hidden="true">▶</span>}</button>))}</div>
         </div>}
         {offer.category !== "bus" && !allPhoto(offer) && offer.items?.length > 0 && <div className="olist" aria-label="Items in this offer">{offer.items.map((it, i) => (
           it.t
             ? <div className="oi" key={i}><span>{it.n}{it.b && <em className="qleft">{it.b}</em>}</span><span><b>{saleTypeOf(it.t).text(it.d)}</b></span></div>
             : <div className={"oi" + (it.img ? " withimg" : "")} key={i}>
-                {it.img && <button type="button" className="oimg" onClick={() => setBig(it)} aria-label={`See photo of ${it.n}`}><img src={it.img} alt="" loading="lazy" /></button>}
+                {it.img && <button type="button" className={"oimg" + (it.vd ? " isvid" : "")} onClick={() => open(it)} aria-label={it.vd ? `Play video of ${it.n}` : `See photo of ${it.n}`}><img src={it.img} alt="" loading="lazy" />{it.vd && <span className="vplay" aria-hidden="true">▶</span>}</button>}
                 <span>{it.n}{it.q && <em className="qleft">{it.q} left</em>}</span>{it.po ? <span className="muted small">📷 Call for price</span> : <span><s>{rupee(it.a)}</s><b>{rupee(it.p)}</b><small>{Math.round((1 - it.p / it.a) * 100)}% off</small></span>}</div>
         ))}</div>}
         {big && <div className="photoview" role="dialog" aria-label={`Photo of ${big.n}`} onClick={() => setBig(null)}>
           <img src={big.imgFull || big.img} alt={big.n} /><div className="pv-cap">{big.po ? "Prices are on the photo" : big.n}{big.po ? "" : <> · <s>{rupee(big.a)}</s> <b>{rupee(big.p)}</b></>}</div>
           <button type="button" className="pv-x" aria-label="Close">✕</button></div>}
+        {play && <VideoView item={play} onClose={() => setPlay(null)} />}
         <OfferQuote offer={offer} big />
 
         <div className="box row" style={{ marginTop: 14 }}>
@@ -638,7 +643,7 @@ function ReportSheet({ offerId, onClose }) {
   const send = async () => {
     setBusy(true);
     try { await api.report(offerId, reason, details.trim()); toast("Thanks. Our team will review this offer."); onClose(); }
-    catch (e) { toast(errText(e)); setBusy(false); }
+    catch (e) { toast({ fail: errText(e) }); setBusy(false); }
   };
   return (
     <Sheet onClose={onClose}>
@@ -754,13 +759,13 @@ export function KycStatus({ compact }) {
   const send = async () => {
     if (viaWa && !agree) return toast("Please tick the WhatsApp box first");
     setBusy(true);
-    try { const r = await api.sendMyPhoneCode(agree); if (r?.verified) { await refresh(); setOpen(false); } else if (r?.mode === "reply") { setWaStart(r); setSent(true); } else { setSent(true); toast(`Code sent on ${viaWa ? "WhatsApp" : "SMS"}`); } } catch (x) { toast(errText(x)); }
+    try { const r = await api.sendMyPhoneCode(agree); if (r?.verified) { await refresh(); setOpen(false); } else if (r?.mode === "reply") { setWaStart(r); setSent(true); } else { setSent(true); toast(`Code sent on ${viaWa ? "WhatsApp" : "SMS"}`); } } catch (x) { toast({ fail: errText(x) }); }
     setBusy(false);
   };
   const verify = async (c = code) => {
     if (!/^\d{6}$/.test(String(c).trim())) return toast("Enter the 6-digit code");
     setBusy(true);
-    try { await api.verifyMyPhone(c); await refresh(); toast("Mobile number verified"); setOpen(false); } catch (x) { toast(errText(x)); }
+    try { await api.verifyMyPhone(c); await refresh(); toast("Mobile number verified"); setOpen(false); } catch (x) { toast({ fail: errText(x) }); }
     setBusy(false);
   };
   const rows = [
@@ -818,11 +823,11 @@ function AccountInner() {
     if (!name.trim()) return toast("Please enter your name");
     if (!validPhone(phone)) return toast("Please enter a valid Indian mobile number");
     setSaving(true);
-    try { await api.updateProfile({ name: name.trim(), phone: phone.trim() }); await refresh(); toast("Saved"); } catch (e) { toast(errText(e)); }
+    try { await api.updateProfile({ name: name.trim(), phone: phone.trim() }); await refresh(); toast("Saved"); } catch (e) { toast({ fail: errText(e) }); }
     setSaving(false);
   };
   const cancel = async (plan) => {
-    try { await api.cancelPlan(plan); await refresh(); toast("Subscription cancelled. It stays active until the end of this period."); } catch (e) { toast(errText(e)); }
+    try { await api.cancelPlan(plan); await refresh(); toast("Subscription cancelled. It stays active until the end of this period."); } catch (e) { toast({ fail: errText(e) }); }
     setCancelling(null);
   };
 

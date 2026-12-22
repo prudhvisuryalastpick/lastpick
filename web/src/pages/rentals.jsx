@@ -22,7 +22,7 @@ export function OwnerRentals() {
   const { toast } = useApp();
   const load = () => api.myRentals().then(setList, (e) => setErr(errText(e)));
   useEffect(() => { load(); }, []);
-  const act = async (fn, msg) => { try { await fn(); toast(msg); load(); } catch (e) { toast(errText(e)); } };
+  const act = async (fn, msg) => { try { await fn(); toast(msg); load(); } catch (e) { toast({ fail: errText(e) }); } };
   return (
     <>
       <div style={{ position: "relative", height: 54 }}><BackButton to="/owner" /></div>
@@ -59,7 +59,7 @@ function statusText(l) {
 
 // ------------------------------------------------------------------ owner: post or edit a listing
 export function RentalForm({ id }) {
-  const { toast } = useApp();
+  const { toast, freeMode } = useApp(); // free mode (admin switch): listings go live without payment, so no prices are shown
   const noPay = useNoPayApp(); // Play Store app, Google Play Billing off: save the listing; the team puts it live
   const [l, setL] = useState(id ? null : { kind: "home", type: "2BHK", furnishing: "semi", tenant: "family", amenities: [], photos: [], video: null });
   const [err, setErr] = useState("");
@@ -172,8 +172,8 @@ export function RentalForm({ id }) {
         </> : <>
                 <div className="fld"><label>{live ? "Renew for" : "Show this listing for"}</label>
           <div className="grid2">{RENTALS.packs.map((p) => (
-            <button key={p.days} type="button" className={"packbtn " + (days === p.days ? "on" : "")} aria-pressed={days === p.days} onClick={() => setDays(p.days)}><b>{p.days} days</b><span>{rupee(p.price)}</span></button>))}</div>
-          <span className="hint">Counted from today (Day 1); ends at 11:59 PM on the last day. {IS_NATIVE ? "Pay once, securely with Google Play." : "Pay once, securely with Razorpay."}</span></div>
+            <button key={p.days} type="button" className={"packbtn " + (days === p.days ? "on" : "")} aria-pressed={days === p.days} onClick={() => setDays(p.days)}><b>{p.days} days</b>{!freeMode && <span>{rupee(p.price)}</span>}</button>))}</div>
+          <span className="hint">Counted from today (Day 1); ends at 11:59 PM on the last day. {freeMode ? "" : IS_NATIVE ? "Pay once, securely with Google Play." : "Pay once, securely with Razorpay."}</span></div>
         {(() => {
           // the listing's dates, filled in automatically from the pack (a renewal continues from the current end)
           const day = (ms) => new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
@@ -184,7 +184,7 @@ export function RentalForm({ id }) {
         })()}
         <div className="gap">
           {l.id && <button type="button" className="btn ghost" disabled={busy} onClick={saveOnly}>{saving ? "Saving…" : "Save"}</button>}
-          <button type="button" className="btn main" disabled={busy} onClick={post}>{saving ? "Posting…" : live ? `Renew · ${rupee(pack.price)}` : `Post listing · ${rupee(pack.price)}`}</button>
+          <button type="button" className="btn main" disabled={busy} onClick={post}>{saving ? "Posting…" : freeMode ? (live ? "Renew" : "Post listing") : live ? `Renew · ${rupee(pack.price)}` : `Post listing · ${rupee(pack.price)}`}</button>
         </div>
         </>}
       </div>

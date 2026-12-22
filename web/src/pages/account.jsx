@@ -235,7 +235,7 @@ function AdminInner() {
 function AdminPincodes({ toast }) {
   const [cat, setCat] = useState("");
   const [data, setData] = useState(null);
-  useEffect(() => { setData(null); api.adminPincodes(cat).then(setData).catch((e) => { toast(errText(e)); setData({ pincodes: [] }); }); }, [cat]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setData(null); api.adminPincodes(cat).then(setData).catch((e) => { toast({ fail: errText(e) }); setData({ pincodes: [] }); }); }, [cat]); // eslint-disable-line react-hooks/exhaustive-deps
   const rows = data?.pincodes || [];
   const max = Math.max(1, ...rows.map((x) => x.partners));
   return (
@@ -280,7 +280,7 @@ function FreeModeSwitch({ toast }) {
   useEffect(() => { api.adminSettings().then((x) => setOn(!!x.freeMode)).catch(() => setOn(false)); }, []);
   const flip = async (v) => {
     setBusy(true);
-    try { const r = await api.setAdminSettings({ freeMode: v }); setOn(!!r.freeMode); toast(r.freeMode ? "Free launch mode is on: no payments needed" : "Free launch mode is off: paid plans are needed again"); refresh?.(); } catch (e) { toast(errText(e)); }
+    try { const r = await api.setAdminSettings({ freeMode: v }); setOn(!!r.freeMode); toast(r.freeMode ? "Free launch mode is on: no payments needed" : "Free launch mode is off: paid plans are needed again"); refresh?.(); } catch (e) { toast({ fail: errText(e) }); }
     setBusy(false);
   };
   return (
@@ -308,7 +308,7 @@ function MaintenanceSwitch({ toast }) {
       const r = await api.setAdminSettings({ maintenance: next });
       setM(r.maintenance || next);
       toast(next.on ? "Maintenance is on: the apps show the maintenance page" : next.from ? "Maintenance scheduled" : "Maintenance is off");
-    } catch (e) { toast(errText(e)); }
+    } catch (e) { toast({ fail: errText(e) }); }
     setBusy(false);
   };
   const app = (a) => setM({ ...m, apps: m.apps.includes(a) ? m.apps.filter((x) => x !== a) : [...m.apps, a] });
@@ -344,7 +344,7 @@ function SingleDeviceSwitch({ toast }) {
   useEffect(() => { api.adminSettings().then((x) => setOn(x.singleDevice !== false)).catch(() => setOn(true)); }, []);
   const flip = async (v) => {
     setBusy(true);
-    try { const r = await api.setAdminSettings({ singleDevice: v }); setOn(r.singleDevice); toast(r.singleDevice ? "Customers can be logged in on one device at a time" : "Customers can now stay logged in on several devices"); } catch (e) { toast(errText(e)); }
+    try { const r = await api.setAdminSettings({ singleDevice: v }); setOn(r.singleDevice); toast(r.singleDevice ? "Customers can be logged in on one device at a time" : "Customers can now stay logged in on several devices"); } catch (e) { toast({ fail: errText(e) }); }
     setBusy(false);
   };
   return (
@@ -360,7 +360,7 @@ function AdminOverview({ toast, go }) {
   const { isAdmin } = useApp();
   const [data, setData] = useState(null);
   const [stateFilter, setStateFilter] = useState("");
-  useLive((first) => api.adminStats().then(setData).catch((e) => { if (first) { toast(errText(e)); setData({ totals: {}, cities: [] }); } }));
+  useLive((first) => api.adminStats().then(setData).catch((e) => { if (first) { toast({ fail: errText(e) }); setData({ totals: {}, cities: [] }); } }));
   if (!data) return <Spinner />;
   const t = data.totals;
   const mrr = (t.customers || 0) * PLANS.customer.price + (t.owners || 0) * PLANS.owner.price;
@@ -419,7 +419,7 @@ function BizPlanControls({ b, toast, onDone }) {
   const active = !!b.planUntil && b.planUntil > Date.now();
   const run = async (action, extra, msg) => {
     setBusy(true);
-    try { await api.adminBusinessPlan(b.id, action, extra); toast(msg); onDone(); } catch (e) { toast(errText(e)); }
+    try { await api.adminBusinessPlan(b.id, action, extra); toast(msg); onDone(); } catch (e) { toast({ fail: errText(e) }); }
     setBusy(false);
   };
   const extra = b.trialEndsAt && b.trialEndsAt > Date.now();
@@ -456,10 +456,10 @@ function AdminBusinesses({ toast }) {
   const [status, setStatus] = useState("pending");
   const [state, setState] = useState("");
   const [note, setNote] = useState("");
-  const load = (first = false) => { if (first) setList(null); api.adminBusinesses({ status: status === "all" ? null : status, state: state || null }).then(setList).catch((e) => { if (first) { toast(errText(e)); setList([]); } }); };
+  const load = (first = false) => { if (first) setList(null); api.adminBusinesses({ status: status === "all" ? null : status, state: state || null }).then(setList).catch((e) => { if (first) { toast({ fail: errText(e) }); setList([]); } }); };
   useLive(load, [status, state]);
   const act = async (b, st) => {
-    try { await api.setBusinessStatus(b.id, st, st === "verified" ? "" : note.trim()); toast(`${b.name}: ${st}`); setNote(""); load(); } catch (e) { toast(errText(e)); }
+    try { await api.setBusinessStatus(b.id, st, st === "verified" ? "" : note.trim()); toast(`${b.name}: ${st}`); setNote(""); load(); } catch (e) { toast({ fail: errText(e) }); }
   };
   return (
     <>
@@ -502,10 +502,10 @@ function AdminBusinesses({ toast }) {
 
 export function AdminReports({ toast }) {
   const [list, setList] = useState(null);
-  const load = (first = false) => api.adminReports().then(setList).catch((e) => { if (first) { toast(errText(e)); setList([]); } });
+  const load = (first = false) => api.adminReports().then(setList).catch((e) => { if (first) { toast({ fail: errText(e) }); setList([]); } });
   useLive(load);
   const resolve = async (r, status, removeOffer) => {
-    try { await api.resolveReport(r.id, status, removeOffer); toast(removeOffer ? "Offer removed" : "Report " + status); load(); } catch (e) { toast(errText(e)); }
+    try { await api.resolveReport(r.id, status, removeOffer); toast(removeOffer ? "Offer removed" : "Report " + status); load(); } catch (e) { toast({ fail: errText(e) }); }
   };
   return !list ? <Spinner /> : list.length === 0 ? <Empty icon="🎉" title="No open reports" /> : list.map((r) => (
     <div className="panel" key={r.id}>
@@ -531,10 +531,10 @@ export function AdminComplaints({ toast }) {
   const [status, setStatus] = useState("open");
   const [list, setList] = useState(null);
   const [reply, setReply] = useState({});
-  const load = (first = false) => { if (first) setList(null); api.adminGrievances(status).then(setList).catch((e) => { if (first) { toast(errText(e)); setList([]); } }); };
+  const load = (first = false) => { if (first) setList(null); api.adminGrievances(status).then(setList).catch((e) => { if (first) { toast({ fail: errText(e) }); setList([]); } }); };
   useLive(load, [status]);
   const update = async (g, st) => {
-    try { await api.adminUpdateGrievance(g.ticket, st, reply[g.ticket] || g.reply || ""); toast(`Ticket ${g.ticket}: ${st}`); load(); } catch (e) { toast(errText(e)); }
+    try { await api.adminUpdateGrievance(g.ticket, st, reply[g.ticket] || g.reply || ""); toast(`Ticket ${g.ticket}: ${st}`); load(); } catch (e) { toast({ fail: errText(e) }); }
   };
   const due = (g) => { const created = typeof g.createdAt === "string" ? Date.parse(g.createdAt) : g.createdAt; return created ? created + 15 * 86400000 : null; };
   return (
@@ -583,7 +583,7 @@ function UserTable({ kind, toast }) {
   const [list, setList] = useState(null);
   const [busy, setBusy] = useState(false);
   const qRef = useRef(""); qRef.current = q;
-  const search = (term, first = true) => { if (first) setList(null); api.adminUsers(kind, term).then(setList).catch((e) => { if (first) { toast(errText(e)); setList([]); } }); };
+  const search = (term, first = true) => { if (first) setList(null); api.adminUsers(kind, term).then(setList).catch((e) => { if (first) { toast({ fail: errText(e) }); setList([]); } }); };
   useLive((first) => search(qRef.current.trim(), first), [kind]);
   const download = async () => {
     setBusy(true);
@@ -603,7 +603,7 @@ function UserTable({ kind, toast }) {
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
       toast(`Downloaded ${rows.length} ${kind}`);
-    } catch (e) { toast(errText(e)); }
+    } catch (e) { toast({ fail: errText(e) }); }
     setBusy(false);
   };
   const pill = (s) => (!s ? <span className="pill p-mute">none</span> : s.active ? <span className="pill p-ok">till {day(s.until)}</span> : <span className="pill p-bad">{s.status}</span>);
@@ -740,7 +740,7 @@ function CustomerPass({ u, toast, onDone }) {
   const go = async (months) => {
     setBusy(true);
     try { await api.adminSetPlanFor(u.id, "customer", months); toast(months ? (active ? "Customer Pass extended by 1 month" : "Customer Pass activated for 1 month") : "Customer Pass ended"); onDone(); }
-    catch (e) { toast(errText(e)); }
+    catch (e) { toast({ fail: errText(e) }); }
     setBusy(false);
   };
   return (

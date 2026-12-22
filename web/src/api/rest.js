@@ -282,10 +282,22 @@ export const api = {
   // My items: the partner's list of item names (no prices)
   async myItems() { return get("/api/owner/items"); },
   async addMyItem(name) { return post("/api/owner/items", { name }); },
+  // My photos (Dec 2026): the partner's saved product photos (up to 30), picked when posting or editing an offer
+  async myPhotos() { return get("/api/owner/photos"); },
+  async addMyPhoto(p) { return post("/api/owner/photos", { card: p.card, full: p.full, name: p.name || "" }); },
+  async updateMyPhoto(id, p) { return call("PATCH", `/api/owner/photos/${enc(id)}`, p); },
+  async removeMyPhoto(id) { return post(`/api/owner/photos/${enc(id)}/remove`, {}); },
   async removeMyItem(id) { return post(`/api/owner/items/${id}/remove`, {}); },
   async createOffer(o) { const r = await post("/api/owner/offers", o); clearCache(); return r; },
+  // edit a live offer (or a repeat offer waiting for its next day): same fields as posting; doesn't use a post
+  async updateOffer(id, o) { const r = await call("PUT", `/api/owner/offers/${enc(id)}`, o); clearCache(); return r; },
   // offer photo: the two small pictures made on the phone -> { photo: { card, full }, cardUrl, fullUrl }
   async uploadOfferPhoto(p) { return post("/api/owner/offer-photo", { card: p.card, full: p.full }); },
+  // offer video (Dec 2026): the shrunk clip (about 1-2 MB) -> { ref, url }
+  async uploadOfferVideo(blob) {
+    const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error("Couldn't read the video")); r.readAsDataURL(blob); });
+    return post("/api/owner/offer-video", { video: b64 });
+  },
   async updateSeats(id, seats) { const r = await post(`/api/owner/offers/${enc(id)}/seats`, { seats }); clearCache(); return r; },
   async endOffer(id) { await post(`/api/owner/offers/${enc(id)}/end`); clearCache(); },
   async addView(id) { try { await post(`/api/offers/${enc(id)}/view`); } catch { /* not critical */ } },

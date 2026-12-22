@@ -4,7 +4,7 @@ import { Empty, LocationHelp, PullToRefresh, QuoteStrip, Spinner } from "./compo
 import { Account, Contacts, Home, MapPage, OfferPage, CategoryPage } from "./pages/customer.jsx";
 import { OwnerRentals, RentalDetail, RentalForm, RentalsPage } from "./pages/rentals.jsx";
 import { CompressHelp } from "./pages/compresshelp.jsx";
-import { BusinessPage, MyItems, OwnerDashboard, OwnerGate, OwnerLeads, OwnerOffers, PostOffer } from "./pages/owner.jsx";
+import { BusinessPage, MyItems, MyPhotos, OwnerDashboard, OwnerGate, OwnerLeads, OwnerOffers, PostOffer } from "./pages/owner.jsx";
 import { Help, Login, Plans, Refund, Subscribe } from "./pages/account.jsx";
 import { Admin } from "./pages/adminpanel.jsx";
 import { CompleteProfile, Welcome, welcomed } from "./pages/auth.jsx";
@@ -16,7 +16,7 @@ import { HelpButton } from "./pages/help.jsx";
 import { ConsentGate, Contact, DeleteAccountInfo, Grievance, Privacy, PrivacyCenter, Terms } from "./pages/privacy.jsx";
 import { OwnerReviews } from "./pages/reviews.jsx";
 import { BusinessInsights, Rules, Savings, Support, SupportThread } from "./pages/impact.jsx";
-import { APP_NAME, CONSENT_VERSION, IS_NATIVE } from "./lib/config.js";
+import { MEDIA_LIBRARY_ON, APP_NAME, CONSENT_VERSION, IS_NATIVE } from "./lib/config.js";
 import { goBack, match, navigate, useApp, useRoute } from "./state.jsx";
 import { IS_ADMIN_APP, IS_OWNER_APP, IS_SUPPORT_APP } from "./lib/config.js";
 import { Desk } from "./pages/desk.jsx";
@@ -61,6 +61,7 @@ function Page({ path, query }) {
   if (path === "/owner") return IS_OWNER_APP && !session ? <PartnerLanding /> : <OwnerGate><OwnerDashboard /></OwnerGate>;
   if (path === "/owner/post") return <OwnerGate><PostOffer /></OwnerGate>;
   if (path === "/owner/items") return <OwnerGate><MyItems /></OwnerGate>;
+  if (path === "/owner/photos" && MEDIA_LIBRARY_ON) return <OwnerGate allowWithoutPlan><MyPhotos /></OwnerGate>;
   if (path === "/owner/rentals") return <OwnerGate allowWithoutPlan><OwnerRentals /></OwnerGate>;
   if (path === "/owner/rentals/new") return <OwnerGate allowWithoutPlan><RentalForm /></OwnerGate>;
   if ((m = match("/owner/rentals/:id", path))) return <OwnerGate allowWithoutPlan><RentalForm key={m.id} id={m.id} /></OwnerGate>;
@@ -183,10 +184,10 @@ export default function App() {
         </nav>
       )}
       {showNav && !needsConsent && biz && (
-        <nav className="nav seven" aria-label="Main">
+        <nav className="nav seven pnav" aria-label="Main">
           {nav.map(([to, icon, label]) => (
-            <a key={to} href={"#" + to} className={path === to ? "on" : ""} aria-current={path === to ? "page" : undefined}>
-              <Icon d={icon} />{label}
+            <a key={to} href={"#" + to} className={(path === to ? "on" : "") + (to === "/owner/post" ? " centre" : "")} aria-current={path === to ? "page" : undefined}>
+              {to === "/owner/post" ? <span className="cb"><Icon d={icon} /></span> : <span className="ni"><Icon d={icon} /></span>}{label}
               {to === "/owner/leads" && <NewLeadsDot />}
             </a>
           ))}

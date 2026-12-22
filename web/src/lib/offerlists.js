@@ -27,13 +27,15 @@ export const DEFAULT_OFFER_LISTS = {
     "food-nonveg": ["Biryani offer", "Mandi offer", "Fish and prawns offer", "Non-veg special offer", "Meals combo offer"],
     bakery: ["Fresh bakery items", "Evening bakery sale", "Cakes and pastries discount", "Birthday cake offer", "Puffs combo offer", "Buy 1 get 1 free"],
     icecream: ["Ice cream offer", "Ice cream combo", "Family pack offer", "Buy 1 get 1 free", "Summer special"],
-    stay: ["Room discount tonight", "Last-minute room deal", "Weekend stay offer", "AC room offer", "Family room offer", "Early check-in free"],
+    stay: ["Room discount today", "Last-minute room deal", "Weekend stay offer", "AC room offer", "Family room offer", "Early check-in free"],
     beauty: ["Haircut offer", "Hair spa offer", "Facial offer", "Beard trim and shave", "Hair colour offer", "Head massage offer", "Bridal package"],
     makeup: ["Party makeup offer", "Bridal makeup package", "Engagement makeup", "Saree draping offer", "Mehendi offer", "HD makeup offer"],
     photography: ["Wedding photography offer", "Pre-wedding shoot offer", "Birthday shoot discount", "Baby photo shoot offer", "Studio portrait offer", "Product photo shoot offer", "Passport photos offer"],
     fashion: ["Sarees sale", "Kurtis sale", "Men's shirts offer", "Kids wear offer", "Footwear sale", "Festival collection sale", "Clearance sale"],
     appliances: ["TV offer", "Fridge offer", "Washing machine offer", "AC offer", "Mixer grinder offer", "Fan and cooler offer", "Exchange offer"],
     pets: ["Dog grooming offer", "Cat grooming offer", "Pet bath offer", "Pet boarding offer", "Vet check-up offer", "Vaccination offer", "Pet food offer"],
+    // Dec 2026: other discounts / local ads get ready names too (they used to type them)
+    ads: ["Today's special discount", "Grand opening offer", "Limited time offer", "Service offer", "Classes / coaching offer", "Repair and service offer", "Gift shop offer", "Mobile shop offer"],
     bus: ["Last-minute seats offer", "Sleeper bus seats offer", "AC bus seats offer", "Night bus seats offer", "Weekend trip seats offer"],
   },
   items: {
@@ -73,6 +75,11 @@ export const DEFAULT_OFFER_LISTS = {
   ],
 };
 
+// Dec 2026: names every category can tap (after its own names), so no partner has to type one
+export const GENERIC_NAMES = ["Today's special offer", "Evening discount", "Weekend offer", "Limited stock offer", "Grand opening offer"];
+// a festival as a ready offer name: "Sankranti / Pongal" → "Sankranti special offer"
+export const festivalName = (x) => `${String(x.name).split("/")[0].trim()} special offer`;
+
 // the lists in use: an admin's saved lists (from /api/config) over the defaults, part by part
 export function useOfferLists() {
   const { config } = useApp();
@@ -89,7 +96,7 @@ export function useOfferLists() {
 // festivals open for a category right now: from 14 days before the day until the day after (India time)
 export function festivalsNow(lists, category, now = Date.now()) {
   return (lists.festivals || []).filter((f) => {
-    if (f.cats?.length && !f.cats.includes(category)) return false;
+    // Dec 2026: every category can tag every festival (the list's "cats" are no longer a limit)
     const day = Date.parse(`${f.date}T00:00:00+05:30`);
     return Number.isFinite(day) && now >= day - 14 * 86400000 && now < day + 2 * 86400000;
   });

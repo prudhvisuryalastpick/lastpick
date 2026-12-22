@@ -1,14 +1,14 @@
 import { Plans } from "./account.jsx";
+import { VIDEO_MAX_SECONDS, linkPoster, parseVideoLink, shrinkVideo } from "../lib/video.js";
 import { NoticeBell } from "./notices.jsx";
 import { BIZ_TYPE_KEY } from "./auth.jsx";
-import { ContactCard } from "./contactus.jsx";
 import { TermsBox } from "./privacy.jsx";
 import { POSTING_RULES, POSTING_RULES_VERSION, partnerTermsSections, partnerTermsText, partnerTermsTitle } from "../lib/terms.js";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/index.js";
 import { OwnerRentals } from "./rentals.jsx";
-import { ServedStates, BackButton, ShareCustomerApp, JoinedTicker, QualityNote, useLive, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp, VegMark, isNonVeg } from "../components.jsx";
-import { INDIAN_STATES, SERVED_STATES, servedPincode, postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_MAX, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
+import { ServedStates, BackButton, ShareCustomerApp, JoinedTicker, useLive, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp, VegMark, isNonVeg } from "../components.jsx";
+import { INDIAN_STATES, SERVED_STATES, servedPincode, MEDIA_LIBRARY_ON, OFFER_VIDEOS_ON, onePhotoPost, postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_MAX, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
 import { RatingBadge } from "./reviews.jsx";
 import { Icon } from "../lib/icons.jsx";
 import { makeOfferPhoto, sizeText } from "../lib/image.js";
@@ -17,7 +17,8 @@ import { navigate, useApp, useNow } from "../state.jsx";
 import { validPincode } from "../lib/geo.js";
 import { lookupPincode } from "../lib/address.js";
 import { MiniMap, PinPlace, ShopLocation } from "./shoplocation.jsx";
-import { FREE_TEXT_CATEGORIES, SALE_CATEGORIES, SALE_TYPES, festivalsNow, saleTypeOf, useOfferLists } from "../lib/offerlists.js";
+import { Benefits, InviteSteps, WhyCard, whyKind } from "./whylp.jsx";
+import { FREE_TEXT_CATEGORIES, GENERIC_NAMES, SALE_CATEGORIES, SALE_TYPES, festivalName, festivalsNow, saleTypeOf, useOfferLists } from "../lib/offerlists.js";
 
 // Every owner page goes through this gate: login -> business profile -> Owner Pro -> page.
 export function OwnerGate({ children, allowWithoutPlan = false }) {
@@ -52,7 +53,7 @@ function KycCard() {
   const addPhoto = async (file) => {
     if (!file) return;
     setBusy(true);
-    try { await api.setMyPhoto(await api.profilePhotoFrom(file)); await refresh(); toast("Photo added"); } catch (x) { toast(errText(x)); }
+    try { await api.setMyPhoto(await api.profilePhotoFrom(file)); await refresh(); toast("Photo added"); } catch (x) { toast({ fail: errText(x) }); }
     setBusy(false);
   };
   const rows = [
@@ -145,7 +146,7 @@ function OfferDashboard() {
             <div className="gap" style={{ alignItems: "baseline", marginTop: 4 }}><span className="big">{leads ? week.length : "…"}</span>
               <span className="pill" style={{ background: "var(--hi)", color: "var(--hi-ink)" }}>{monthLeads} in 30 days</span></div>
           </div>
-          <div className="bars" aria-hidden="true">{perDay.map((n, k) => <span key={k} style={{ height: 8 + (n / maxDay) * 56, animationDelay: `${0.1 + k * 0.07}s` }} />)}</div>
+          {week.length > 0 && <div className="hbars"><div className="bars" aria-hidden="true">{perDay.map((n, k) => <span key={k} style={{ height: 8 + (n / maxDay) * 48, animationDelay: `${0.1 + k * 0.07}s` }} />)}</div><small>Last 7 days</small></div>}
         </div>
       </div>
       <div className="kpis three lift">
@@ -153,9 +154,13 @@ function OfferDashboard() {
         <div className="kpi"><div className="n">{views}</div><div className="l">Views</div></div>
         <div className="kpi"><div className="n">{business.rating?.count ? <>{Number(business.rating.avg).toFixed(1)}<span style={{ color: "#E0A800" }}>★</span></> : "–"}</div><div className="l">{business.rating?.count ? `${business.rating.count} reviews` : "No reviews yet"}</div></div>
       </div>
+      <QuickActions />
       {business.status === "verified" && <PlanBar />}
       <StatusBanner />
-      <QualityNote />
+      {business.status === "pending" ? <div className="whyblock">
+          <div className="wb-h">While our team checks your shop, see how LastPick works for you:</div>
+          <WhyCard kind={whyKind(business.category)} /><Benefits kind={whyKind(business.category)} /><InviteSteps kind={whyKind(business.category)} /></div>
+        : <div className="whyblock slim"><WhyCard kind={whyKind(business.category)} /></div>}
       {stats && <>
         <JoinedTicker joined={stats.joined} />
       </>}
@@ -164,10 +169,8 @@ function OfferDashboard() {
         const used = offers.filter((o) => o.createdAt >= d0).length;
         return <PostsLeft left={Math.max(0, pd - used)} perDay={pd} allDay={runs24x7(cat)} style={{ margin: "12px 16px 0" }} />;
       })()}
-      <a className="cta" href="#/owner/post"><span className="plus" aria-hidden="true">＋</span>
-        <span className="grow"><b style={{ display: "block", fontSize: 16 }}>Post an offer</b><span className="small" style={{ color: "#C9D8E8" }}>Goes live to customers within 30 km</span></span><span aria-hidden="true">›</span></a>
-      <ContactCard />
-      <div style={{ margin: "0 2px 14px" }}><ShareCustomerApp /></div>
+      {/* Post an offer and Help are in the icon row above (and Post in the bottom bar); Invite is one slim line */}
+      <ShareCustomerApp compact />
       {business.status !== "verified" && !noPay && <a className="banner" style={{ background: "var(--warn-soft)", color: "var(--warn)" }} href="#/plans"><span>After verification, {PLANS.owner.name} from {rupee(cheapest.price)} for {cheapest.days} days.</span></a>}
       {live.length > 0 && <>
         <div className="sect"><h3>Live now</h3><a className="link small" href="#/owner/offers">All offers</a></div>
@@ -272,7 +275,7 @@ const isCurrent = (o, now) => (o.status === "live" || o.status === "scheduled") 
 // A past offer (live/ended offer, or a one-line archive record) as a draft for the post form.
 const istHHMM = (t) => { const d = new Date(t + 19800000); return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; };
 export function againFrom(o) {
-  const base = { category: o.category, title: o.title || "", festival: o.festival || "" };
+  const base = { category: o.category, title: o.title || "", festival: o.festival || "", foodType: o.foodType || "" };
   // item photos: live offers carry them on each item; History lists them by item name (photos kept 7 days, records 30 days)
   const photoOf = (x) => x.ph ? { ...x.ph, cardUrl: x.img || x.ph.cardUrl } : (o.photos || []).find((y) => y.n === x.n) || null;
   const list = typeof o.items === "string"
@@ -282,12 +285,13 @@ export function againFrom(o) {
   if (o.category === "bus") return { ...base, tmode: list.some((x) => x.v === "car") ? "cartrip" : "bus", routes: list.filter((x) => x.f && x.t).map((x) => ({ f: x.f, t: x.t, time: x.d ? istHHMM(x.d) : "", s: x.s ? String(x.s) : "", a: String(x.a ?? ""), p: String(x.p ?? ""), car: x.cm || "", whole: !!x.wc })) };
   const lines = list.filter((x) => x.t && x.d != null && !x.f).map((x) => ({ n: x.n, b: x.b || "", t: x.t, d: String(x.d ?? "") }));
   if (lines.length) return { ...base, lines };
-  const items = list.map((x) => { const q = /^(\d+)\s+(.+)$/.exec(x.q || ""); const ph = photoOf(x); return { n: x.n, ...(x.po ? { po: true } : {}), a: String(x.a ?? ""), p: String(x.p ?? ""), ...(q ? { qn: q[1], qu: q[2] } : {}), ...(ph ? { ph: { card: ph.card, full: ph.full, cardUrl: ph.cardUrl } } : {}) }; });
+  const items = list.map((x) => { const q = /^(\d+)\s+(.+)$/.exec(x.q || ""); const ph = photoOf(x); return { n: x.n, ...(x.po ? { po: true } : {}), a: String(x.a ?? ""), p: String(x.p ?? ""), ...(q ? { qn: q[1], qu: q[2] } : {}), ...(ph ? { ph: { card: ph.card, full: ph.full, cardUrl: ph.cardUrl } } : {}), ...(x.vd ? { vd: x.vd } : {}) }; });
   return { ...base, items: items.length ? items : [{ n: o.title, a: String(o.origPrice ?? ""), p: String(o.price ?? "") }] };
 }
 
 export function OwnerOffers() {
   const { toast, business } = useApp();
+
   const [offers, setOffers] = useState(null);
   const [history, setHistory] = useState(null);
   const [tab, setTab] = useState("current");
@@ -295,13 +299,16 @@ export function OwnerOffers() {
   // check before posting, and posts; nothing goes live without that. Offers from the last days have every detail
   // (items with quantity, shop sale lines, bus routes, festival); older one-line records have names and prices.
   const postAgain = (o) => { try { sessionStorage.setItem("lp-post-again", JSON.stringify(againFrom(o))); } catch { /* ignore */ } navigate("/owner/post"); };
+  // "Edit": the same form, filled with this live offer; saving changes it in place (doesn't use a post). A repeat offer
+  // can be edited on any of its days; the change carries on to the days after.
+  const editOffer = (o) => { try { sessionStorage.setItem("lp-post-again", JSON.stringify({ ...againFrom(o), edit: { id: o.id, status: o.status, endsAt: o.endsAt, repeat: o.repeat || null } })); } catch { /* ignore */ } navigate("/owner/post"); };
   const [ending, setEnding] = useState(null);
   const now = useNow(30000);
   const load = () => api.myOffers().then(setOffers).catch(() => setOffers((o) => o || []));
   useLive(load, [], 300000);
   useEffect(() => { if (tab === "history" && !history) api.myArchive().then(setHistory).catch(() => setHistory([])); }, [tab, history]);
   const end = async () => {
-    try { await api.endOffer(ending.id); toast("Offer ended"); load(); } catch (e) { toast(errText(e)); }
+    try { await api.endOffer(ending.id); toast("Offer ended"); load(); } catch (e) { toast({ fail: errText(e) }); }
     setEnding(null);
   };
   return (
@@ -349,6 +356,7 @@ export function OwnerOffers() {
                 {live && o.category === "bus" && o.items?.some((x) => x.d) && <SeatsEditor offer={o} />}
                 {live && (() => {
                   return <div className="gap" style={{ marginTop: 8, flexWrap: "wrap" }}><a className="chip" href={"#/offer/" + o.id}>View</a>
+                    {o.status !== "removed" && (o.editedToday ? <span className="chip" aria-disabled="true" title="One edit a day per post">✓ Edited</span> : <button className="chip" onClick={() => editOffer(o)}>✏️ Edit</button>)}
                     <button className="chip" onClick={() => setEnding(o)}>End now</button></div>;
                 })()}
               </div>
@@ -376,7 +384,7 @@ function SeatsEditor({ offer }) {
   const save = async () => {
     setBusy(true);
     try { await api.updateSeats(offer.id, seats.map((x) => Math.max(0, Math.min(99, Math.round(Number(x) || 0))))); toast("Seats updated"); }
-    catch (e) { toast(errText(e)); }
+    catch (e) { toast({ fail: errText(e) }); }
     setBusy(false);
   };
   return (
@@ -498,7 +506,7 @@ export function PostsLeft({ left, perDay, allDay, style }) {
         {perDay > 1 && <span aria-hidden="true" style={{ display: "flex", gap: 4 }}>{Array.from({ length: perDay }, (_, i) => (
           <span key={i} style={{ width: 10, height: 10, borderRadius: 5, background: i < left ? "currentColor" : "transparent", border: "1.5px solid currentColor" }} />))}</span>}
       </div>
-      <div className="small" style={{ marginTop: 2, opacity: 0.85 }}>{left === 0 ? `You can post again after 12 midnight${allDay ? "" : " (from 4 AM)"}.` : `Resets at 12 midnight${allDay ? "" : " · posting 4 AM – 11 PM"}`}</div>
+      <div className="small" style={{ marginTop: 2, opacity: 0.85 }}>{left === 0 ? "You can post again from 4 AM." : "Resets at 12 midnight · posting 4 AM – 11 PM"}</div>
     </div>
   );
 }
@@ -552,9 +560,11 @@ export function PostOffer() {
     return { category: cat, emoji: "📦", title: again?.title || "", festival: again?.festival || "", start: "now", food: again?.foodType || "",
       // shop categories with photos (since 20 Dec 2026): only photos, prices written on them; no price boxes
       items: (photoCat(cat) ? [] : again?.items || (again?.lines || []).map((x) => ({ n: x.n }))).filter((x) => !x.po).map((x) => ({ ...row(x.n, x.qu || unit), a: String(x.a ?? ""), p: String(x.p ?? ""), qn: x.qn || "", ...(x.ph ? { ph: x.ph } : {}) })), hours: "close", repeat: 1, dailyStart: null,
-      photos: (again?.items || []).filter((x) => x.ph).slice(0, PHOTO_ONLY_MAX).map((x) => ({ ph: x.ph })),
+      photos: (again?.items || []).filter((x) => x.ph).slice(0, PHOTO_ONLY_MAX).map((x) => ({ ph: x.ph, ...(x.vd ? { vd: x.vd } : {}) })),
       lines: (again?.lines || []).map((x) => ({ n: x.n, b: x.b || "", t: x.t, d: String(x.d ?? "") })) };
   });
+  const editing = againRef.current?.edit || null; // "Edit" on a live offer: save changes in place, no post used
+  const lockTime = editing?.status === "scheduled"; // a repeat offer waiting for its next day keeps its times
   const lists = useOfferLists();
   // Food: the Veg / Non-veg choice picks which names and items are offered (none until it's chosen)
   const listKey = f.category === "food" ? (f.food ? `food-${f.food}` : "") : f.category;
@@ -572,6 +582,12 @@ export function PostOffer() {
   useEffect(() => { api.myItems().then(setMyItems).catch(() => setMyItems([])); }, []);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [checkOpen, setCheckOpen] = useState(false);
+  // Dec 2026: posting goes one step per screen (Back / Next), every time. Next on an unfinished step shows a guide
+  // box at the top of the step saying exactly what to do.
+  const guided = true;
+  const [si, setSi] = useState(0);
+  const [tried, setTried] = useState(false);
+  useEffect(() => { setTried(false); try { window.scrollTo(0, 0); } catch { /* ignore */ } }, [si]);
   const units = itemOptions(f.category).units;
   const setItem = (i, k, v) => setF((p) => ({ ...p, items: p.items.map((x, j) => (j === i ? { ...x, [k]: v } : x)) }));
   // Bus tickets: routes instead of items (up to 6): from, to, departure time, seats left, actual and offer price
@@ -602,7 +618,9 @@ export function PostOffer() {
   const dayStart = istDayStart(now);
   const closing = allDay ? dayStart + 24 * 3600000 : dayStart + HOURS.close * 3600000; // 12 midnight, or 11 PM
   const hourNow = (now - dayStart) / 3600000; // hours since midnight, India time
-  const postingOpen = allDay || (hourNow >= HOURS.postFrom && hourNow < HOURS.postTill);
+  // salons are closed on Tuesday (India time): no salon posts that day (Dec 2026)
+  const salonTuesday = f.category === "beauty" && new Date(Date.now() + 5.5 * 3600000).getUTCDay() === 2;
+  const postingOpen = hourNow >= HOURS.postFrom && hourNow < HOURS.postTill && !salonTuesday; // everyone, hotels too
   const hoursLeft = (closing - now) / 3600000;
   // No scheduling: every offer goes live when posted. It ends at a clock time today, on the hour or half hour,
   // at least 30 minutes away (or 11 PM): up to 11 PM for every category.
@@ -612,6 +630,12 @@ export function PostOffer() {
   const choices = [...clockChoices, "close"];
   const startsAt = 0;
   const endsAtOf = (h) => (h === "close" ? closing : typeof h === "string" && h[0] === "h" ? Math.min(dayStart + Number(h.slice(1)) * 3600000, closing) : closing);
+  // Edit: start with the offer's own end time (if it is still one of today's choices)
+  useEffect(() => {
+    if (!editing || lockTime || !editing.endsAt) return;
+    const h = "h" + Math.round(((editing.endsAt - dayStart) / 3600000) * 2) / 2;
+    if (choices.includes(h)) setF((p) => ({ ...p, hours: h }));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const hourLabel = (h) => (h % 24 === 0 ? "12 midnight" : `${((Math.floor(h) + 11) % 12) + 1}${h % 1 ? ":30" : ""} ${h < 12 ? "AM" : "PM"}`);
   const whenText = (ts) => (ts - istDayStart(now) >= 86400000 ? `${clockIST(ts)} tomorrow` : clockIST(ts));
   const setCategory = (c) => setF((p) => ({ ...p, category: c }));
@@ -632,7 +656,7 @@ export function PostOffer() {
   const carFilled = carRows.filter((x) => x.m || x.raw.a || x.raw.p);
   const busFilled = busRoutes.filter((x) => x.from || x.to || x.raw.time || x.raw.a || x.raw.p);
   const photoOnlyOk = offerPhotoAllowed(f.category) && !isBus && !isSale; // every category with photos
-  const photoEntries = photoOnlyOk ? (f.photos || []).filter((x) => x.ph).map((x, i) => ({ n: `Photo ${i + 1}`, po: true, a: 0, p: 0, q: "", ph: x.ph, raw: { a: "", p: "" } })) : [];
+  const photoEntries = photoOnlyOk ? (f.photos || []).filter((x) => x.ph).map((x, i) => ({ n: x.vd ? `Video ${i + 1}` : `Photo ${i + 1}`, po: true, a: 0, p: 0, q: "", ph: x.ph, ...(x.vd ? { vd: x.vd } : {}), raw: { a: "", p: "" } })) : [];
   const items = f.items.map((x) => ({ n: x.n.trim(), po: false, a: Number(x.a), p: Number(x.p), q: Number(x.qn) > 0 ? `${Number(x.qn)} ${x.qu || units[0]}` : "", ph: offerPhotoAllowed(f.category) ? x.ph || null : null, raw: x }));
   const photoCount = items.filter((x) => x.ph).length + photoEntries.length;
   const filled = [...items.filter((x) => x.n || x.raw.a !== "" || x.raw.p !== ""), ...photoEntries];
@@ -666,8 +690,7 @@ export function PostOffer() {
       if (x.n.trim().length < 2) problems.push(`what's on sale in line ${i + 1}`);
       else if (!fixed && !(Number(x.d) >= 1 && Number(x.d) <= 95)) problems.push(`a discount (1 to 95%) for ${x.n}`);
     });
-  } else if (photoOnlyOk && !photoEntries.length) problems.push("at least one photo with the actual and offer price");
-  else if (photoOnlyOk && !f.pricesOk) problems.push("a tick to confirm your photos show the actual and offer price");
+  } else if (photoOnlyOk && !photoEntries.length) problems.push("at least one photo or video showing the actual and offer price");
   else if (!filled.length) problems.push("at least one item");
   if (!isBus && !isSale) filled.forEach((x, i) => {
     if (x.n.length < 2) problems.push(`a name for item ${i + 1}`);
@@ -675,6 +698,34 @@ export function PostOffer() {
     else if (!(x.a > 0) || x.raw.p === "" || !(x.p >= 0)) problems.push(`both prices for ${x.n}`);
     else if (x.p >= x.a) problems.push(`an offer price for ${x.n} lower than its actual price`);
   });
+  const wiz = guided && (photoOnlyOk || isBus) && !job;
+  // Dec 2026: no separate price check: step 2 shows the example and asks for both prices on the photo
+  // Travel: 1 what you're offering, 2 routes or cars (with prices), 3 check and post
+  const steps = isBus ? ["about", "routes", "post"] : ["about", "photos", ...(lockTime ? [] : ["time"]), "post"];
+  const cur = wiz ? steps[Math.min(si, steps.length - 1)] : null;
+  const show = (k) => !wiz || cur === k;
+  const STEP = {
+    about: [f.category === "food" ? "Veg or Non-veg?" : "What is your offer?", f.category === "food" ? "Tap one. You can also give your offer a name (or skip it)." : "Give your offer a short name, or skip it."],
+    ...(isBus ? { about: ["What are you offering?", "Tap one: bus tickets, car trip, car with driver or self-drive."] } : {}),
+    routes: carList ? ["Add your cars", "For each car: its name, the price for a day / km / trip, the old price and the offer price."]
+      : ["Add your routes", "For each route: from, to, the time it leaves, seats left and both prices."],
+    photos: [OFFER_VIDEOS_ON ? "Add a photo or video" : "Add a photo", "Take a photo of your offer with both prices written on it."],
+    prices: ["Check the prices", "Look at your photo below."],
+    time: ["When should it end?", "Your offer goes live as soon as you post it."],
+    post: [editing ? "Check and save" : "Check and post", "This is how customers will see your offer."],
+  };
+  const stepNeed = cur === "about" ? (f.category === "food" && !f.food ? "Tap Veg or Non-veg first" : f.title.trim().length > 0 && f.title.trim().length < 3 ? "Make the name a little longer, or clear it" : "")
+    : cur === "photos" ? (!photoEntries.length ? (OFFER_VIDEOS_ON ? "Add at least one photo or video first" : "Add a photo first") : "")
+    : cur === "routes" ? (problems.filter((x) => x !== "an offer name").length ? `Add ${problems.filter((x) => x !== "an offer name")[0]}` : "")
+    : "";
+  const HOW = {
+    about: "Tap 🟩 Veg or 🟥 Non-veg below. The name is optional: pick one or leave it.",
+    routes: carList ? "Fill each car's box: the car name, “Price for” (day / km / trip), Actual ₹ and Offer ₹ (the offer must be lower). Tap ➕ Add car for one more."
+      : "Fill each route's box: From, To, tap “Departs” to pick the time, Seats, Actual ₹ and Offer ₹ (the offer must be lower). Tap ➕ Add route for one more.",
+    photos: "Tap 📷 Add photo below. Take a photo of your offer with the old price and the offer price written on it.",
+    prices: "Look at your photo. If you can see the old price and the offer price, tap 👍 Yes. If not, tap 👎 No prices and it shows you how to fix it.",
+  };
+  const guide = wiz && ((tried && stepNeed) ? { t: stepNeed, h: HOW[cur] } : cur === "post" && problems.length ? { t: "Something is missing", h: `Go ◀ Back and add ${problems.join(", ")}.` } : null);
   const busGood = busFilled.filter((x) => x.from.length >= 2 && x.to.length >= 2 && (!carRoute || x.car.length >= 2) && x.departs && x.seats >= 1 && x.a > 0 && x.p >= 0 && x.p < x.a);
   const carGood = carFilled.filter((x) => x.m.length >= 2 && x.a > 0 && x.p >= 0 && x.p < x.a);
   const lastBus = busGood.reduce((m, x) => Math.max(m, x.departs), 0);
@@ -691,7 +742,7 @@ export function PostOffer() {
   const preview = {
     id: "preview", businessId: business.id, business: { name: business.name, city: business.city, lat: business.lat, lng: business.lng },
     title: f.title || (isBus ? TRAVEL_TITLES[tmode] : photoEntries.length ? "Today's offer" : "Your offer name"), description: "", category: f.category, emoji: f.emoji, photoUrl: good.find((x) => x.ph)?.ph.cardUrl || null, festival: f.festival || null,
-    items: isBus || isSale ? good : good.map(({ n, a, p, q, ph, po }) => ({ n, ...(po ? { po: true } : { a, p }), ...(q ? { q } : {}), ...(ph ? { img: ph.cardUrl, imgFull: ph.cardUrl } : {}) })),
+    items: isBus || isSale ? good : good.map(({ n, a, p, q, ph, po, vd }) => ({ n, ...(po ? { po: true } : { a, p }), ...(q ? { q } : {}), ...(ph ? { img: ph.cardUrl, imgFull: ph.cardUrl } : {}), ...(vd ? { vd } : {}) })),
     origPrice: orig || 0, price, quantity: "", endsAt: isBus && !carList ? (lastBus || now + 3600000) : isAds && adEnd ? adEnd : endsAtOf(f.hours) - Date.now() + now, status: "live",
   };
 
@@ -701,18 +752,27 @@ export function PostOffer() {
     setRulesOpen(false);
     setBusy(true); setErr("");
     try {
-      await api.createOffer({
+      const offer = {
         title: f.title.trim().length >= 3 ? f.title.trim() : isBus ? TRAVEL_TITLES[tmode] : "Today's offer", category: f.category, emoji: f.emoji,
         ...(isBus
           ? (carList ? { cars: carGood.map(({ m, u, a, p, note }) => ({ k: tmode === "selfdrive" ? "self" : "hire", m, u, a, p, ...(note ? { note } : {}) })), endsAt: endsAtOf(f.hours) }
             : { routes: busGood.map(({ from, to, departs, seats, a, p, car, whole }) => ({ from, to, departs, seats, a, p, ...(car ? { v: "car", car, whole } : {}) })) })
-          : { items: isSale ? good.map(({ n, b, t, d }) => ({ n, b, t, d })) : good.map(({ n, a, p, q, ph, po }) => ({ n, ...(po ? { po: true } : { a, p }), ...(q ? { q } : {}), ...(ph ? { ph: { card: ph.card, full: ph.full } } : {}) })), endsAt: isAds ? adEnd : endsAtOf(f.hours),
+          : { items: isSale ? good.map(({ n, b, t, d }) => ({ n, b, t, d })) : good.map(({ n, a, p, q, ph, po, vd }) => ({ n, ...(po ? { po: true } : { a, p }), ...(q ? { q } : {}), ...(ph ? { ph: { card: ph.card, full: ph.full } } : {}), ...(vd ? { vd: vd.k === "up" ? { k: "up", u: vd.u, s: vd.s } : { k: vd.k, id: vd.id } } : {}) })), endsAt: isAds ? adEnd : endsAtOf(f.hours),
             ...(startsAt ? { startsAt } : {}),
             ...(f.repeat > 1 && !isBus && f.category !== "stay" ? { repeatDays: f.repeat, dailyStart: repeatStartOf(f.dailyStart, f.hours === "close" || !choices.includes(f.hours) ? closeHour : Number(f.hours.slice(1)), allDay ? 0 : 4) } : {}) }),
         ...(f.festival ? { festival: f.festival } : {}),
         ...(f.category === "food" ? { foodType: f.food } : {}),
         rulesAccepted: true, rulesVersion: POSTING_RULES_VERSION,
-      });
+      };
+      if (editing) {
+        // Edit keeps the offer's repeat days and daily start (the server keeps them too)
+        const { repeatDays, dailyStart, rulesAccepted, rulesVersion, ...changes } = offer; // eslint-disable-line no-unused-vars
+        await api.updateOffer(editing.id, changes);
+        toast("Offer updated ✅ Customers see the changes now");
+        navigate("/owner/offers");
+        return;
+      }
+      await api.createOffer(offer);
       toast(isAds ? `Your ad is live till ${dateLabel(adEnd, true)} 🎉` : f.repeat > 1 ? `Your offer is live 🎉 It repeats for ${f.repeat} days` : "Your offer is live 🎉");
       navigate("/owner/offers");
     } catch (e) { setErr(errText(e)); setBusy(false); }
@@ -720,13 +780,12 @@ export function PostOffer() {
 
   // Outside posting hours (11 PM – 4 AM) nobody can post:
   // show a closed screen instead of a form they can't send.
-  const anyAllDay = allowed.some((c) => runs24x7(c));
-  if (!postingOpen && !anyAllDay) return (
+  if (!postingOpen && !editing) return (
     <div className="page"><StatusBanner />
       <div className="card" style={{ display: "block", textAlign: "center", padding: 24, marginTop: 16 }}>
-        <div style={{ fontSize: 40 }}>🌙</div>
-        <h2>Posting opens at 4 AM</h2>
-        <p className="muted">You can post offers between 4 AM and 11 PM (India time), and every offer ends by 11 PM the same day.</p>
+        <div style={{ fontSize: 40 }}>{salonTuesday ? "💇" : "🌙"}</div>
+        <h2>{salonTuesday ? "Salons are closed on Tuesday" : "Posting opens at 4 AM"}</h2>
+        <p className="muted">{salonTuesday ? "Salon offers can't be posted on Tuesday. Please post again tomorrow. Repeat offers skip Tuesday by themselves." : "You can post offers between 4 AM and 11 PM (India time), and every offer ends by 11 PM the same day."}</p>
         <a className="btn ghost" href="#/owner/offers">See my offers</a>
       </div>
     </div>
@@ -743,14 +802,26 @@ export function PostOffer() {
   );
   return (
     <>
-      <div className="page-h"><h1 className="title">Post an offer</h1><div className="muted">A real discount for today only</div></div>
+      {wiz ? <div className="wz-h">
+        <div className="wz-top"><span>{editing ? "Edit your offer" : "Post an offer"}</span><b>Step {steps.indexOf(cur) + 1} of {steps.length}</b></div>
+        <div className="wz-bar" aria-hidden="true">{steps.map((k, i) => <i key={k} className={i <= steps.indexOf(cur) ? "on" : ""} />)}</div>
+        <h1 className="wz-t">{STEP[cur][0]}</h1><div className="wz-s">{STEP[cur][1]}</div>
+        {guide && <div className="wz-guide" role="alert"><span aria-hidden="true">✋</span><div><b>{guide.t}</b><p>{guide.h}</p></div></div>}
+      </div>
+      : <div className="page-h"><h1 className="title">{editing ? "Edit your offer" : "Post an offer"}</h1><div className="muted">{editing ? "Fix a photo, price, item or the end time. Doesn't use a post." : "A real discount for today only"}</div></div>}
       <StatusBanner />
-      {!job && <div style={{ padding: "0 16px" }}><AllDayNote category={f.category} /></div>}
-      <div style={{ padding: "0 16px" }}>{isAds ? <DateLine label="Ad runs" text={adEnd ? `${dateLabel(Date.now())} → ${dateLabel(adEnd, true)}, 11:59 PM` : "Needs a local ads pack"} hint={adEnd ? "One ad for your whole plan. The dates come from your plan." : ""} />
-        : <DateLine label="Date" text={`Today, ${dateLabel(Date.now(), false, true)}`} hint="Offers are for today only. Filled in automatically." />}</div>
+      {!job && show("about") && <div style={{ padding: "0 16px" }}><AllDayNote category={f.category} /></div>}
+      {!wiz && <div style={{ padding: "0 16px" }}>{isAds ? <DateLine label="Ad runs" text={adEnd ? `${dateLabel(Date.now())} → ${dateLabel(adEnd, true)}, 11:59 PM` : "Needs a local ads pack"} hint={adEnd ? "One ad for your whole plan. The dates come from your plan." : ""} />
+        : <DateLine label="Date" text={`Today, ${dateLabel(Date.now(), false, true)}`} hint="Offers are for today only. Filled in automatically." />}</div>}
       {(!business.state || !business.city || !business.pincode || business.lat == null) && <a className="banner warn" href="#/owner/business">📍 Add your pincode and shop location in Business profile before posting. Customers see offers near them.</a>}
       <div className="form">
-        <div className="fld"><label>Category</label>
+        {isBus && show("about") && <div className="fld">{!wiz && <label>What are you offering?</label>}
+          <div className="tmodes" role="radiogroup" aria-label="Travel offer type">
+            {[["bus", "🚌", "Bus tickets"], ["cartrip", "🚗", "Car trip", "on a route"], ["carhire", "🧑‍✈️", "Car with driver", "per day / km / trip"], ["selfdrive", "🔑", "Self-drive car", "per day"]].map(([k, ic, t, sub]) => (
+              <button key={k} type="button" role="radio" aria-checked={tmode === k} className={"tmode" + (tmode === k ? " on" : "")} onClick={() => setTmode(k)}>
+                <span aria-hidden="true">{ic}</span><b>{t}</b>{sub && <small>{sub}</small>}</button>))}
+          </div></div>}
+        {show("about") && <>{!wiz && <div className="fld"><label>Category</label>
           {allowed.length > 1
             ? <select value={f.category} onChange={(e) => setCategory(e.target.value)}>{allowed.map((id) => <option key={id} value={id}>{categoryOf(id).label}</option>)}</select>
             : <div className="locked-field" aria-label="Category (locked)"><span>{categoryOf(f.category)?.label}</span><span aria-hidden="true">🔒</span></div>}
@@ -758,22 +829,16 @@ export function PostOffer() {
             ? "Workers for your own shop only. Shown to customers within 10 km, like a local ad. Ends today by 11 PM."
             : allDay
               ? "You can post only in your registered category."
-              : "You can post only in your registered category. Offers run today only and end by 11 PM (India time)."}</span></div>
+              : "You can post only in your registered category. Offers run today only and end by 11 PM (India time)."}</span></div>}
         {f.category === "pets" && <div className="banner warn" role="note" style={{ margin: "0 0 12px" }}>🚫<span><b>Selling dogs, cats or any animal is not allowed.</b> Post only pet services and products (grooming, boarding, vet care, training, food). Posting animals for sale can lead to your account being suspended or closed.</span></div>}
         {f.category === "food" && <FoodTypePick value={f.food} onChange={(v) => setF((p) => (p.food === v ? p : { ...p, food: v, ...(p.food ? { title: "", items: [] } : {}) }))} />}
-        {freeText ? <div className="fld"><label>{"Offer name"}</label><input maxLength={TITLE_MAX} value={f.title} onChange={(e) => set("title", e.target.value)} placeholder={f.category === "ads" ? "e.g. Spoken English classes, 50% off" : f.category === "food" ? "e.g. Chicken biryani combo" : "e.g. Today's special offer"} /></div>
-          : <div className="fld"><label>Offer name{isBus && <span className="muted small"> (optional)</span>}</label>
-            <PickOrType value={f.title} options={lists.names[listKey] || []} onChange={(v) => set("title", v)} max={TITLE_MAX} placeholder="Type your offer name" pickLabel="Pick an offer name" /></div>}
-        {!isBus && festivalsNow(lists, f.category).length > 0 && <div className="fld"><label>Festival offer? <span className="muted small">(optional)</span></label>
-          <select value={f.festival} onChange={(e) => set("festival", e.target.value)}><option value="">No festival</option>{festivalsNow(lists, f.category).map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}</select>
-          <span className="hint">Customers see a 🪔 festival tag on your offer.</span></div>}
-        {isBus && <div className="fld"><label>What are you offering?</label>
-          <div className="tmodes" role="radiogroup" aria-label="Travel offer type">
-            {[["bus", "🚌", "Bus tickets"], ["cartrip", "🚗", "Car trip", "on a route"], ["carhire", "🧑‍✈️", "Car with driver", "per day / km / trip"], ["selfdrive", "🔑", "Self-drive car", "per day"]].map(([k, ic, t, sub]) => (
-              <button key={k} type="button" role="radio" aria-checked={tmode === k} className={"tmode" + (tmode === k ? " on" : "")} onClick={() => setTmode(k)}>
-                <span aria-hidden="true">{ic}</span><b>{t}</b>{sub && <small>{sub}</small>}</button>))}
-          </div></div>}
-        {isBus && carList ? <>
+        {/* food: Veg or Non-veg comes first; the name and festival boxes show after one is tapped */}
+        {(f.category !== "food" || f.food) && !isBus && <>
+        <NamePick value={f.title} festival={f.festival} max={TITLE_MAX} optional={isBus || photoOnlyOk}
+          festivals={festivalsNow(lists, f.category)} options={[...(lists.names[listKey] || lists.names[f.category] || []), ...GENERIC_NAMES]}
+          onPick={(title, festival) => setF((p) => ({ ...p, title, festival }))} />
+        </>}</>}
+        {isBus && !show("routes") ? null : isBus && carList ? <>
           <div className="fld"><label>{tmode === "selfdrive" ? "Self-drive cars" : "Cars with driver"} <span className="muted small">({cars.length} of {MAX_ITEMS})</span></label>
             <datalist id="carmodels">{CAR_MODELS.map((m) => <option key={m} value={m} />)}</datalist>
             <div className="routesed">
@@ -842,7 +907,7 @@ export function PostOffer() {
           <div className="banner ok" style={{ margin: 0 }}>⏱️<span>{lastBus ? <>Your offer stays live until the last {carRoute ? "car" : "bus"} leaves: <b>{whenText(lastBus)}</b> (in {hoursText(lastBus - now)}). Each route disappears when its bus leaves.</> : "Each route disappears when its bus leaves. Seats left can be changed later from My offers, free."}</span></div>
         </> : <>
         {isSale ? <SaleLines category={f.category} lists={lists} lines={lines} setLine={setLine} addLine={addLine} removeLine={removeLine} />
-          : photoOnlyOk ? <PhotoGrid photos={f.photos || []} max={Math.min(PHOTO_ONLY_MAX, maxItemsFor(f.category))} setPhotos={(fn) => setF((p) => ({ ...p, photos: fn(p.photos || []) }))} pricesOk={f.pricesOk} setPricesOk={(v) => set("pricesOk", v)} category={f.category} food={f.food} />
+          : photoOnlyOk ? (!show("photos") ? null : <PhotoGrid part={cur} photos={f.photos || []} max={onePhotoPost(f.category) ? 1 : Math.min(PHOTO_ONLY_MAX, maxItemsFor(f.category))} setPhotos={(fn) => setF((p) => ({ ...p, photos: fn(p.photos || []) }))} category={f.category} food={f.food} />)
           : <div className="fld"><label>{f.category === "stay" ? "Room types" : "Items"}</label>
           <ItemPicker options={f.category === "stay" ? (lists.items.stay || [])
               : [...(myItems || []).map((x) => x.name).filter((n) => !(lists.items[listKey] || []).includes(n) && !(f.food === "veg" && isNonVeg(n))), ...(lists.items[listKey] || [])]}
@@ -869,27 +934,34 @@ export function PostOffer() {
           </div>
         </div>}
         {realPct != null && <div className="pctline">Best deal: <b>{realPct}% off</b> <span className="muted small">· customers see "Up to {realPct}% off"</span></div>}
-        {!isAds && <div className="fld"><label>{job ? "Show till" : "Offer ends at"}</label>
+        {!isAds && !lockTime && show("time") && <div className="fld">{!wiz && <label>{job ? "Show till" : "Offer ends at"}</label>}
           <select value={choices.includes(f.hours) ? f.hours : "close"} onChange={(e) => set("hours", e.target.value)}>
             {choices.map((h) => <option key={h} value={h}>{h === "close" ? `${hourLabel(closeHour)}${allDay ? "" : " (closing time)"}` : hourLabel(Number(h.slice(1)))}</option>)}
           </select>
           <span className="hint">Your offer goes live as soon as you post it. {allDay ? "Every 30 minutes, up to 12 midnight." : "Every 30 minutes, up to 11 PM."}</span></div>}
-        {!isAds && !job && !isBus && f.category !== "stay" && <RepeatPicker f={f} set={set} endH={f.hours === "close" || !choices.includes(f.hours) ? closeHour : Number(f.hours.slice(1))} openH={allDay ? 0 : 4} hourLabel={hourLabel} />}
+        {!isAds && !job && !isBus && f.category !== "stay" && !editing && show("time") && <RepeatPicker f={f} set={set} endH={f.hours === "close" || !choices.includes(f.hours) ? closeHour : Number(f.hours.slice(1))} openH={allDay ? 0 : 4} hourLabel={hourLabel} />}
         </>}
-        <div className="muted small">{business.hidePhone ? <>Customers will contact you on <b>{[business.instagram && "Instagram", business.youtube && "YouTube"].filter(Boolean).join(" / ")}</b> (your number is hidden).</> : <>Customers will contact you on <b>{prettyPhone(business.phone)}</b> ({business.city}).</>} <a className="link" href="#/owner/business">Change</a></div>
+        {show("post") && <div className="muted small">{business.hidePhone ? <>Customers will contact you on <b>{[business.instagram && "Instagram", business.youtube && "YouTube"].filter(Boolean).join(" / ")}</b> (your number is hidden).</> : <>Customers will contact you on <b>{prettyPhone(business.phone)}</b> ({business.city}).</>} <a className="link" href="#/owner/business">Change</a></div>}
       </div>
-      <div className="label-up">How customers see it</div>
-      <div style={{ paddingTop: 8 }}><OfferCard offer={preview} preview /></div>
+      {show("post") && <><div className="label-up">How customers see it</div>
+      <div style={{ paddingTop: 8 }}><OfferCard offer={preview} preview /></div></>}
+      {wiz && cur !== "post" ? <div className="pad wz-nav">
+        <button type="button" className={"btn main wz-next" + (stepNeed ? " wait" : "")} onClick={() => { if (stepNeed) { setTried(true); try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch { /* ignore */ } } else setSi(steps.indexOf(cur) + 1); }}>Next ▶</button>
+        {steps.indexOf(cur) > 0 && <button type="button" className="btn ghost" onClick={() => setSi(steps.indexOf(cur) - 1)}>◀ Back</button>}
+      </div> :
       <div className="pad" style={{ paddingTop: 0 }}>
         {err && <><div className="error">{err}</div><TicketHint style={{ marginBottom: 10 }} /></>}
         {isAds ? <AdPlanStatus liveAd={liveAd} adEnd={adEnd} style={{ margin: "0 0 12px" }} />
+          : editing ? <div className="banner ok" style={{ margin: "0 0 12px", display: "block" }}><b>✏️ Editing your {editing.status === "scheduled" ? "repeat offer" : "live offer"}</b>
+              <div className="small" style={{ marginTop: 2 }}>{editing.repeat ? `It repeats for ${editing.repeat.days} days (today is day ${editing.repeat.day}). Your changes show now and on the days after. ` : "Your changes show to customers as soon as you save. "}{lockTime ? "Its times stay the same while it waits for its next day." : "This doesn't use a post."} <b>You can edit a post once{editing.repeat ? " a day" : ""}, so check everything before saving.</b></div></div>
           : <PostsLeft left={postsLeft} perDay={perDay} allDay={runs24x7(allowed[0])} style={{ margin: "0 0 12px" }} />}
-        {againRef.current && <div className="banner ok" style={{ margin: "0 0 12px" }}>🔁<span>Copied from a past offer. Check today's prices{f.category === "bus" ? ", times and seats" : " and the end time"}, then post.</span></div>}
-        {!postingOpen && <div className="banner warn" style={{ margin: "0 0 12px" }}>🌙<span>Posting is closed now. Partners can post from 4 AM to 11 PM (India time). Post again at 4 AM.</span></div>}
-        <button className="btn main" disabled={busy || problems.length > 0 || (isAds ? !adEnd || !!liveAd : postsLeft === 0) || !postingOpen} onClick={submit}>{busy ? "Posting…" : job ? "📣 Post job opening" : "🚀 Make offer live"}</button>
-        {problems.length > 0 && <div className="note">Add {problems.join(", ")}.</div>}
+        {againRef.current && !editing && <div className="banner ok" style={{ margin: "0 0 12px" }}>🔁<span>Copied from a past offer. Check today's prices{f.category === "bus" ? ", times and seats" : " and the end time"}, then post.</span></div>}
+        {!postingOpen && !editing && <div className="banner warn" style={{ margin: "0 0 12px" }}>{salonTuesday ? <>💇<span>Salons are closed on Tuesday. Please post again tomorrow.</span></> : <>🌙<span>Posting is closed now. Partners can post from 4 AM to 11 PM (India time). Post again at 4 AM.</span></>}</div>}
+        <button className="btn main" disabled={busy || problems.length > 0 || (editing ? false : (isAds ? !adEnd || !!liveAd : postsLeft === 0) || !postingOpen)} onClick={submit}>{busy ? (editing ? "Saving…" : "Posting…") : editing ? "💾 Save changes" : job ? "📣 Post job opening" : "🚀 Make offer live"}</button>
+        {problems.length > 0 && <div className="needs" role="status">⚠️ <span>To post, add {problems.join(", ")}.</span></div>}
         <div className="note">By posting, you confirm this offer is genuine and you will honour it. You are responsible for your offer; {APP_NAME} only connects you with customers.</div>
-      </div>
+        {wiz && <button type="button" className="btn ghost" onClick={() => setSi(steps.indexOf(cur) - 1)}>◀ Back</button>}
+      </div>}
       {checkOpen && (
         <Sheet onClose={() => setCheckOpen(false)}>
           <div role="dialog" aria-modal="true" aria-labelledby="check-h">
@@ -897,12 +969,12 @@ export function PostOffer() {
             <div className="muted small" style={{ marginBottom: 10 }}>Check the name, prices and time. This is exactly what customers will see.</div>
             <OfferCard offer={preview} preview />
             {photoOnlyOk && photoEntries.length > 0 && <>
-              <div className="small" style={{ fontWeight: 700, margin: "12px 0 6px" }}>Your {photoEntries.length} photo{photoEntries.length > 1 ? "s" : ""}: check the actual and offer price on each</div>
+              <div className="small" style={{ fontWeight: 700, margin: "12px 0 6px" }}>Your {photoEntries.length} {photoEntries.some((x) => x.vd) ? (photoEntries.every((x) => x.vd) ? `video${photoEntries.length > 1 ? "s" : ""}` : "photos & videos") : `photo${photoEntries.length > 1 ? "s" : ""}`}: check the actual and offer price on each</div>
               <div className="og-grid">{photoEntries.map((x, i) => <span key={i} className="og-cell"><img src={x.ph.cardUrl} alt={`Photo ${i + 1}`} /></span>)}</div>
             </>}
             {realPct >= 70 && <div className="banner warn" style={{ margin: "12px 0 0" }}>⚠️<span>That's a very big discount ({realPct}% off). Please check the prices before posting.</span></div>}
-            <div className="banner ok" style={{ margin: "12px 0 0" }}>⏰<span>{isAds && adEnd ? <>Goes live now and stays live till <b>{dateLabel(adEnd, true)}, 11:59 PM</b>.</> : <>Goes live now and ends at <b>{hourLabel((endsAtOf(f.hours) - dayStart) / 3600000)}</b>.</>}</span></div>
-            <button className="btn main" style={{ marginTop: 12 }} onClick={() => { setCheckOpen(false); setRulesOpen(true); }}>Yes, post it</button>
+            <div className="banner ok" style={{ margin: "12px 0 0" }}>⏰<span>{isAds && adEnd ? <>Goes live now and stays live till <b>{dateLabel(adEnd, true)}, 11:59 PM</b>.</> : lockTime ? <>Your changes show on its next day, at the same times as before.</> : <>{editing ? "Stays live and ends at" : "Goes live now and ends at"} <b>{hourLabel((endsAtOf(f.hours) - dayStart) / 3600000)}</b>.</>}</span></div>
+            <button className="btn main" style={{ marginTop: 12 }} onClick={() => { setCheckOpen(false); if (editing) post(); else setRulesOpen(true); }}>{editing ? "Yes, save changes" : "Yes, post it"}</button>
             <button className="btn ghost" onClick={() => setCheckOpen(false)}>✏️ Edit</button>
           </div>
         </Sheet>
@@ -925,6 +997,35 @@ export function PostOffer() {
 }
 
 // A dropdown of choices with "Other (type your own)" last; Other opens a box to type.
+// Dec 2026: the offer name as big buttons to tap (festival names first, then the category's names, then general
+// ones), and "Type my own" last. A festival name also sets the festival tag; any other name clears it.
+function NamePick({ value, festival, options, festivals, onPick, max = 60, optional }) {
+  const fests = festivals.map((x) => ({ n: festivalName(x), fest: x.name }));
+  const names = [...new Set(options)].filter((n) => !fests.some((x) => x.n === n)).map((n) => ({ n, fest: "" }));
+  const known = [...fests, ...names].some((x) => x.n === value);
+  const [typing, setTyping] = useState(() => !!value && !known);
+  const [more, setMore] = useState(() => names.findIndex((x) => x.n === value) >= 6);
+  const shown = more ? names : names.slice(0, 6);
+  const tile = (x) => (
+    <button key={x.n} type="button" role="radio" aria-checked={value === x.n} className={"np" + (x.fest ? " fest" : "") + (value === x.n && !typing ? " on" : "")}
+      onClick={() => { setTyping(false); onPick(value === x.n ? "" : x.n, value === x.n ? "" : x.fest); }}>
+      <span className="np-ic" aria-hidden="true">{value === x.n && !typing ? "✓" : x.fest ? "🪔" : ""}</span><span className="np-t">{x.n}</span></button>);
+  return (
+    <div className="fld namepick"><label>Offer name {optional && <span className="muted small">(optional)</span>}</label>
+      {fests.length > 0 && <><div className="np-g">🪔 Festival</div><div className="np-grid" role="radiogroup" aria-label="Festival offer names">{fests.map(tile)}</div></>}
+      <div className="np-g">Popular names</div>
+      <div className="np-grid" role="radiogroup" aria-label="Offer names">
+        {shown.map(tile)}
+        <button type="button" className={"np own" + (typing ? " on" : "")} onClick={() => { setTyping(true); if (known) onPick("", ""); }}>
+          <span className="np-ic" aria-hidden="true">✏️</span><span className="np-t">Type my own</span></button>
+      </div>
+      {names.length > 6 && <button type="button" className="link np-more" onClick={() => setMore((v) => !v)}>{more ? "Show fewer names" : `Show ${names.length - 6} more names`}</button>}
+      {typing && <input autoFocus maxLength={max} value={value} onChange={(e) => onPick(e.target.value, "")} placeholder="Type your offer name" style={{ marginTop: 8 }} />}
+      {festival && <span className="hint">🪔 Customers see a {festival} tag on your offer.</span>}
+    </div>
+  );
+}
+
 function PickOrType({ value, options, onChange, max = 60, placeholder, pickLabel = "Pick one" }) {
   const [other, setOther] = useState(() => !!value && !options.includes(value));
   return (
@@ -969,15 +1070,19 @@ function RepeatPicker({ f, set, endH, openH, hourLabel }) {
   const wd = (k) => (k === 0 ? "Today" : at(k).toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" }));
   const dm = (k) => at(k).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
   const n = f.repeat || 1;
+  // Dec 2026: salons are closed on Tuesday: those days show "Closed", can't be picked and aren't counted
+  const skip = (k) => f.category === "beauty" && at(k).getUTCDay() === 2;
+  const openUpTo = (k) => Array.from({ length: k + 1 }, (_, j) => j).filter((j) => !skip(j)).length;
+  const lastIdx = (() => { let c = 0; for (let k = 0; k < REPEAT_MAX_DAYS; k++) { if (skip(k)) continue; c++; if (c === n) return k; } return 0; })();
   return (
     <div className="fld repeatcard">
       <div className="rc-head"><span className="rc-ic" aria-hidden="true">🔁</span>
         <div><b>Repeat this offer</b><span>Same post on more days, up to {REPEAT_MAX_DAYS} days. Tap the last day.</span></div></div>
       <div className="rc-days" role="radiogroup" aria-label="Repeat until which day">
         {Array.from({ length: REPEAT_MAX_DAYS }, (_, k) => (
-          <button key={k} type="button" role="radio" aria-checked={n === k + 1} aria-label={`${k === 0 ? "Today only" : `Until ${dm(k)} (${k + 1} days)`}`}
-            className={"rc-day" + (k < n ? " in" : "") + (k === 0 ? " first" : "") + (k === n - 1 ? " last" : "")} onClick={() => set("repeat", k + 1)}>
-            <small>{wd(k)}</small><b>{at(k).getUTCDate()}</b></button>))}
+          <button key={k} type="button" role="radio" disabled={skip(k)} aria-checked={lastIdx === k && !skip(k)} aria-label={skip(k) ? `${dm(k)}: salons closed` : `${k === 0 ? "Today only" : `Until ${dm(k)} (${openUpTo(k)} days)`}`}
+            className={"rc-day" + (k <= lastIdx && !skip(k) ? " in" : "") + (skip(k) ? " closed" : "") + (k === 0 ? " first" : "") + (k === lastIdx ? " last" : "")} onClick={() => set("repeat", openUpTo(k))}>
+            <small>{skip(k) ? "Closed" : wd(k)}</small><b>{at(k).getUTCDate()}</b></button>))}
       </div>
       {n > 1 ? (
         <div className="rc-plan">
@@ -985,7 +1090,7 @@ function RepeatPicker({ f, set, endH, openH, hourLabel }) {
             <select value={start} onChange={(e) => set("dailyStart", Number(e.target.value))} aria-label="Daily start time">
               {opts.map((m) => <option key={m} value={m}>{hourLabel(m / 60)}</option>)}
             </select></div>
-          <div className="rc-sum"><b>{n} days</b> · {dm(0)} to {dm(n - 1)} · live {hourLabel(start / 60)} to {hourLabel(endH)} each day</div>
+          <div className="rc-sum"><b>{n} days</b> · {dm(0)} to {dm(lastIdx)}{f.category === "beauty" && Array.from({ length: lastIdx + 1 }, (_, j) => j).some(skip) ? " (not Tuesday)" : ""} · live {hourLabel(start / 60)} to {hourLabel(endH)} each day</div>
           <ul className="rc-notes"><li>Dates change by themselves</li><li>Uses only today's post</li><li>Stop any time with "End now"</li></ul>
         </div>
       ) : <div className="rc-sum muted">Today only. Tap a later day to repeat this offer.</div>}
@@ -998,28 +1103,38 @@ function RepeatPicker({ f, set, endH, openH, hourLabel }) {
 // and the offer price on each photo, or shows a menu card or price list.
 // an example photo for each category (web/public/price-examples/<category>.jpg): a price list with actual and offer prices
 const PRICE_EXAMPLES = ["food", "food-nonveg", "bakery", "icecream", "stay", "beauty", "makeup", "photography", "fashion", "appliances", "ads"];
-function PhotoGrid({ photos, setPhotos, max, pricesOk, setPricesOk, category, food }) {
+function PhotoGrid({ photos, setPhotos, max, category, food, part }) {
   const exKey = category === "food" && food === "nonveg" ? "food-nonveg" : PRICE_EXAMPLES.includes(category) ? category : "ads";
   const shown = photos.filter((x) => x.ph);
-  const [ex, setEx] = useState(false);
+  // Dec 2026: plain words and an example picture for partners who don't read much. New photos are always kept in
+  // My photos (delete them there), so there's no extra choice to make.
+  const what = shown.some((x) => x.vd) ? (shown.some((x) => !x.vd) ? "photo / video" : "video") : "photo";
+  const exUrl = `${import.meta.env.BASE_URL || "/"}price-examples/${exKey}.jpg`;
   return (
-    <div className="fld photogrid"><label>Photos of your offer <span className="muted small">(up to {max})</span></label>
-      <div className="pg-note"><span aria-hidden="true">⚠️</span><span><b>Every photo must show the actual price and the offer price.</b> Write both on your menu card, price list or product photo (for example: <s>₹80</s> ₹60). Photos without both prices will be removed.
-        <button type="button" className="link" onClick={() => setEx((v) => !v)}>{ex ? "Hide example" : "See an example"}</button></span></div>
-      {ex && <img className="pg-example" src={`${import.meta.env.BASE_URL || "/"}price-examples/${exKey}.jpg`} alt="Example: a price list with the actual price crossed out and the offer price for each item" />}
+    <div className="fld photogrid">
+      {!part && <div className="gs-step"><span className="gs-n">1</span><b>Add a photo or video of your offer</b></div>}
+      <div className="gs-ex">
+        <img src={exUrl} alt="Example photo with prices written on it" />
+        <div><b>Write both prices on it, like this:</b>
+          <div className="gs-price"><s>₹80</s><span aria-hidden="true">➜</span><b>₹60</b></div>
+          <small>Old price, then offer price. Use your menu board, a price list or paper. In a video, show or say the prices.</small></div>
+      </div>
       <div className="pg-grid">
         {shown.map((x, i) => (
           <div className="pg-cell" key={x.ph.card || i}>
-            <img src={x.ph.cardUrl} alt={`Photo ${i + 1}`} />
+            <img src={x.ph.cardUrl} alt={x.vd ? `Video ${i + 1}` : `Photo ${i + 1}`} />
             <span className="pg-n">{i + 1}</span>
+            {x.vd && <span className="pg-vid" aria-hidden="true">▶ {x.vd.k === "up" ? `${x.vd.s || ""}s` : x.vd.k === "yt" ? "YouTube" : "Instagram"}</span>}
             <button type="button" className="pg-x" aria-label={`Remove photo ${i + 1}`} onClick={() => setPhotos((l) => l.filter((y) => y !== x))}><Icon d="x" size={14} stroke={2.6} /></button>
           </div>
         ))}
-        {shown.length < max && <div className="pg-cell add"><OfferPhotoPicker value={null} onChange={(v) => { if (v) setPhotos((l) => [...l.filter((y) => y.ph), { ph: v }]); }}
-          emptyClass="pg-add" emptyLabel={<><Icon d="camera" size={24} stroke={2} /><b>Add photo</b><small>{shown.length ? `${shown.length} of ${max}` : "1 to " + max}</small></>} /></div>}
+        {shown.length < max && <div className="pg-cell add"><OfferPhotoPicker value={null} onChange={(v) => { if (v) { setPhotos((l) => [...l.filter((y) => y.ph), { ph: v }]); if (MEDIA_LIBRARY_ON) api.addMyPhoto({ card: v.card, full: v.full, cardUrl: v.cardUrl }).catch(() => {}); } }}
+          emptyClass="pg-add" emptyLabel={<><Icon d="camera" size={24} stroke={2} /><b>Add photo</b><small>{max === 1 ? "1 photo or video" : shown.length ? `${max - shown.length} more can be added` : `Up to ${max}`}</small></>} /></div>}
       </div>
-      {shown.length > 0 && <label className="pg-confirm"><input type="checkbox" checked={!!pricesOk} onChange={(e) => setPricesOk(e.target.checked)} />
-        <span>Yes, my photo{shown.length > 1 ? "s show" : " shows"} the <b>actual price</b> and the <b>offer price</b> clearly</span></label>}
+      {shown.length < max && (OFFER_VIDEOS_ON || MEDIA_LIBRARY_ON) && <div className="pg-tools">
+        {OFFER_VIDEOS_ON && <VideoAdd onAdd={(v) => setPhotos((l) => [...l.filter((y) => y.ph), v].slice(0, max))} />}
+        {MEDIA_LIBRARY_ON && <MyPhotosPick room={max - shown.length} have={shown} onPick={(list) => { setPhotos((l) => [...l.filter((y) => y.ph), ...list.map((p) => ({ ph: { card: p.card, full: p.full, cardUrl: p.cardUrl } }))].slice(0, max)); }} />}
+      </div>}
     </div>
   );
 }
@@ -1219,6 +1334,221 @@ function MyItemsInner() {
   );
 }
 
+// ------------------------------------------------------------------ Quick actions (partner Home, Dec 2026)
+// One row of round icons, like an app's home screen: the things a partner does every day, one tap away.
+const QUICK = [
+  ["#/owner/post", "plus", "Post offer", "qa-main"],
+  ...(MEDIA_LIBRARY_ON ? [["#/owner/photos", "camera", "My photos", ""]] : []),
+  ["#/owner/offers", "receipt", "My offers", ""],
+  ["#/owner/leads", "chart", "Leads", ""],
+  ["#/owner/reviews", "star", "Reviews", ""],
+  ["#/owner/items", "box", "My items", ""],
+  ["#/owner/business", "store", "My shop", ""],
+  ["#/get-help", "headset", "Help", ""],
+];
+// Hotels, Travel and Rentals still type item names (My items); every other shop posts photos and videos only, so it
+// gets Insights in that place (My photos keeps their saved products, each with a name)
+const ITEM_CATS = ["stay", "bus", "rentals"];
+function QuickActions() {
+  const { business } = useApp();
+  const list = ITEM_CATS.includes(business?.category) ? QUICK : QUICK.map((q) => (q[0] === "#/owner/items" ? ["#/owner/insights", "spark", "Insights", ""] : q));
+  return (
+    <nav className="qa-grid" aria-label="Quick actions">
+      {list.map(([href, icon, label, cls]) => (
+        <a key={href} className={"qa " + cls} href={href}><span className="qa-ic"><Icon d={icon} size={22} stroke={2} /></span><span className="qa-l">{label}</span></a>))}
+    </nav>
+  );
+}
+
+// ------------------------------------------------------------------ My photos (Dec 2026)
+// The partner's saved product photos, like an Instagram grid: add once, rename, replace or delete any time, and pick
+// them when posting or editing an offer (no uploading again). Up to 30. The prices must still show on each photo.
+export const MY_PHOTOS_MAX = 30;
+export function MyPhotos() {
+  return <NeedLogin why="Log in to manage your photos"><MyPhotosInner /></NeedLogin>;
+}
+function MyPhotosInner() {
+  const { toast } = useApp();
+  const [list, setList] = useState(null);
+  const [open, setOpen] = useState(null);      // the photo being viewed or edited
+  const [name, setName] = useState("");
+  const [askDelete, setAskDelete] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const load = () => api.myPhotos().then(setList).catch(() => setList([]));
+  useEffect(() => { load(); }, []);
+  const n = list?.length || 0;
+  const show = (p) => { setOpen(p); setName(p.name || ""); setAskDelete(false); };
+  const add = async (v) => {
+    if (!v) return;
+    try { const p = await api.addMyPhoto({ card: v.card, full: v.full, cardUrl: v.cardUrl }); await load(); toast("Photo saved to My photos"); show({ ...p, cardUrl: p.cardUrl || v.cardUrl }); }
+    catch (e) { toast({ fail: errText(e) }); }
+  };
+  const saveName = async () => {
+    setBusy(true);
+    try { await api.updateMyPhoto(open.id, { name: name.trim() }); await load(); toast("Saved"); setOpen(null); } catch (e) { toast({ fail: errText(e) }); }
+    setBusy(false);
+  };
+  const replace = async (v) => {
+    if (!v) return;
+    try { const p = await api.updateMyPhoto(open.id, { card: v.card, full: v.full, cardUrl: v.cardUrl }); await load(); setOpen({ ...open, ...p, cardUrl: p.cardUrl || v.cardUrl }); toast("Photo replaced"); }
+    catch (e) { toast({ fail: errText(e) }); }
+  };
+  const remove = async () => {
+    setBusy(true);
+    try { await api.removeMyPhoto(open.id); await load(); toast("Photo deleted"); setOpen(null); } catch (e) { toast({ fail: errText(e) }); }
+    setBusy(false);
+  };
+  return (
+    <>
+      <div style={{ position: "relative", height: 54 }}><BackButton to="/owner" /></div>
+      <div className="page-h" style={{ paddingTop: 0 }}><h1 className="title">My photos</h1>
+        <div className="muted">Save your product photos once. Pick them when you post or edit an offer, no uploading again.</div></div>
+      <div className="mp-head"><b>{n} of {MY_PHOTOS_MAX}</b> saved<span className="mp-tip">Tap a photo to rename, replace or delete it</span></div>
+      {list == null ? <Spinner /> : (
+        <div className="mp-grid">
+          {n < MY_PHOTOS_MAX && <div className="mp-cell add"><OfferPhotoPicker value={null} onChange={add} emptyClass="mp-add"
+            emptyLabel={<><span className="mp-plus"><Icon d="plus" size={26} stroke={2.4} /></span><b>Add photo</b></>} /></div>}
+          {list.map((p) => (
+            <button type="button" className="mp-cell" key={p.id} onClick={() => show(p)} aria-label={`Open ${p.name || "photo"}`}>
+              <img src={p.cardUrl} alt={p.name || "Saved photo"} loading="lazy" />
+              {p.name && <span className="mp-name">{p.name}</span>}
+            </button>))}
+        </div>)}
+      {list && n === 0 && <div className="mp-empty">📸 <b>No photos yet.</b> Add your best-selling products, your menu card or price list. Every photo must show the actual and offer price.</div>}
+      <div className="pad"><a className="btn main" href="#/owner/post">Post an offer</a></div>
+      {open && (
+        <Sheet onClose={() => setOpen(null)}>
+          <div role="dialog" aria-modal="true" aria-labelledby="mp-h">
+            <h2 id="mp-h" style={{ marginTop: 0 }}>{open.name || "Saved photo"}</h2>
+            <img className="mp-big" src={open.cardUrl} alt={open.name || "Saved photo"} />
+            <div className="fld"><label>Name <span className="muted small">(only you see it)</span></label>
+              <input maxLength={40} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Veg biryani, Cotton kurti" /></div>
+            <button type="button" className="btn main" disabled={busy || name.trim() === (open.name || "")} onClick={saveName}>Save name</button>
+            <OfferPhotoPicker value={null} onChange={replace} emptyClass="btn line mp-replace" emptyLabel={<>🔄 Replace photo</>} />
+            {!askDelete
+              ? <button type="button" className="btn ghost bad" onClick={() => setAskDelete(true)}>🗑️ Delete photo</button>
+              : <div className="banner warn" style={{ display: "block", margin: "8px 0 0" }}><b>Delete this photo from My photos?</b>
+                  <div className="small" style={{ margin: "2px 0 8px" }}>Offers already posted with it don't change.</div>
+                  <div className="gap"><button type="button" className="btn sm mp-del" disabled={busy} onClick={remove}>Yes, delete</button>
+                    <button type="button" className="btn ghost sm" onClick={() => setAskDelete(false)}>Keep it</button></div></div>}
+          </div>
+        </Sheet>
+      )}
+    </>
+  );
+}
+// In the post form: "🎬 Add video". Upload from the phone (up to 15 seconds, made small on the phone first) or paste
+// a YouTube / Instagram link (plays inside LastPick, nothing stored). Each video takes one of the offer's 6 places.
+function VideoAdd({ onAdd }) {
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState("phone");
+  const [link, setLink] = useState("");
+  const [step, setStep] = useState(null); // null | { what, pct }
+  const [err, setErr] = useState("");
+  const abort = useRef(null); // Cancel: stops shrinking at once; an upload already sent is simply not used
+  const cancel = () => { abort.current?.abort(); abort.current = null; setStep(null); setErr(""); };
+  const posterPhoto = async (blob) => {
+    const small = await makeOfferPhoto(new File([blob], "poster.jpg", { type: "image/jpeg" }));
+    const r = await api.uploadOfferPhoto(small);
+    return { ...r.photo, cardUrl: r.cardUrl || small.card };
+  };
+  const fromPhone = async (file) => {
+    if (!file) return;
+    const ac = new AbortController(); abort.current = ac;
+    setErr(""); setStep({ what: "Making your video small…", pct: 0 });
+    try {
+      const v = await shrinkVideo(file, { signal: ac.signal, onProgress: (p) => !ac.signal.aborted && setStep({ what: "Making your video small…", pct: Math.round(p * 100) }) });
+      if (ac.signal.aborted) return;
+      setStep({ what: `Uploading · ${sizeText(v.original)} → ${sizeText(v.saved)}`, pct: 100 });
+      const ph = await posterPhoto(v.poster);
+      const up = await api.uploadOfferVideo(v.blob);
+      if (ac.signal.aborted) return;
+      onAdd({ ph, vd: { k: "up", u: up.ref, url: up.url, s: v.seconds } });
+      setOpen(false);
+    } catch (e) { if (!e?.cancelled && !ac.signal.aborted) setErr(e?.message || "Couldn't add the video. Please try again."); }
+    if (abort.current === ac) { abort.current = null; setStep(null); }
+  };
+  const fromLink = async () => {
+    const vd = parseVideoLink(link);
+    if (!vd) { setErr("Paste a YouTube link (youtube.com or youtu.be, Shorts too) or an Instagram reel link."); return; }
+    setErr(""); setStep({ what: "Adding your video…", pct: 100 });
+    try { const ph = await posterPhoto(await linkPoster(vd)); onAdd({ ph, vd }); setLink(""); setOpen(false); }
+    catch (e) { setErr(e?.message || "Couldn't add the video. Please try again."); }
+    setStep(null);
+  };
+  return (
+    <>
+      <button type="button" className="pg-tool" onClick={() => { setErr(""); setOpen(true); }}><span className="pt-ic vid"><Icon d="play" size={20} stroke={2.2} /></span><span><b>Add video</b><small>15 sec · phone or link</small></span></button>
+      {open && (
+        <Sheet onClose={() => { cancel(); setOpen(false); }}>
+          <div role="dialog" aria-modal="true" aria-labelledby="va-h">
+            <h2 id="va-h" style={{ marginTop: 0 }}>Add a video</h2>
+            <div className="muted small" style={{ marginBottom: 10 }}>Up to {VIDEO_MAX_SECONDS} seconds. Show your product and its actual and offer price. No people's faces.</div>
+            <div className="tabs" style={{ margin: "0 0 12px" }}><button type="button" className={tab === "phone" ? "on" : ""} onClick={() => setTab("phone")}>📱 From phone</button><button type="button" className={tab === "link" ? "on" : ""} onClick={() => setTab("link")}>🔗 YouTube / Instagram</button></div>
+            {step ? (
+              <div className="ophoto busy" role="status"><span className="spin-sm" aria-hidden="true" />
+                <div className="grow"><b>{step.what}</b>{step.pct < 100 && <div className="small muted">{step.pct}% · keep this screen open</div>}<div className="ophoto-bar"><i className="uploading" style={{ width: `${step.pct}%` }} /></div></div>
+                <button type="button" className="btn ghost sm va-cancel" onClick={cancel}>✕ Cancel</button></div>
+            ) : tab === "phone" ? (
+              <>
+                <label className="va-pick">
+                  <span className="va-ic"><Icon d="camera" size={26} stroke={2} /></span>
+                  <b>Choose or record a video</b>
+                  <small>The first {VIDEO_MAX_SECONDS} seconds are used. We make it small on your phone (about 1–2 MB) before sending.</small>
+                  <input type="file" accept="video/*" style={{ display: "none" }} onChange={(e) => { fromPhone(e.target.files?.[0]); e.target.value = ""; }} />
+                </label>
+              </>
+            ) : (
+              <>
+                <div className="fld"><label>Video link</label>
+                  <input inputMode="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://youtube.com/shorts/… or instagram.com/reel/…" />
+                  <span className="hint">It plays inside LastPick; customers stay in the app. Your Instagram account must be public.</span></div>
+                <button type="button" className="btn main" disabled={!link.trim()} onClick={fromLink}>Add video</button>
+              </>
+            )}
+            {err && <div className="err small" role="alert" style={{ marginTop: 8 }}>{err}</div>}
+          </div>
+        </Sheet>
+      )}
+    </>
+  );
+}
+// In the post form: "From My photos" opens the saved photos; tap to choose (up to the room left in this offer).
+function MyPhotosPick({ room, have, onPick }) {
+  const [open, setOpen] = useState(false);
+  const [list, setList] = useState(null);
+  const [sel, setSel] = useState([]);
+  useEffect(() => { if (open && !list) api.myPhotos().then(setList).catch(() => setList([])); }, [open, list]);
+  const used = new Set(have.map((x) => x.ph.card));
+  const toggle = (p) => setSel((s) => (s.includes(p) ? s.filter((x) => x !== p) : s.length >= room ? s : [...s, p]));
+  return (
+    <>
+      <button type="button" className="pg-tool" onClick={() => { setSel([]); setList(null); setOpen(true); }}><span className="pt-ic"><Icon d="camera" size={20} stroke={2.2} /></span><span><b>My photos</b><small>Pick saved photos</small></span></button>
+      {open && (
+        <Sheet onClose={() => setOpen(false)}>
+          <div role="dialog" aria-modal="true" aria-labelledby="mpp-h">
+            <h2 id="mpp-h" style={{ marginTop: 0 }}>Pick from My photos</h2>
+            <div className="muted small" style={{ marginBottom: 10 }}>Tap to choose up to {room}. <a className="link" href="#/owner/photos">Manage My photos</a></div>
+            {list == null ? <Spinner /> : list.length === 0 ? <div className="mp-empty">No saved photos yet. New photos you add to an offer are saved here.</div> : (
+              <div className="mp-grid pick">{list.map((p) => {
+                const k = sel.indexOf(p), inOffer = used.has(p.card);
+                return (
+                  <button type="button" key={p.id} className={"mp-cell" + (k >= 0 ? " on" : "") + (inOffer ? " used" : "")} disabled={inOffer} onClick={() => toggle(p)}
+                    aria-pressed={k >= 0} aria-label={(p.name || "Photo") + (inOffer ? " (already in this offer)" : "")}>
+                    <img src={p.cardUrl} alt="" loading="lazy" />
+                    {k >= 0 && <span className="mp-tick">{k + 1}</span>}
+                    {inOffer && <span className="mp-name">Added</span>}
+                    {!inOffer && p.name && <span className="mp-name">{p.name}</span>}
+                  </button>);
+              })}</div>)}
+            <button type="button" className="btn main" style={{ marginTop: 12 }} disabled={!sel.length} onClick={() => { onPick(sel); setOpen(false); }}>{sel.length ? `Add ${sel.length} photo${sel.length > 1 ? "s" : ""}` : "Choose photos"}</button>
+          </div>
+        </Sheet>
+      )}
+    </>
+  );
+}
+
 // ------------------------------------------------------------------ Business profile
 export function BusinessPage() {
   return <NeedLogin why="Log in to manage your business"><BusinessForm /></NeedLogin>;
@@ -1235,7 +1565,7 @@ function PlaceNameRow({ business }) {
   const [edit, setEdit] = useState(false); const [v, setV] = useState(business.city || ""); const [busy, setBusy] = useState(false);
   const save = async () => {
     setBusy(true);
-    try { await api.setPlaceName(v.trim()); await refresh(); toast("Town name saved"); setEdit(false); } catch (e) { toast(errText(e)); }
+    try { await api.setPlaceName(v.trim()); await refresh(); toast("Town name saved"); setEdit(false); } catch (e) { toast({ fail: errText(e) }); }
     setBusy(false);
   };
   if (!edit) return (
@@ -1262,7 +1592,7 @@ function SocialRow({ business }) {
   const save = async (h = hide) => {
     setBusy(true);
     try { const b = await api.setSocial({ instagram: ig.trim(), youtube: yt.trim(), hidePhone: h }); setIg(b.instagram || ""); setYt(b.youtube || ""); setHide(!!b.hidePhone); await refresh(); toast("Saved"); }
-    catch (e) { toast(errText(e)); setHide(!!business.hidePhone); }
+    catch (e) { toast({ fail: errText(e) }); setHide(!!business.hidePhone); }
     setBusy(false);
   };
   const hasLink = !!(ig.trim() || yt.trim());
@@ -1295,7 +1625,7 @@ function LockedProfile({ business, needsConsent, termsDoc, setTermsDoc, agree, s
   const phone = business.phone || profile?.phone || "";
   const agreeNow = async () => {
     setBusy(true);
-    try { await api.recordConsent("partner", { items: ["genuine-offers", "categories", "licences", "number-visible", "customer-data-use"], readFull: true, docText: termsDoc.text, docHash: termsDoc.hash }); await refresh(); toast("Thank you. Agreement saved."); } catch (e) { toast(errText(e)); }
+    try { await api.recordConsent("partner", { items: ["genuine-offers", "categories", "licences", "number-visible", "customer-data-use"], readFull: true, docText: termsDoc.text, docHash: termsDoc.hash }); await refresh(); toast("Thank you. Agreement saved."); } catch (e) { toast({ fail: errText(e) }); }
     setBusy(false);
   };
   const label = Object.fromEntries(CHANGE_OPTIONS);
@@ -1356,7 +1686,7 @@ function ChangeRequestSheet({ onClose, onSent }) {
   const ok = details.trim().length >= 3 && reason.trim().length >= 3;
   const send = async () => {
     setBusy(true);
-    try { await api.requestChange(field, details.trim(), reason.trim()); toast("Request sent. Our team will check it and get back to you."); onSent(); } catch (e) { toast(errText(e)); setBusy(false); }
+    try { await api.requestChange(field, details.trim(), reason.trim()); toast("Request sent. Our team will check it and get back to you."); onSent(); } catch (e) { toast({ fail: errText(e) }); setBusy(false); }
   };
   return (
     <Sheet onClose={onClose}>
@@ -1448,7 +1778,7 @@ function BusinessForm({ first = false }) {
       await refresh();
       toast(first ? (noPay ? "Thank you for registering! Our team will contact you soon." : "Business created. Next: choose your plan.") : "Business details saved");
       if (!first) navigate("/owner");
-    } catch (e) { toast(errText(e)); }
+    } catch (e) { toast({ fail: errText(e) }); }
     setBusy(false);
   };
 

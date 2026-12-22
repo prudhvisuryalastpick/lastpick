@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { APP_NAME, IS_ADMIN_APP, IS_NATIVE, IS_OWNER_APP, PLANS, PLAY_URLS, SOCIAL, SUPPORT_EMAIL, categoryOf, BUS_PACKS, ADS_PACKS, RENTALS, ROOMS_TRAVEL, runs24x7 } from "./lib/config.js";
+import { videoEmbedUrl, videoLabel } from "./lib/video.js";
+import { POSTS_PER_DAY, APP_NAME, IS_ADMIN_APP, IS_NATIVE, IS_OWNER_APP, PLANS, PLAY_URLS, SOCIAL, SUPPORT_EMAIL, categoryOf, BUS_PACKS, ADS_PACKS, RENTALS, ROOMS_TRAVEL, runs24x7 } from "./lib/config.js";
 import { install, isInstalled, onInstallChange } from "./lib/install.js";
 import { api } from "./api/index.js";
 import { Icon, catStyle } from "./lib/icons.jsx";
@@ -199,6 +200,39 @@ export function OfferImage({ offer, className = "top", children, size }) {
   return <div className={className} style={{ background: s.tint, color: s.ink }}><Icon d={s.icon} size={px} stroke={1.6} />{children}</div>;
 }
 
+// Offer videos (Dec 2026): plays inside LastPick. An uploaded clip plays in the app's own player; a YouTube or
+// Instagram link plays in their embedded player inside a sealed frame (no pop-ups, can't open the Instagram or YouTube
+// app or leave LastPick), so customers stay here.
+export function VideoView({ item, onClose }) {
+  const vd = item?.vd;
+  useEffect(() => {
+    const k = (e) => e.key === "Escape" && onClose();
+    const back = (e) => { e.preventDefault(); onClose(); };
+    window.addEventListener("keydown", k); window.addEventListener("lp:back", back);
+    return () => { window.removeEventListener("keydown", k); window.removeEventListener("lp:back", back); };
+  }, [onClose]);
+  if (!vd) return null;
+  const embed = videoEmbedUrl(vd);
+  return (
+    <div className="videoview" role="dialog" aria-modal="true" aria-label={videoLabel(vd)}>
+      <button type="button" className="pv-x" aria-label="Close video" onClick={onClose}>✕</button>
+      <div className={"vv-box" + (vd.k === "ig" ? " tall" : "")}>
+        {vd.k === "up"
+          ? (vd.url ? <video src={vd.url} poster={item.img || undefined} controls autoPlay playsInline /> : <div className="vv-msg">This video isn't available any more.</div>)
+          : <iframe title={videoLabel(vd)} src={embed} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen
+              sandbox="allow-scripts allow-same-origin allow-presentation" referrerPolicy="strict-origin-when-cross-origin" />}
+      </div>
+      <div className="vv-cap">{vd.k === "up" ? "🎬 Video from the shop" : `🎬 ${videoLabel(vd)} · plays here in LastPick`}</div>
+    </div>
+  );
+}
+export const hasVideo = (offer) => !!offer?.items?.some?.((x) => x.vd);
+// "📷 2 photos · 🎬 1 video · prices shown": what a photo/video offer holds (photos and videos counted apart)
+export function MediaCount({ items }) {
+  const v = items.filter((x) => x.vd).length, p = items.length - v;
+  return <><b style={{ whiteSpace: "nowrap" }}>{[p && `📷 ${p} photo${p > 1 ? "s" : ""}`, v && `🎬 ${v} video${v > 1 ? "s" : ""}`].filter(Boolean).join(" · ")}</b> <span className="muted small" style={{ whiteSpace: "nowrap" }}>· prices {v && !p ? "in the video" : p && !v ? "on photos" : "shown"}</span></>;
+}
+
 export function OfferCard({ offer, preview = false }) {
   const { location, isCustomer, customersFree } = useApp();
   const km = distanceKm(location, offer.business);
@@ -208,10 +242,11 @@ export function OfferCard({ offer, preview = false }) {
       <OfferImage offer={offer}>{isJob(offer) ? <span className="off">JOB</span> : offer.price != null && discount(offer) > 0 && <span className="off">-{discount(offer)}%</span>}</OfferImage>
       <div className="body">
         {offer.festival && <span className="festtag">🪔 {offer.festival} offer</span>}
+        {hasVideo(offer) && <span className="vidtag">🎬 Video</span>}
         <div className="t">{offer.featured && <span className="featpill">Featured</span>}{offer.title}</div>
         <div className="s">{offer.business?.name}{r?.count ? <> · <span className="star">★ {Number(r.avg).toFixed(1)}</span></> : null} · {offer.business?.city}{km != null && km < 100 ? " · " + kmText(km) : ""}</div>
         <div className="foot">
-          <div className="price">{offer.category === "bus" && offer.items?.length ? <><b>{offer.items.length} {offer.items.some((x) => x.k) ? "car" : offer.items.some((x) => x.v === "car") ? "trip" : "route"}{offer.items.length > 1 ? "s" : ""} · from {rupee(Math.min(...offer.items.map((x) => x.p)))}</b><span className="pct">Up to {discount(offer)}% off</span></> : allPhoto(offer) ? <><b style={{ whiteSpace: "nowrap" }}>📷 {offer.items.length} photo{offer.items.length > 1 ? "s" : ""}</b> <span className="muted small" style={{ whiteSpace: "nowrap" }}>· prices on photos</span></> : offer.items?.some((x) => x.t) ? <><b>{offer.items.length > 1 ? `${offer.items.length} sale lines` : offer.items[0].n}</b><span className="pct">Up to {discount(offer)}% off</span></> : offer.items?.length > 1 ? <><b>{offer.items.length} items</b>{discount(offer) > 0 && <span className="pct">Up to {discount(offer)}% off</span>}</> : isJob(offer) ? <b>Pay {rupee(offer.price)}</b> : <><b>{offer.price == null ? "₹ –" : offer.price === 0 ? "Free" : rupee(offer.price)}</b>{offer.price != null && offer.origPrice > offer.price && <><s>{rupee(offer.origPrice)}</s><span className="pct">{discount(offer)}% off</span></>}</>}</div>
+          <div className="price">{offer.category === "bus" && offer.items?.length ? <><b>{offer.items.length} {offer.items.some((x) => x.k) ? "car" : offer.items.some((x) => x.v === "car") ? "trip" : "route"}{offer.items.length > 1 ? "s" : ""} · from {rupee(Math.min(...offer.items.map((x) => x.p)))}</b><span className="pct">Up to {discount(offer)}% off</span></> : allPhoto(offer) ? <MediaCount items={offer.items} /> : offer.items?.some((x) => x.t) ? <><b>{offer.items.length > 1 ? `${offer.items.length} sale lines` : offer.items[0].n}</b><span className="pct">Up to {discount(offer)}% off</span></> : offer.items?.length > 1 ? <><b>{offer.items.length} items</b>{discount(offer) > 0 && <span className="pct">Up to {discount(offer)}% off</span>}</> : isJob(offer) ? <b>Pay {rupee(offer.price)}</b> : <><b>{offer.price == null ? "₹ –" : offer.price === 0 ? "Free" : rupee(offer.price)}</b>{offer.price != null && offer.origPrice > offer.price && <><s>{rupee(offer.origPrice)}</s><span className="pct">{discount(offer)}% off</span></>}</>}</div>
           <Countdown end={offer.endsAt} offer={offer} />
         </div>
         <OfferQuote offer={offer} />
@@ -343,11 +378,11 @@ export function AllDayNote({ category }) {
   if (category === "ads") return (
     <div className="alldaynote" role="note"><span className="adi" aria-hidden="true">📣</span>
       <div><b>One ad for your whole plan</b><div className="small">Post it once, any time. It stays live every day till your plan ends. It can't be changed once posted.</div></div></div>);
-  const what = `5 ${category === "bus" ? "bus offers" : "room offers"} a day`;
+  const what = `${POSTS_PER_DAY} ${category === "bus" ? "bus offers" : "room offers"} a day`;
   return (
     <div className="alldaynote" role="note">
       <span className="adi" aria-hidden="true">🌙☀️</span>
-      <div><b>Open 24×7: post any time, day or night</b><div className="small">{what} · each ends by 12 midnight{category === "bus" ? " (or when the last bus leaves)" : ""}. Customers see it even at night.</div></div>
+      <div><b>Customers see your rooms 24×7</b><div className="small">Post between 4 AM and 11 PM · {what} · each ends by 12 midnight{category === "bus" ? " (or when the last bus leaves)" : ""}. Customers see it even at night.</div></div>
     </div>
   );
 }
@@ -418,10 +453,21 @@ export function inviteText(shop) {
   const name = shop ? `${shop} ` : "";
   return `${name}ఆఫర్లు ఇప్పుడు LastPick యాప్‌లో! 🛍️\nమా రోజువారీ ఆఫర్లు చూడటానికి LastPick యాప్ డౌన్‌లోడ్ చేసుకోండి:\n${CUSTOMER_PLAY_URL}\n\nSee ${shop ? shop + "'s" : "our"} daily offers on the LastPick app. Download from Google Play: ${CUSTOMER_PLAY_URL}`;
 }
-export function ShareCustomerApp() {
+export function ShareCustomerApp({ compact = false }) {
   const { toast, business } = useApp();
   const [poster, setPoster] = useState(false);
   const msg = inviteText(business?.name);
+  // compact (partner Home, Dec 2026): one slim line with three small buttons
+  if (compact) return (
+    <section className="invite-mini" aria-label="Invite your customers">
+      <span className="im-ic" aria-hidden="true"><Icon d="share" size={18} stroke={2.2} /></span>
+      <div className="grow"><b>Invite your customers</b><small>App link on WhatsApp, or a QR at your counter</small></div>
+      <a className="im-b wa" href={`https://wa.me/?text=${encodeURIComponent(msg)}`} target="_blank" rel="noopener noreferrer" aria-label="Invite on WhatsApp"><WaIcon size={18} /></a>
+      <button type="button" className="im-b" onClick={() => setPoster(true)} aria-label="QR poster">▦</button>
+      <button type="button" className="im-b" onClick={() => shareAnywhere(msg, toast, CUSTOMER_PLAY_URL)} aria-label="Share another way"><Icon d="share" size={16} stroke={2.2} /></button>
+      {poster && <QrPoster shop={business?.name} onClose={() => setPoster(false)} />}
+    </section>
+  );
   return (
     <section className="soonbanner invitecard" aria-label="Invite your customers">
       <div className="soon-top">
@@ -948,4 +994,37 @@ export function AtShopNote({ style }) {
       </span></div>
     </div>
   );
+}
+
+// Dec 2026: the guide box at the top of a step. When a partner (or customer) misses something, it says what is
+// wrong in one line and exactly what to do next, in plain words. The field to fix gets a red outline (class "need").
+export function GuideBox({ guide }) {
+  if (!guide) return null;
+  return (
+    <div className="wz-guide" role="alert"><span aria-hidden="true">✋</span>
+      <div><b>{guide.t}</b>{guide.how && <p>{guide.how}</p>}</div></div>
+  );
+}
+// what to do for a sign-up / log-in message, and which box to outline. Unknown messages show alone.
+const SIGNUP_HOWS = [
+  [/already registered/i, "Tap “Already have an account? Log in” at the bottom and log in with this e-mail or number.", ""],
+  [/e-mail or .*mobile/i, "Type the e-mail or the 10-digit mobile number you registered with, then your password.", ""],
+  [/owner's name|enter your name/i, "Type your name in the first box, for example Ramesh.", "su-name"],
+  [/valid e-mail/i, "Type your e-mail, for example ramesh@gmail.com. It needs an @ and no spaces.", "su-email"],
+  [/mobile number|digits/i, "Type your 10-digit WhatsApp number, without +91 or 0. For example 94401 23456.", "su-phone"],
+  [/at least 8/i, "Make a password with 8 or more letters or numbers, for example Ramesh@123. Write it down so you remember it.", "su-pass"],
+  [/don't match/i, "Type the same password again in the “Confirm password” box. Tap 👁 to see what you typed.", "su-pass2"],
+  [/terms/i, "Tap the blue words “Terms”, scroll down to the end, then tap “I'm 18+ and I agree”.", "su-consent"],
+  [/code from your e-mail|6-digit/i, "Open your e-mail app, find the message from LastPick (look in Spam too) and type the 6 numbers in the boxes.", "su-otp"],
+  [/whatsapp message/i, "Tap the green WhatsApp button, send the message as it is, then come back to this app.", ""],
+  [/what you sell/i, "Tap the box that matches your business, for example Food or Beauty.", "su-tiles"],
+  [/photo/i, "Tap “Shop photo” and take a photo of your shop from the front, with your name board in it.", "su-photo"],
+  [/wrong|incorrect|not right|doesn't match our records/i, "Check what you typed. Tap 👁 to see your password. Forgot it? Tap “Forgot password” to make a new one.", ""],
+  [/code/i, "Type the 6 numbers we sent you. No message? Wait a minute, check Spam, or tap “Send again”.", ""],
+  [/no account|not registered|not found/i, "Check the number or e-mail. New here? Tap “Create account” or “Register your business”.", ""],
+];
+export function signupGuide(err) {
+  if (!err) return null;
+  const m = SIGNUP_HOWS.find(([re]) => re.test(err));
+  return { t: err, how: m ? m[1] : "", field: m ? m[2] : "" };
 }

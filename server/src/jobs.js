@@ -15,9 +15,12 @@ import { getSetting } from "./settings.js";
 
 // A repeating offer (up to 7 days, one post) whose day has ended goes on to its next day: scheduled, back live at its
 // daily start time ("start-scheduled" job), ending at the same time. The partner's "End now" ends it for good.
+// Dec 2026: salons are closed on Tuesday, so a salon's repeat offer skips Tuesday (Monday → Wednesday; the day isn't counted)
+const NEXT_DAY = `(interval '1 day' * CASE WHEN category = 'beauty'
+    AND extract(isodow FROM date_trunc('day', ends_at AT TIME ZONE 'Asia/Kolkata') + interval '1 day') = 2 THEN 2 ELSE 1 END)`;
 export const ROLL_REPEATS_SQL = `UPDATE offers SET status = 'scheduled', repeat_left = repeat_left - 1, repeat_day = repeat_day + 1,
-         starts_at = ((date_trunc('day', ends_at AT TIME ZONE 'Asia/Kolkata') + interval '1 day' + make_interval(mins => daily_start_min)) AT TIME ZONE 'Asia/Kolkata'),
-         ends_at   = ((date_trunc('day', ends_at AT TIME ZONE 'Asia/Kolkata') + interval '1 day' + make_interval(mins => daily_end_min)) AT TIME ZONE 'Asia/Kolkata')
+         starts_at = ((date_trunc('day', ends_at AT TIME ZONE 'Asia/Kolkata') + ${NEXT_DAY} + make_interval(mins => daily_start_min)) AT TIME ZONE 'Asia/Kolkata'),
+         ends_at   = ((date_trunc('day', ends_at AT TIME ZONE 'Asia/Kolkata') + ${NEXT_DAY} + make_interval(mins => daily_end_min)) AT TIME ZONE 'Asia/Kolkata')
        WHERE status = 'live' AND ends_at <= now() AND repeat_left > 0 AND daily_start_min IS NOT NULL AND daily_end_min IS NOT NULL`;
 export async function rollRepeats(c = { query: q }) {
   return (await c.query(ROLL_REPEATS_SQL)).rowCount;

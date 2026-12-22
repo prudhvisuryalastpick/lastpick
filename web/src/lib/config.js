@@ -8,7 +8,7 @@ export const SOCIAL = {
 };
 // Shown in the footer of the apps and lastpick.in (lower case on purpose, as the owner asked).
 // From the Udyam Registration Certificate (Ministry of MSME). Shown on the About page.
-export const COMPANY = { owner: "Puluri Prudhvi Surya", enterprise: "DOORMATE ONLINE", unit: "LastPick", type: "Micro enterprise · Services", udyam: "UDYAM-TS-20-0228036", registered: "17 Nov 2026", address: "Villa 9, Thiru Sankalp Villas, beside Aditya Lagoon, Nizampet, Hyderabad, Medchal-Malkajgiri, Telangana 500090" };
+export const COMPANY = { owner: "Puluri Prudhvi Surya", enterprise: "DOORMATE ONLINE", unit: "LastPick", type: "Micro Enterprise · Services", udyam: "UDYAM-TS-20-0228036", registered: "17 Nov 2026", address: "Villa 9, Thiru Sankalp Villas, beside Aditya Lagoon, Nizampet, Hyderabad, Medchal-Malkajgiri, Telangana 500090" };
 // Optional support phone / WhatsApp (shown in Help & support when set at build time).
 export const SUPPORT_PHONE = import.meta.env?.VITE_SUPPORT_PHONE || "";
 export const SUPPORT_WHATSAPP = import.meta.env?.VITE_SUPPORT_WHATSAPP || "";
@@ -64,8 +64,13 @@ export const ADS_PACKS = [{ days: 5, price: 149 }, { days: 15, price: 349 }, { d
 export const ROOMS_TRAVEL = ["stay", "bus"];
 // Other discounts (category "ads", was Local ads) are priced like every shop since Dec 2026
 export const packsForCategory = (cat) => (ROOMS_TRAVEL.includes(cat) ? BUS_PACKS : PLANS.owner.packs);
-export const postsPerDayFor = () => POSTS_PER_DAY;
-export const ADS_POSTS_PER_DAY = 3; // other discounts: 3 a day like everyone
+// Dec 2026: hotels and travel 3 posts a day; every other category 10 a day, 1 photo or video each (same on the server)
+export const SHOP_POSTS_PER_DAY = 10;
+// Dec 2026: My photos (saved photo library) and offer videos wait for their server part; switch on when it's live
+export const MEDIA_LIBRARY_ON = false, OFFER_VIDEOS_ON = false;
+export const postsPerDayFor = (category) => (["stay", "bus"].includes(category) ? POSTS_PER_DAY : SHOP_POSTS_PER_DAY);
+export const onePhotoPost = (category) => category !== "stay";
+export const ADS_POSTS_PER_DAY = SHOP_POSTS_PER_DAY; // other discounts: like every shop
 // LastPick runs only in these states for now (Dec 2026). Telangana pincodes start 50, Andhra Pradesh 51–53.
 export const SERVED_STATES = ["Andhra Pradesh", "Telangana"];
 export const servedPincode = (pin) => /^5[0-3]\d{4}$/.test(String(pin || ""));
@@ -199,7 +204,7 @@ export const REPORT_REASONS = [
 export const TEMPLATES = [
   { label: "Closing-time food", category: "food", emoji: "🍰", title: "Fresh stock before closing, half price", origPrice: 500, price: 250, quantity: "Limited stock", hours: 3 },
   { label: "Meals offer", category: "food", emoji: "🍱", title: "Today's meals at 30% off", origPrice: 200, price: 140, quantity: "40 plates", hours: 4 },
-  { label: "Tonight's rooms", category: "stay", emoji: "🛏️", title: "Rooms available for tonight", origPrice: 3000, price: 1799, quantity: "3 rooms", hours: 8 },
+  { label: "Today's rooms", category: "stay", emoji: "🛏️", title: "Rooms available today", origPrice: 3000, price: 1799, quantity: "3 rooms", hours: 8 },
   { label: "Photo shoot", category: "photography", emoji: "📷", title: "Birthday photo shoot, 30% off", origPrice: 5000, price: 3500, quantity: "per shoot", hours: 6 },
   { label: "Empty bus seats", category: "travel", emoji: "🚌", title: "Seats left on tonight's bus", origPrice: 1200, price: 700, quantity: "5 seats", hours: 6 },
   { label: "Salon slots today", category: "beauty", emoji: "💇", title: "Haircut slots free this evening, 40% off", origPrice: 400, price: 240, quantity: "5 slots", hours: 6 },

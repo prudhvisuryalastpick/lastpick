@@ -9,7 +9,7 @@ import { limit } from "../ratelimit.js";
 import { olderHistoryCsv } from "../history.js";
 import { CHANGE_FIELDS, audit, mapBusiness, mapChangeRequest, mapOffer, mapReview, needConsent, offerSelect, socialLink } from "../shared.js";
 import {
-  POSTING_HOURS, REPEAT_MAX_DAYS, closingTimeIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_MAX, postsPerDay, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
+  POSTING_HOURS, REPEAT_MAX_DAYS, closingTimeIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_MAX, postsPerDay, onePhotoPost, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
 } from "../util.js";
 import { locateShop } from "../geocode.js";
 import { newKey, offerPhotoUrl, saveFile } from "../storage.js";
@@ -79,6 +79,202 @@ const myCategory = async (id) => (await one("SELECT category FROM businesses WHE
 
 // Travel cars without a fixed route: what the price is for
 export const CAR_UNITS = { hire: ["per day", "per km", "per trip", "8 hrs / 80 km", "airport drop"], self: ["per day", "per 12 hours", "per week"] };
+
+// The checks every offer goes through, when it is posted and when it is edited (same rules, same messages).
+// edit: the offer being edited (its category stays; a repeat offer keeps its days and daily start time).
+async function checkOffer(u, b, d, edit = null) {
+  let title = str(d.title, 60); // the app allows 60 letters
+  // An offer is a list of items: name, actual price, offer price (up to 6; Pet care 3). The offer's own price is its best deal.
+  // ";" and ">" are taken out of item names: the one-line History record is "Kaju katli 400>200; Samosa 60>40"
+  const items = Array.isArray(d.items) ? d.items.map((x) => {
+    // shop sale lines (fashion, appliances): what is on sale, type of offer, discount %, brands. Kept with an
+    // actual/offer pair of 100 → (100 − discount) so the % and the History line work like every other offer.
+    if (x?.t && SALE_TYPES[x.t]) {
+      const t = x.t, pct = SALE_TYPES[t].fixed ?? Math.round(Number(x?.d));
+      const it = { n: cleanItemName(x?.n ?? x?.name), t, d: pct, a: 100, p: 100 - pct };
+      const brands = cleanItemName(x?.b ?? "", 120);
+      if (brands) it.b = brands;
+      if (!(pct >= 1 && pct <= 95)) it.p = NaN; // caught below: "enter the discount"
+      return it;
+    }
+    // photo-only item (po): a name and a photo, no prices (checked below: allowed categories, at most 2, photo needed)
+    const it = x?.po === true || x?.photoOnly === true ? { n: cleanItemName(x?.n ?? x?.name), po: true }
+      : { n: cleanItemName(x?.n ?? x?.name), a: Number(x?.a ?? x?.actual), p: Number(x?.p ?? x?.price) };
+    const qty = cleanItemName(x?.q ?? x?.qty ?? "", 30); // optional: "10 plates", "3 rooms", "100 bags"
+    if (qty) it.q = qty;
+    if (x?.ph && (x.ph.card || x.ph.c)) it.ph = { c: x.ph.card ?? x.ph.c, f: x.ph.full ?? x.ph.f }; // checked below
+    return it;
+  }) : [];
+  // Bus tickets: routes instead of items (up to 6): from, to, departure (today or within 24 hours), seats left, prices.
+  // Each is kept as an item too ("Hyderabad to Vijayawada 10:30 PM", actual, offer) so the one-line History works the same.
+  let busEnds = 0;
+  if (Array.isArray(d.routes) && d.routes.length) {
+    if (d.routes.length > BUS_MAX_ROUTES) throw bad(`Add up to ${BUS_MAX_ROUTES} routes`);
+    items.length = 0;
+    for (const x of d.routes) {
+      // Travel also has car trips on a route (20 Dec 2026): v = "car", the car (model or type), and seats or the whole car
+      const car = x?.v === "car" ? cleanItemName(x?.car ?? x?.cm, 40) : "";
+      const whole = !!car && x?.whole === true;
+      const f = cleanItemName(x?.from ?? x?.f, 40), t = cleanItemName(x?.to ?? x?.t, 40), dep = Number(x?.departs ?? x?.d), seats = whole ? 1 : Math.round(Number(x?.seats ?? x?.s));
+      const a = Number(x?.a ?? x?.actual), pr = Number(x?.p ?? x?.price);
+      if (f.length < 2 || t.length < 2) throw bad("Give every route a From and To");
+      if (dep % HALF_HOUR) throw bad(`${f} to ${t}: pick a departure time on the hour or half hour`);
+      if (x?.v === "car" && car.length < 2) throw bad(`${f} to ${t}: which car? (for example Swift Dzire, Innova)`);
+      if (!(dep > Date.now() + 5 * 60000) || dep > closingTimeIST("bus")) throw bad(`${f} to ${t}: the ${car ? "car" : "bus"} must leave today, by 11 PM`);
+      if (!(seats >= 1 && seats <= (car ? 20 : 99))) throw bad(`${f} to ${t}: enter seats left (1 to ${car ? 20 : 99})`);
+      const when = new Date(dep).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }).toUpperCase();
+      items.push({ n: cleanItemName(`${f} to ${t} ${when}${car ? ` (${car})` : ""}`, 60), a, p: pr, f, t, d: dep, s: seats, ...(car ? { v: "car", cm: car, ...(whole ? { wc: true } : {}) } : {}) });
+      busEnds = Math.max(busEnds, dep);
+    }
+    d.endsAt = busEnds; // the offer lasts until its last bus leaves
+  }
+  // Travel: cars with a driver or self-drive, no fixed route (20 Dec 2026): car, price for (per day, per km, ...), prices
+  let carOffer = false;
+  if (Array.isArray(d.cars) && d.cars.length) {
+    if (busEnds) throw bad("Post routes and cars for hire as separate offers");
+    if (d.cars.length > MAX_ITEMS) throw bad(`Add up to ${MAX_ITEMS} cars`);
+    items.length = 0;
+    for (const x of d.cars) {
+      const k = x?.k === "self" ? "self" : "hire";
+      const m = cleanItemName(x?.m ?? x?.car, 40), u = CAR_UNITS[k].includes(x?.u) ? x.u : null, nt = cleanItemName(x?.note ?? x?.nt ?? "", 60);
+      if (m.length < 2) throw bad("Give every car a name (for example Swift Dzire, Innova Crysta)");
+      if (!u) throw bad(`${m}: pick what the price is for (${CAR_UNITS[k].join(", ")})`);
+      items.push({ n: cleanItemName(`${m} ${k === "self" ? "self-drive" : "with driver"} ${u}`, 60), a: Number(x?.a), p: Number(x?.p), k, cm: m, u, ...(nt ? { nt } : {}) });
+    }
+    carOffer = true;
+  }
+  // an older app may still send one price pair without items: it becomes a single item named after the offer
+  if (!items.length && Number(d.origPrice) > 0) items.push({ n: title.replace(/[;>]+/g, " ").slice(0, 60), a: Number(d.origPrice), p: Number(d.price) });
+  if (items.length > MAX_ITEMS) throw bad(`Add up to ${MAX_ITEMS} items an offer`);
+  if (d.category === "stay" && items.length > STAY_MAX_ITEMS) throw bad(`Hotels: add up to ${STAY_MAX_ITEMS} rooms an offer`);
+  if (d.category === "pets" && items.length > PETS_MAX_ITEMS) throw bad(`Pet care: add up to ${PETS_MAX_ITEMS} items an offer`);
+  const photoOnly = items.filter((it) => it.po);
+  if (photoOnly.length) {
+    const cat0 = normCategory(d.category || b.categories?.[0] || b.category || "ads");
+    if (!OFFER_PHOTO_CATEGORIES(cat0)) throw bad("Every item needs an actual price and an offer price");
+    if (photoOnly.length > PHOTO_ONLY_MAX) throw bad(`Up to ${PHOTO_ONLY_MAX} items can be photo only (no price). Add prices to the others.`);
+    const noPic = photoOnly.find((it) => !it.ph);
+    if (noPic) throw bad(`${noPic.n || "An item"}: add a photo, or enter its prices`);
+  }
+  for (const it of items) {
+    if (it.n.length < 2) throw bad("Give every item a name");
+    if (it.po) continue;
+    if (it.t && !(it.p >= 0)) throw bad(`${it.n}: enter the discount (1 to 95%)`);
+    if (!(it.a > 0) || !(it.p >= 0) || !(it.p < it.a) || it.a > 1e9) throw bad(`${it.n}: the offer price must be lower than the actual price`);
+  }
+  const best = items.filter((it) => !it.po).reduce((m, it) => (!m || 1 - it.p / it.a > 1 - m.p / m.a ? it : m), null);
+  // an offer of photo-only items has no prices at all (0 and 0; customers see "Call for price")
+  const allPhoto = items.length > 0 && photoOnly.length === items.length;
+  const origPrice = best ? best.a : allPhoto ? 0 : Number(d.origPrice), price = best ? best.p : allPhoto ? 0 : Number(d.price);
+  // every end time is on the hour or half hour, and nothing runs past today (12 midnight; most shops 11 PM).
+  // An older app may send a length of time ("6 hours"): it is rounded up to the half hour and kept within today.
+  let endsAt = Number(d.endsAt);
+  if (title.length < 3) throw bad("Title is too short");
+  // no offers that trade a discount for a review or rating (on LastPick, Google Maps or anywhere else: Google bans it)
+  const said = [title, str(d.description, 1000), ...items.map((it) => `${it.n || ""} ${it.b || ""}`)].join(" ");
+  if (REVIEW_BAIT.test(said)) throw bad("Offers can't ask for reviews or ratings (on LastPick, Google or anywhere else) in return for a discount or gift. Remove that and post again.");
+  const allowed = b.categories?.length ? b.categories : [b.category || "ads"];
+  // job openings (hiring) are not offered any more
+  if (d.category === "jobs") throw bad("Job openings can't be posted on LastPick any more. Post an offer in your category.");
+  const category = edit ? edit.category : d.category ? normCategory(d.category) : allowed[0];
+  // Food offers say Veg or Non-veg (customers see the mark; the picture comes from the matching set)
+  const foodType = category === "food" ? (["veg", "nonveg"].includes(d.foodType) ? d.foodType : null) : null;
+  if (category === "food" && !foodType) throw bad("Choose Veg or Non-veg for this food offer");
+  if (foodType === "veg" && MEAT_WORDS.test([title, ...items.map((it) => it.n || "")].join(" ")))
+    throw bad("This looks non-veg (chicken, mutton, fish, prawns or egg). Choose Non-veg, or remove those items.");
+  if (category === "pets" && SELLING_PETS.test([title, d.description || "", ...items.map((it) => it.n || "")].join(" ")))
+    throw bad("Selling dogs, cats or any animal is not allowed on LastPick. Post only pet services and products. Posting animals for sale can lead to your account being closed.");
+  if (category === "food" && NOT_FOOD.test([title, ...items.map((it) => it.n || "")].join(" "))) throw bad("Sweets, cakes and ice cream aren't posted under Food. Post them under Bakery or Ice cream.");
+  const hiring = false;
+  // a business posts only in its registered category
+  if (!allowed.includes(category)) throw denied("Your business can post only in its registered category.");
+  if (category === "bus" && !busEnds && !carOffer) throw bad("Add at least one route (from, to, departure time, seats and prices) or a car");
+  if (category !== "bus" && (busEnds || carOffer)) throw bad("Routes and cars are only for Travel offers");
+  // Every category: post 4 AM to 11 PM, ends by 11 PM the same day.
+  const allDay = runs24x7(category);
+  // Other discounts (was Local ads, one ad per plan): since Dec 2026 they post like every shop, 3 a day.
+  const adPlan = null;
+  // Dec 2026: salons are closed on Tuesday (India time): no new salon posts that day
+  if (!edit && category === "beauty" && new Date(Date.now() + 5.5 * 3600000).getUTCDay() === 2) throw precondition("Salons are closed on Tuesday. Please post again tomorrow.");
+  if (!edit && !postingOpen()) throw precondition(`Posting is open from ${POSTING_HOURS.from} AM to 11 PM (India time). Please post again at ${POSTING_HOURS.from} AM.`);
+  if (hiring) {
+    if (!(price > 0) || price > 1e7) throw bad("Enter the pay for this job");
+  } else if (!allPhoto) {
+    // offers and discounts only: the offer price must be lower than the normal price
+    if (!(origPrice > 0) || !(price >= 0) || !(price < origPrice) || origPrice > 1e9) throw bad("Offer price must be lower than the normal price");
+    // the % in the title is always the real discount, worked out from the prices
+    title = fixTitlePercent(title, Math.round((1 - price / origPrice) * 100));
+  }
+  // optional: a festival tag (the partner's choice) and a later start time (goes live from the 5-minute timer)
+  const festival = str(d.festival, 40) || null;
+  // no scheduling: every offer goes live as soon as it is posted
+  if (Number(d.startsAt) > 0) throw bad("Offers go live as soon as you post them. Remove the start time and post again.");
+  const startsAt = 0;
+  if (adPlan) endsAt = adPlan.end.getTime(); // a local ad runs till the plan ends (11:59 PM on its last day)
+  // editing a repeat offer that is waiting for its next day: its times stay as they are (only what it offers changes)
+  else if (edit && edit.status === "scheduled") endsAt = new Date(edit.ends_at).getTime();
+  else {
+    // older hotel apps may still ask for up to 24 hours: their offer simply ends at today's closing time (11 PM)
+    if (endsAt > 0) { endsAt = Math.ceil(endsAt / HALF_HOUR) * HALF_HOUR; if (runs24x7(category) || category === "stay") endsAt = Math.min(endsAt, closingTimeIST(category)); }
+    if (!(endsAt > Date.now()) || endsAt > closingTimeIST(category))
+      throw bad(`Offers are for the same day only: they must end by ${allDay ? "12 midnight" : "11 PM"} (India time)`);
+  }
+  // Item photos (Fashion, Home appliances, Local ads): each item may carry the two references from
+  // POST /api/owner/offer-photo (or from a past offer, for "Post again"). They must be this partner's own files.
+  // The offer card shows the first item's photo; without photos, the category picture as before.
+  let photoThumb = null, photoRef = null;
+  const mine = (ref) => typeof ref === "string" && new RegExp(`^(r2|db):offers/${u.id}/(card|full)-[a-z0-9]+-[0-9a-f]+\\.(webp|jpg)$`).test(ref);
+  const withPhoto = items.filter((it) => it.ph);
+  if (withPhoto.length) {
+    if (!OFFER_PHOTO_CATEGORIES(category)) for (const it of withPhoto) delete it.ph; // other categories: no photos (ignored)
+    else {
+      if (withPhoto.length > OFFER_PHOTOS_MAX) throw bad(`Add up to ${OFFER_PHOTOS_MAX} photos`);
+      if (onePhotoPost(category) && withPhoto.length > 1) throw bad("One photo or video a post. Post the next one as a new post (up to 10 posts a day).");
+      if (category === "pets" && withPhoto.length > PETS_PHOTOS_MAX) throw bad(`Pet care: add up to ${PETS_PHOTOS_MAX} photos an offer`);
+      if (category === "ads" && withPhoto.length > ADS_PHOTOS_MAX) throw bad(`Other discounts: add up to ${ADS_PHOTOS_MAX} photos an offer`);
+      for (const it of withPhoto) if (!mine(it.ph.c) || !mine(it.ph.f)) throw bad(`${it.n}: that photo can't be used. Please add it again.`);
+      photoThumb = withPhoto[0].ph.c; photoRef = withPhoto[0].ph.f;
+    }
+  }
+  const photo = null; // old in-database photos are no longer made
+  // Repeat for up to REPEAT_MAX_DAYS days as one post: today as posted, then each next day from dailyStart (India
+  // time; default: the time it was posted) to the same end time. Only today uses a post; the partner can end it any time.
+  // editing keeps the offer's repeat days and daily start: only today's end time (and so the daily end) can move
+  const repeatDays = edit ? Number(edit.repeat_days || 1) : d.repeatDays == null ? 1 : Number(d.repeatDays);
+  if (!Number.isInteger(repeatDays) || repeatDays < 1 || repeatDays > REPEAT_MAX_DAYS) throw bad(`Repeat an offer for 1 to ${REPEAT_MAX_DAYS} days`);
+  // bus seats and hotel rooms change every day: they post fresh each day (20 Dec 2026)
+  if (repeatDays > 1 && (adPlan || ["rentals", "bus", "stay"].includes(category))) throw bad("Bus tickets and hotel rooms can't repeat: please post them fresh each day");
+  const endMin = Math.round((endsAt - startOfDayIST(endsAt)) / 60000) || 24 * 60;
+  let startMin = null;
+  if (edit) {
+    startMin = edit.daily_start_min ?? null;
+    if (repeatDays > 1 && startMin != null && edit.status === "live" && startMin > endMin - 30) throw bad("Pick an end time at least 30 minutes after the daily start time of this repeat offer");
+  } else if (repeatDays > 1) {
+    startMin = d.dailyStart == null ? Math.floor((Date.now() - startOfDayIST()) / 60000 / 30) * 30 : Number(d.dailyStart);
+    const open = allDay ? 0 : POSTING_HOURS.from * 60;
+    if (!Number.isInteger(startMin) || startMin < open || startMin > endMin - 30) throw bad(`Pick a daily start time from ${allDay ? "12 midnight" : `${POSTING_HOURS.from} AM`}, at least 30 minutes before the offer ends`);
+  }
+
+  return { title, items, category, endsAt, photoThumb, photoRef, hiring, price, origPrice, allPhoto, adPlan, foodType, festival, startsAt, repeatDays, startMin, endMin, photo };
+}
+
+// A partner who may post or edit offers: verified, plan active, contact number and address filled in.
+async function partnerForPosting(u) {
+  const b = await one("SELECT b.*, c.phone FROM businesses b LEFT JOIN business_contacts c ON c.business_id = b.id WHERE b.id = $1", [u.id]);
+  if (!b) throw precondition("Set up your business first");
+  if (["rejected", "suspended"].includes(b.status)) throw denied("Your business is " + b.status);
+  // only trusted partners post: the LastPick team must verify the business first
+  if (b.status !== "verified") {
+    const e = denied("Only verified partners can post. Our team checks every business, usually within 1 working day. We'll let you know when you're verified.");
+    e.code = "not_verified";
+    throw e;
+  }
+  if (!(await planActive(u.id, "owner"))) throw denied("Your plan isn't active right now, so you can't post offers. Contact the LastPick team to continue posting.");
+  if (!b.phone) throw precondition("Add your contact number in Business profile first");
+  if (!b.city || !b.state || !b.pincode) throw precondition("Add your city, state and pincode in Business profile first");
+
+  return b;
+}
 
 export function partnerRoutes(r) {
   // ---------- business profile ----------
@@ -237,181 +433,8 @@ export function partnerRoutes(r) {
     const u = needUser(ctx);
     needConsent(u, "partner");
     const d = ctx.body || {};
-    const b = await one("SELECT b.*, c.phone FROM businesses b LEFT JOIN business_contacts c ON c.business_id = b.id WHERE b.id = $1", [u.id]);
-    if (!b) throw precondition("Set up your business first");
-    if (["rejected", "suspended"].includes(b.status)) throw denied("Your business is " + b.status);
-    // only trusted partners post: the LastPick team must verify the business first
-    if (b.status !== "verified") {
-      const e = denied("Only verified partners can post. Our team checks every business, usually within 1 working day. We'll let you know when you're verified.");
-      e.code = "not_verified";
-      throw e;
-    }
-    if (!(await planActive(u.id, "owner"))) throw denied("Your plan isn't active right now, so you can't post offers. Contact the LastPick team to continue posting.");
-    if (!b.phone) throw precondition("Add your contact number in Business profile first");
-    if (!b.city || !b.state || !b.pincode) throw precondition("Add your city, state and pincode in Business profile first");
-
-    let title = str(d.title, 60); // the app allows 60 letters
-    // An offer is a list of items: name, actual price, offer price (up to 6; Pet care 3). The offer's own price is its best deal.
-    // ";" and ">" are taken out of item names: the one-line History record is "Kaju katli 400>200; Samosa 60>40"
-    const items = Array.isArray(d.items) ? d.items.map((x) => {
-      // shop sale lines (fashion, appliances): what is on sale, type of offer, discount %, brands. Kept with an
-      // actual/offer pair of 100 → (100 − discount) so the % and the History line work like every other offer.
-      if (x?.t && SALE_TYPES[x.t]) {
-        const t = x.t, pct = SALE_TYPES[t].fixed ?? Math.round(Number(x?.d));
-        const it = { n: cleanItemName(x?.n ?? x?.name), t, d: pct, a: 100, p: 100 - pct };
-        const brands = cleanItemName(x?.b ?? "", 120);
-        if (brands) it.b = brands;
-        if (!(pct >= 1 && pct <= 95)) it.p = NaN; // caught below: "enter the discount"
-        return it;
-      }
-      // photo-only item (po): a name and a photo, no prices (checked below: allowed categories, at most 2, photo needed)
-      const it = x?.po === true || x?.photoOnly === true ? { n: cleanItemName(x?.n ?? x?.name), po: true }
-        : { n: cleanItemName(x?.n ?? x?.name), a: Number(x?.a ?? x?.actual), p: Number(x?.p ?? x?.price) };
-      const qty = cleanItemName(x?.q ?? x?.qty ?? "", 30); // optional: "10 plates", "3 rooms", "100 bags"
-      if (qty) it.q = qty;
-      if (x?.ph && (x.ph.card || x.ph.c)) it.ph = { c: x.ph.card ?? x.ph.c, f: x.ph.full ?? x.ph.f }; // checked below
-      return it;
-    }) : [];
-    // Bus tickets: routes instead of items (up to 6): from, to, departure (today or within 24 hours), seats left, prices.
-    // Each is kept as an item too ("Hyderabad to Vijayawada 10:30 PM", actual, offer) so the one-line History works the same.
-    let busEnds = 0;
-    if (Array.isArray(d.routes) && d.routes.length) {
-      if (d.routes.length > BUS_MAX_ROUTES) throw bad(`Add up to ${BUS_MAX_ROUTES} routes`);
-      items.length = 0;
-      for (const x of d.routes) {
-        // Travel also has car trips on a route (20 Dec 2026): v = "car", the car (model or type), and seats or the whole car
-        const car = x?.v === "car" ? cleanItemName(x?.car ?? x?.cm, 40) : "";
-        const whole = !!car && x?.whole === true;
-        const f = cleanItemName(x?.from ?? x?.f, 40), t = cleanItemName(x?.to ?? x?.t, 40), dep = Number(x?.departs ?? x?.d), seats = whole ? 1 : Math.round(Number(x?.seats ?? x?.s));
-        const a = Number(x?.a ?? x?.actual), pr = Number(x?.p ?? x?.price);
-        if (f.length < 2 || t.length < 2) throw bad("Give every route a From and To");
-        if (dep % HALF_HOUR) throw bad(`${f} to ${t}: pick a departure time on the hour or half hour`);
-        if (x?.v === "car" && car.length < 2) throw bad(`${f} to ${t}: which car? (for example Swift Dzire, Innova)`);
-        if (!(dep > Date.now() + 5 * 60000) || dep > closingTimeIST("bus")) throw bad(`${f} to ${t}: the ${car ? "car" : "bus"} must leave today, by 11 PM`);
-        if (!(seats >= 1 && seats <= (car ? 20 : 99))) throw bad(`${f} to ${t}: enter seats left (1 to ${car ? 20 : 99})`);
-        const when = new Date(dep).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }).toUpperCase();
-        items.push({ n: cleanItemName(`${f} to ${t} ${when}${car ? ` (${car})` : ""}`, 60), a, p: pr, f, t, d: dep, s: seats, ...(car ? { v: "car", cm: car, ...(whole ? { wc: true } : {}) } : {}) });
-        busEnds = Math.max(busEnds, dep);
-      }
-      d.endsAt = busEnds; // the offer lasts until its last bus leaves
-    }
-    // Travel: cars with a driver or self-drive, no fixed route (20 Dec 2026): car, price for (per day, per km, ...), prices
-    let carOffer = false;
-    if (Array.isArray(d.cars) && d.cars.length) {
-      if (busEnds) throw bad("Post routes and cars for hire as separate offers");
-      if (d.cars.length > MAX_ITEMS) throw bad(`Add up to ${MAX_ITEMS} cars`);
-      items.length = 0;
-      for (const x of d.cars) {
-        const k = x?.k === "self" ? "self" : "hire";
-        const m = cleanItemName(x?.m ?? x?.car, 40), u = CAR_UNITS[k].includes(x?.u) ? x.u : null, nt = cleanItemName(x?.note ?? x?.nt ?? "", 60);
-        if (m.length < 2) throw bad("Give every car a name (for example Swift Dzire, Innova Crysta)");
-        if (!u) throw bad(`${m}: pick what the price is for (${CAR_UNITS[k].join(", ")})`);
-        items.push({ n: cleanItemName(`${m} ${k === "self" ? "self-drive" : "with driver"} ${u}`, 60), a: Number(x?.a), p: Number(x?.p), k, cm: m, u, ...(nt ? { nt } : {}) });
-      }
-      carOffer = true;
-    }
-    // an older app may still send one price pair without items: it becomes a single item named after the offer
-    if (!items.length && Number(d.origPrice) > 0) items.push({ n: title.replace(/[;>]+/g, " ").slice(0, 60), a: Number(d.origPrice), p: Number(d.price) });
-    if (items.length > MAX_ITEMS) throw bad(`Add up to ${MAX_ITEMS} items an offer`);
-    if (d.category === "stay" && items.length > STAY_MAX_ITEMS) throw bad(`Hotels: add up to ${STAY_MAX_ITEMS} rooms an offer`);
-    if (d.category === "pets" && items.length > PETS_MAX_ITEMS) throw bad(`Pet care: add up to ${PETS_MAX_ITEMS} items an offer`);
-    const photoOnly = items.filter((it) => it.po);
-    if (photoOnly.length) {
-      const cat0 = normCategory(d.category || b.categories?.[0] || b.category || "ads");
-      if (!OFFER_PHOTO_CATEGORIES(cat0)) throw bad("Every item needs an actual price and an offer price");
-      if (photoOnly.length > PHOTO_ONLY_MAX) throw bad(`Up to ${PHOTO_ONLY_MAX} items can be photo only (no price). Add prices to the others.`);
-      const noPic = photoOnly.find((it) => !it.ph);
-      if (noPic) throw bad(`${noPic.n || "An item"}: add a photo, or enter its prices`);
-    }
-    for (const it of items) {
-      if (it.n.length < 2) throw bad("Give every item a name");
-      if (it.po) continue;
-      if (it.t && !(it.p >= 0)) throw bad(`${it.n}: enter the discount (1 to 95%)`);
-      if (!(it.a > 0) || !(it.p >= 0) || !(it.p < it.a) || it.a > 1e9) throw bad(`${it.n}: the offer price must be lower than the actual price`);
-    }
-    const best = items.filter((it) => !it.po).reduce((m, it) => (!m || 1 - it.p / it.a > 1 - m.p / m.a ? it : m), null);
-    // an offer of photo-only items has no prices at all (0 and 0; customers see "Call for price")
-    const allPhoto = items.length > 0 && photoOnly.length === items.length;
-    const origPrice = best ? best.a : allPhoto ? 0 : Number(d.origPrice), price = best ? best.p : allPhoto ? 0 : Number(d.price);
-    // every end time is on the hour or half hour, and nothing runs past today (12 midnight; most shops 11 PM).
-    // An older app may send a length of time ("6 hours"): it is rounded up to the half hour and kept within today.
-    let endsAt = Number(d.endsAt);
-    if (title.length < 3) throw bad("Title is too short");
-    // no offers that trade a discount for a review or rating (on LastPick, Google Maps or anywhere else: Google bans it)
-    const said = [title, str(d.description, 1000), ...items.map((it) => `${it.n || ""} ${it.b || ""}`)].join(" ");
-    if (REVIEW_BAIT.test(said)) throw bad("Offers can't ask for reviews or ratings (on LastPick, Google or anywhere else) in return for a discount or gift. Remove that and post again.");
-    const allowed = b.categories?.length ? b.categories : [b.category || "ads"];
-    // job openings (hiring) are not offered any more
-    if (d.category === "jobs") throw bad("Job openings can't be posted on LastPick any more. Post an offer in your category.");
-    const category = d.category ? normCategory(d.category) : allowed[0];
-    // Food offers say Veg or Non-veg (customers see the mark; the picture comes from the matching set)
-    const foodType = category === "food" ? (["veg", "nonveg"].includes(d.foodType) ? d.foodType : null) : null;
-    if (category === "food" && !foodType) throw bad("Choose Veg or Non-veg for this food offer");
-    if (foodType === "veg" && MEAT_WORDS.test([title, ...items.map((it) => it.n || "")].join(" ")))
-      throw bad("This looks non-veg (chicken, mutton, fish, prawns or egg). Choose Non-veg, or remove those items.");
-    if (category === "pets" && SELLING_PETS.test([title, d.description || "", ...items.map((it) => it.n || "")].join(" ")))
-      throw bad("Selling dogs, cats or any animal is not allowed on LastPick. Post only pet services and products. Posting animals for sale can lead to your account being closed.");
-    if (category === "food" && NOT_FOOD.test([title, ...items.map((it) => it.n || "")].join(" "))) throw bad("Sweets, cakes and ice cream aren't posted under Food. Post them under Bakery or Ice cream.");
-    const hiring = false;
-    // a business posts only in its registered category
-    if (!allowed.includes(category)) throw denied("Your business can post only in its registered category.");
-    if (category === "bus" && !busEnds && !carOffer) throw bad("Add at least one route (from, to, departure time, seats and prices) or a car");
-    if (category !== "bus" && (busEnds || carOffer)) throw bad("Routes and cars are only for Travel offers");
-    // Every category: post 4 AM to 11 PM, ends by 11 PM the same day.
-    const allDay = runs24x7(category);
-    // Other discounts (was Local ads, one ad per plan): since Dec 2026 they post like every shop, 3 a day.
-    const adPlan = null;
-    if (!allDay && !postingOpen()) throw precondition(`Posting is open from ${POSTING_HOURS.from} AM to 11 PM (India time). Please post again at ${POSTING_HOURS.from} AM.`);
-    if (hiring) {
-      if (!(price > 0) || price > 1e7) throw bad("Enter the pay for this job");
-    } else if (!allPhoto) {
-      // offers and discounts only: the offer price must be lower than the normal price
-      if (!(origPrice > 0) || !(price >= 0) || !(price < origPrice) || origPrice > 1e9) throw bad("Offer price must be lower than the normal price");
-      // the % in the title is always the real discount, worked out from the prices
-      title = fixTitlePercent(title, Math.round((1 - price / origPrice) * 100));
-    }
-    // optional: a festival tag (the partner's choice) and a later start time (goes live from the 5-minute timer)
-    const festival = str(d.festival, 40) || null;
-    // no scheduling: every offer goes live as soon as it is posted
-    if (Number(d.startsAt) > 0) throw bad("Offers go live as soon as you post them. Remove the start time and post again.");
-    const startsAt = 0;
-    if (adPlan) endsAt = adPlan.end.getTime(); // a local ad runs till the plan ends (11:59 PM on its last day)
-    else {
-      // older hotel apps may still ask for up to 24 hours: their offer simply ends at today's closing time (11 PM)
-      if (endsAt > 0) { endsAt = Math.ceil(endsAt / HALF_HOUR) * HALF_HOUR; if (runs24x7(category) || category === "stay") endsAt = Math.min(endsAt, closingTimeIST(category)); }
-      if (!(endsAt > Date.now()) || endsAt > closingTimeIST(category))
-        throw bad(`Offers are for the same day only: they must end by ${allDay ? "12 midnight" : "11 PM"} (India time)`);
-    }
-    // Item photos (Fashion, Home appliances, Local ads): each item may carry the two references from
-    // POST /api/owner/offer-photo (or from a past offer, for "Post again"). They must be this partner's own files.
-    // The offer card shows the first item's photo; without photos, the category picture as before.
-    let photoThumb = null, photoRef = null;
-    const mine = (ref) => typeof ref === "string" && new RegExp(`^(r2|db):offers/${u.id}/(card|full)-[a-z0-9]+-[0-9a-f]+\\.(webp|jpg)$`).test(ref);
-    const withPhoto = items.filter((it) => it.ph);
-    if (withPhoto.length) {
-      if (!OFFER_PHOTO_CATEGORIES(category)) for (const it of withPhoto) delete it.ph; // other categories: no photos (ignored)
-      else {
-        if (withPhoto.length > OFFER_PHOTOS_MAX) throw bad(`Add up to ${OFFER_PHOTOS_MAX} photos`);
-        if (category === "pets" && withPhoto.length > PETS_PHOTOS_MAX) throw bad(`Pet care: add up to ${PETS_PHOTOS_MAX} photos an offer`);
-        if (category === "ads" && withPhoto.length > ADS_PHOTOS_MAX) throw bad(`Other discounts: add up to ${ADS_PHOTOS_MAX} photos an offer`);
-        for (const it of withPhoto) if (!mine(it.ph.c) || !mine(it.ph.f)) throw bad(`${it.n}: that photo can't be used. Please add it again.`);
-        photoThumb = withPhoto[0].ph.c; photoRef = withPhoto[0].ph.f;
-      }
-    }
-    const photo = null; // old in-database photos are no longer made
-    // Repeat for up to REPEAT_MAX_DAYS days as one post: today as posted, then each next day from dailyStart (India
-    // time; default: the time it was posted) to the same end time. Only today uses a post; the partner can end it any time.
-    const repeatDays = d.repeatDays == null ? 1 : Number(d.repeatDays);
-    if (!Number.isInteger(repeatDays) || repeatDays < 1 || repeatDays > REPEAT_MAX_DAYS) throw bad(`Repeat an offer for 1 to ${REPEAT_MAX_DAYS} days`);
-    // bus seats and hotel rooms change every day: they post fresh each day (20 Dec 2026)
-    if (repeatDays > 1 && (adPlan || ["rentals", "bus", "stay"].includes(category))) throw bad("Bus tickets and hotel rooms can't repeat: please post them fresh each day");
-    const endMin = Math.round((endsAt - startOfDayIST(endsAt)) / 60000) || 24 * 60;
-    let startMin = null;
-    if (repeatDays > 1) {
-      startMin = d.dailyStart == null ? Math.floor((Date.now() - startOfDayIST()) / 60000 / 30) * 30 : Number(d.dailyStart);
-      const open = allDay ? 0 : POSTING_HOURS.from * 60;
-      if (!Number.isInteger(startMin) || startMin < open || startMin > endMin - 30) throw bad(`Pick a daily start time from ${allDay ? "12 midnight" : `${POSTING_HOURS.from} AM`}, at least 30 minutes before the offer ends`);
-    }
+    const b = await partnerForPosting(u);
+    const { title, items, category, endsAt, photoThumb, photoRef, hiring, price, origPrice, allPhoto, adPlan, foodType, festival, startsAt, repeatDays, startMin, endMin, photo } = await checkOffer(u, b, d);
 
     await limit(u.id, "offer", 30, 86400);
     const result = await tx(async (c) => {
@@ -424,7 +447,7 @@ export function partnerRoutes(r) {
       const perDay = postsPerDay(category);
       if (adPlan && (await c.query("SELECT 1 FROM offers WHERE owner_id = $1 AND category = 'ads' AND status = 'live' AND ends_at > now()", [u.id])).rowCount)
         throw precondition("Your ad is already live. You can post a new ad when your plan ends.");
-      if (!adPlan && today >= perDay) throw precondition(`You can post ${perDay === 1 ? "1 ad" : `${perDay} offers`} a day. Your posts reset at 12 midnight${runs24x7(category) ? "" : "; posting opens at 4 AM"}.`);
+      if (!adPlan && today >= perDay) throw precondition(`You can post ${perDay === 1 ? "1 ad" : `${perDay} offers`} a day. Your posts reset at 12 midnight; posting opens at 4 AM.`);
       const { rows } = await c.query(
         `INSERT INTO offers (owner_id, title, description, category, emoji, photo_thumb, has_photo, orig_price, price, quantity, ends_at, flags, items, festival, starts_at, status, photo_ref, repeat_days, repeat_left, daily_start_min, daily_end_min)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21) RETURNING id`,
@@ -440,6 +463,46 @@ export function partnerRoutes(r) {
     // the posting rules pop-up (unlawful posts: partnership cancelled, legal action) was shown and accepted
     audit("offer_created", u.id, { offerId: result.id, category, rulesAccepted: d.rulesAccepted === true, rulesVersion: str(d.rulesVersion, 20) || null });
     return { ...result, visible: b.status === "verified", scheduled: !!startsAt };
+  });
+
+  // Edit a live offer, or a repeat offer waiting for its next day (Dec 2026): a wrong photo, price, item or end time can be
+  // fixed without ending it. Same checks as posting; doesn't use a post; the category, repeat days and daily start stay.
+  // A repeat offer can be edited on any of its days, and the change carries on to the days after.
+  r.put("/api/owner/offers/:id", async (ctx) => {
+    const u = needUser(ctx);
+    needConsent(u, "partner");
+    needUuid(ctx.params.id, "offer");
+    const id = ctx.params.id;
+    const b = await partnerForPosting(u);
+    const o = await one(`SELECT id, category, status, ends_at, flags, repeat_days, daily_start_min, daily_end_min,
+        (edited_on = (now() AT TIME ZONE 'Asia/Kolkata')::date) AS edited_today FROM offers WHERE id = $1 AND owner_id = $2`, [id, u.id]);
+    if (!o) throw notFound("Offer not found");
+    if (!["live", "scheduled"].includes(o.status) || new Date(o.ends_at) <= new Date())
+      throw precondition("This offer has ended, so it can't be edited. Use Post again in History to post it fresh.");
+    const d = { ...(ctx.body || {}), category: o.category };
+    const c = await checkOffer(u, b, d, o);
+    // Dec 2026: one edit a day per post (a repeat offer: once on each of its days). A refused edit doesn't count.
+    if (o.edited_today) throw precondition(Number(o.repeat_days || 1) > 1
+      ? "You've already edited this offer today. You can edit it again tomorrow, or make a new post."
+      : "This offer was already edited once. To show something new, make a new post.");
+    await limit(u.id, "offerEdit", 30, 86400);
+    // flags worked out from the offer are set again; any other flag on it (for example from the LastPick team) stays
+    const own = ["very-high-discount", "veg", "nonveg", "plan-ad"];
+    const flags = [...(o.flags || []).filter((x) => !own.includes(x)), ...(!c.allPhoto && 1 - c.price / c.origPrice >= 0.9 ? ["very-high-discount"] : []), ...(c.foodType ? [c.foodType] : [])];
+    const dailyEnd = Number(o.repeat_days || 1) > 1 ? (o.status === "live" ? c.endMin : o.daily_end_min) : null;
+    const r2 = await q(
+      `UPDATE offers SET title = $3, description = $4, photo_thumb = $5, has_photo = $6, orig_price = $7, price = $8, quantity = $9,
+              ends_at = $10, flags = $11, items = $12, festival = $13, photo_ref = $14, daily_end_min = $15,
+              edited_on = (now() AT TIME ZONE 'Asia/Kolkata')::date
+        WHERE id = $1 AND owner_id = $2 AND status IN ('live', 'scheduled')
+          AND edited_on IS DISTINCT FROM (now() AT TIME ZONE 'Asia/Kolkata')::date RETURNING id`,
+      [id, u.id, c.title, str(d.description, 1000), c.photoThumb, !!c.photoRef, c.origPrice, c.price, str(d.quantity, 60),
+        new Date(c.endsAt), flags, JSON.stringify(c.items), c.festival, c.photoRef, dailyEnd]);
+    if (!r2.rowCount) throw precondition("This offer can't be edited now: it has ended, or it was already edited today.");
+    clearCache("feed:"); clearCache("cities:");
+    await saveMyItems(u.id, c.items.map((x) => x.n), c.category).catch(() => {});
+    audit("offer_edited", u.id, { offerId: id, category: c.category });
+    return { ok: true, id };
   });
 
   // Bus tickets: update seats left on a live offer as tickets sell (0 = sold out). Free: doesn't use a post.

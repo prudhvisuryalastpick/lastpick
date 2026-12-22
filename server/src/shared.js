@@ -29,7 +29,7 @@ export const visibleSql = (free) => `(o.status = 'live' AND o.ends_at > now() AN
 
 export const offerSelect = (free) => `
   o.id, o.owner_id, o.title, o.description, o.category, o.emoji, o.photo_thumb, (o.photo_ref IS NOT NULL) AS has_photo,
-  o.orig_price::float8 AS orig_price, o.price::float8 AS price, o.quantity, o.items, o.ends_at, o.status, o.views, o.created_at, o.festival, o.starts_at, o.flags, o.repeat_days, o.repeat_left, o.repeat_day,
+  o.orig_price::float8 AS orig_price, o.price::float8 AS price, o.quantity, o.items, o.ends_at, o.status, o.views, o.created_at, o.festival, o.starts_at, o.flags, o.repeat_days, o.repeat_left, o.repeat_day, (o.edited_on = (now() AT TIME ZONE 'Asia/Kolkata')::date) AS edited_today,
   b.name AS b_name, b.area AS b_area, b.address AS b_address, b.city AS b_city, b.state AS b_state, b.city_key AS b_city_key, b.pincode AS b_pincode,
   b.lat AS b_lat, b.lng AS b_lng, b.rating_avg::float8 AS b_rating_avg, b.rating_count AS b_rating_count,
   b.instagram AS b_instagram, b.youtube AS b_youtube, b.hide_phone AS b_hide_phone,
@@ -52,6 +52,7 @@ export const mapOffer = (r) => ({
   festival: r.festival || null, startsAt: r.starts_at ? ms(r.starts_at) : null,
   // a repeating offer (up to 7 days, one post): day = today's day number, of days
   repeat: r.repeat_days > 1 ? { days: r.repeat_days, day: r.repeat_day, left: r.repeat_left } : null,
+  editedToday: !!r.edited_today, // one edit a day per post (Dec 2026)
 });
 
 // Small copy of an offer kept with a customer's contact history (survives the offer being archived).

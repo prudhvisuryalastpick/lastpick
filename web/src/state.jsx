@@ -340,7 +340,9 @@ export function AppProvider({ children }) {
     return () => { alive = false; clearTimeout(t); };
   }, [location.exact, location.lat, location.lng, mapsOn]);
 
-  useEffect(() => { if (!toastMsg) return; const t = setTimeout(() => setToastMsg(""), 2600); return () => clearTimeout(t); }, [toastMsg]);
+  // toast("text") is a short message at the bottom; toast({ fail: "text" }) is a problem: a ✋ guide box at the top of
+  // the screen that stays until OK is tapped (or 12 seconds), so a partner can read it slowly (Dec 2026)
+  useEffect(() => { if (!toastMsg) return; const t = setTimeout(() => setToastMsg(""), toastMsg?.fail ? 12000 : 2600); return () => clearTimeout(t); }, [toastMsg]);
 
   const setMode = (m) => { setModeState(m); try { localStorage.setItem("lastpick-mode", m); } catch { /* ignore */ } };
 
@@ -361,7 +363,10 @@ export function AppProvider({ children }) {
   return (
     <Ctx.Provider value={value}>
       {children}
-      {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
+      {toastMsg?.fail ? <div className="failtop" role="alert"><span aria-hidden="true">✋</span><div><b>{toastMsg.fail}</b>
+          <p>Check it and try again. Still stuck? Tap the <b>?</b> button for help.</p></div>
+          <button type="button" onClick={() => setToastMsg("")}>OK</button></div>
+        : toastMsg && <div className="toast" role="status">{toastMsg}</div>}
     </Ctx.Provider>
   );
 }

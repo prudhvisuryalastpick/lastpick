@@ -22,7 +22,7 @@ export function BoostSheet({ offer, onClose, onDone }) {
       const b = await api.boostOffer(offer.id, hours);
       toast(b.status === "active" ? "Boosted! Your offer is featured now" : "Boost requested. It starts when we confirm your payment.");
       onDone?.(); onClose();
-    } catch (e) { toast(errText(e)); setBusy(false); }
+    } catch (e) { toast({ fail: errText(e) }); setBusy(false); }
   };
   return (
     <Sheet onClose={onClose}>
@@ -78,15 +78,15 @@ export function AdminRevenue({ toast }) {
   useEffect(() => { load(); }, []);
   const decide = async (b, action) => {
     try { await api.decideBoost(b.id, action, action === "approve" ? "Payment confirmed" : "Not paid"); toast(action === "approve" ? "Boost is live" : "Boost rejected"); load(); }
-    catch (e) { toast(errText(e)); }
+    catch (e) { toast({ fail: errText(e) }); }
   };
   const create = async (e) => {
     e.preventDefault(); setBusy(true);
     try { await api.createBanner({ ...form, days: Number(form.days), price: Number(form.price), offerId: form.offerId.trim() || null }); toast("Banner is live"); setForm({ ...form, title: "", subtitle: "", advertiser: "", offerId: "" }); load(); }
-    catch (x) { toast(errText(x)); }
+    catch (x) { toast({ fail: errText(x) }); }
     setBusy(false);
   };
-  const stop = async (b) => { try { await api.stopBanner(b.id); toast("Banner stopped"); load(); } catch (e) { toast(errText(e)); } };
+  const stop = async (b) => { try { await api.stopBanner(b.id); toast("Banner stopped"); load(); } catch (e) { toast({ fail: errText(e) }); } };
   if (err) return <Empty icon="⛔" title="Couldn't load revenue">{err}</Empty>;
   if (!rev) return <Spinner />;
   const s = rev.subscriptions;

@@ -18,8 +18,12 @@ export const BUS_POSTS_PER_DAY = 3, BUS_MAX_ROUTES = 6, STAY_MAX_ITEMS = 6, PETS
 // Photo-only items: in every category that takes photos, up to 2 of an offer's items may be just a photo (a menu card,
 // price list or product photo) with no prices; an offer can be only photos.
 export const PHOTO_ONLY_MAX = 6; // 20 Dec 2026: an offer is up to 6 photos, prices written on the photos
-export const ADS_POSTS_PER_DAY = 3; // Other discounts (was Local ads): same as every shop
-export const postsPerDay = () => POSTS_PER_DAY;
+// Dec 2026: hotels and travel keep 3 posts a day (POSTS_PER_DAY); every other category posts 10 a day, 1 photo or video each
+export const SHOP_POSTS_PER_DAY = 10;
+export const ADS_POSTS_PER_DAY = SHOP_POSTS_PER_DAY; // Other discounts: like every shop
+export const postsPerDay = (category) => (["stay", "bus"].includes(category) ? POSTS_PER_DAY : SHOP_POSTS_PER_DAY);
+// one photo or video a post, except hotels (rooms keep up to 6)
+export const onePhotoPost = (category) => category !== "stay";
 // Every offer must be completed within 24 hours: LastPick is only for same-day offers and discounts.
 export const MAX_OFFER_MS = DAY;
 export const CONSENT_VERSION = "2026-12-18";

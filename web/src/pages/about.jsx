@@ -116,9 +116,8 @@ export function About() {
         <div className="arow first"><span>Udyam reg. no.</span><b className="udyam">{COMPANY.udyam}</b></div>
         {rows.map(([k, v]) => <div key={k} className="arow"><span>{k}</span><span>{v}</span></div>)}
         <div className="arow"><span>Support e-mail</span><a className="link" href={"mailto:" + SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a></div>
-        <div className="arow"><span>Trademark</span><span>{APP_NAME}™ and the LP logo: application no. {TRADEMARK.appNo} (Class {TRADEMARK.cls}), filed {TRADEMARK.filed}</span></div>
+        <div className="arow"><span>Trademark</span><span>{APP_NAME}™ and the LP logo, trademarks of {TRADEMARK.owner}: application no. {TRADEMARK.appNo} (Class {TRADEMARK.cls}), filed {TRADEMARK.filed}</span></div>
       </div>
-      <p className="muted small" style={{ margin: "12px 4px" }}>{APP_NAME}™ and the LP logo are trademarks of {TRADEMARK.owner}. Trademark application no. {TRADEMARK.appNo}.</p>
     </div>
   );
 }

@@ -2,7 +2,7 @@
 // Used automatically when VITE_FIREBASE_API_KEY is not set. No real payments happen here.
 import { compressPhoto } from "../lib/image.js";
 import { loginClock } from "../lib/activity.js";
-import { CONSENT_VERSION, cityKey, fixTitlePercent, runs24x7 } from "../lib/config.js";
+import { CONSENT_VERSION, cityKey, fixTitlePercent, onePhotoPost, postsPerDayFor, runs24x7 } from "../lib/config.js";
 import { distanceKm, indianPhone } from "../lib/format.js";
 const REVIEW_TAGS = ["Genuine offer", "Picked up the call", "Same price as shown", "Polite", "Clean place", "Quick service"];
 
@@ -57,7 +57,7 @@ function seed() {
   }));
   biz.push({ id: "b99", ownerId: "o9", name: "New Mobile World", category: "appliances", about: "", address: "SP Road", area: "SP Road", city: "Bengaluru", state: "Karnataka", cityKey: "bengaluru", pincode: "560002", lat: 12.968, lng: 77.58, status: "pending", statusNote: "", reportCount: 0, createdAt: n - 2 * H, phone: indianPhone("9988776655"), whatsapp: true });
   biz.push({ id: "b98", ownerId: "o13", name: "Quick Deals Hyd", category: "appliances", about: "", address: "Ameerpet", area: "Ameerpet", city: "Hyderabad", state: "Telangana", cityKey: "hyderabad", pincode: "500016", lat: 17.4375, lng: 78.4482, status: "pending", statusNote: "", reportCount: 0, createdAt: n - 5 * H, phone: indianPhone("9849012345"), whatsapp: true });
-  const subs = ["u-own", "o2", "o3", "o4", "o5", "o6", "o7", "o8", "o10", "o11", "o12", "o14", "o15", "o16", "o17", "o18", "o19", "o20", "o21", "o22"].map((u) => ({ userId: u, plan: "owner", status: "active", currentPeriodEnd: n + 20 * D, provider: "demo" }));
+  const subs = ["o2", "o3", "o4", "o5", "o6", "o7", "o8", "o10", "o11", "o12", "o14", "o15", "o16", "o17", "o18", "o19", "o20", "o21", "o22"].map((u) => ({ userId: u, plan: "owner", status: "active", currentPeriodEnd: n + 20 * D, provider: "demo" }));
   const o = (b, category, emoji, title, description, origPrice, price, quantity, endsIn, views) => ({
     id: rid(), businessId: b, title, description, category, emoji, photoUrl: null, origPrice, price, quantity,
     endsAt: Math.min(n + endsIn, tonight() - 60000), status: "live", views, createdAt: n - 26 * H,
@@ -87,7 +87,6 @@ function seed() {
     o("b16", "shops", "🥬", "Fresh vegetables 30% off till closing", "Today's stock of vegetables and fruits.", 300, 210, "Today's stock", 8 * H, 73),
     o("b16", "shops", "🍚", "Rice + dal + oil combo, 20% off today", "5 kg rice, 1 kg toor dal, 1 L oil.", 900, 720, "25 combos", 12 * H, 58),
     // job openings at the partner's own shop (local ads, shown within 10 km)
-    o("b1", "jobs", "📣", "Bakery helper needed, 7 AM – 3 PM", "Packing and counter work at Sunrise Bakery. Food and weekly off.", 12000, 12000, "Pay per month", 3 * H, 91),
     o("b16", "jobs", "🛵", "Delivery person with own bike", "Home delivery within 3 km of Indiranagar Kirana Stores. Fuel paid.", 15000, 15000, "Pay per month", 4 * H, 66),
   ];
   const leads = [
@@ -124,14 +123,15 @@ function seed() {
     { userId: "x2", plan: "customer", status: "active", months: 1, currentPeriodEnd: n + 25 * D, provider: "manual" });
   const sales = [["o2", "owner", 1, 499], ["o5", "owner", 1, 499], ["x1", "customer", 1, 99], ["x2", "customer", 1, 99]]
     .map(([userId, plan, months, amount], i) => ({ userId, plan, months, amount, createdAt: n - (i + 1) * H }));
-  return { v: 11, sales, config: { freeMode: false }, session: null, users, businesses: biz, subs, offers, leads, contacts, reports: [], photos: {}, archive, reviews, grievances: [], consentLog: [], support, boosts, banners };
+  { const sb = biz.find((b) => b.ownerId === "u-own"); if (sb) sb.trialEndsAt = n + 20 * D; } // the sample shop is in its free month, like partners today
+  return { v: 12, sales, config: { freeMode: false }, session: null, users, businesses: biz, subs, offers, leads, contacts, reports: [], photos: {}, archive, reviews, grievances: [], consentLog: [], support, boosts, banners };
 }
 
 function load() {
   let db;
   try { db = JSON.parse(localStorage.getItem(KEY) || "null"); } catch { db = null; }
   // reseed when empty or when every demo offer has expired
-  if (!db || db.v !== 11 || !db.offers.some((o) => o.status === "live" && o.endsAt > Date.now())) {
+  if (!db || db.v !== 12 || !db.offers.some((o) => o.status === "live" && o.endsAt > Date.now())) {
     const fresh = seed();
     if (db?.session) fresh.session = db.session;
     db = fresh;
@@ -187,6 +187,8 @@ const demoSocial = (kind, v) => {
   return m ? `https://youtube.com/${m[1]}` : null;
 };
 const boostLive = (db, id) => (db.boosts || []).some((x) => x.offerId === id && x.status === "active" && x.endsAt > Date.now());
+// the India-time day, "2026-12-22" (one edit a day per post)
+const istDay = (t = Date.now()) => new Date(t + 5.5 * 3600000).toISOString().slice(0, 10);
 const withBiz = (db, o) => ({ ...o, featured: boostLive(db, o.id), business: pub(db.businesses.find((b) => b.id === o.businessId)) });
 let lastSession = (() => { try { return JSON.parse(localStorage.getItem(KEY) || "null")?.session || null; } catch { return null; } })(); // the clock restarts only when the login changes
 const emit = () => { const s = load().session || null; if (s !== lastSession) { lastSession = s; loginClock(!!s); } listeners.forEach((cb) => cb()); };
@@ -498,6 +500,33 @@ export const api = {
     const db = load(); const o = db.offers.find((x) => x.id === id);
     return o ? withBiz(db, o) : null;
   },
+  // My photos (demo): saved product photos, up to 30; the pictures are kept as data URLs in this browser
+  async myPhotos() {
+    const db = load(); const u = me(db);
+    return (db.myPhotos || []).filter((x) => x.ownerId === u.id).sort((a, b) => b.createdAt - a.createdAt).map(({ id, name, card, full, cardUrl }) => ({ id, name, card, full, cardUrl }));
+  },
+  async addMyPhoto(p) {
+    await wait();
+    const db = load(); const u = me(db);
+    db.myPhotos = db.myPhotos || [];
+    if (db.myPhotos.filter((x) => x.ownerId === u.id).length >= 30) throw new Error("You can save up to 30 photos. Delete one first.");
+    const have = db.myPhotos.find((x) => x.ownerId === u.id && x.card === p.card);
+    if (have) return have;
+    const it = { id: rid(), ownerId: u.id, name: String(p.name || "").trim().slice(0, 40), card: p.card, full: p.full, cardUrl: window.__demoPhotos?.[p.card] || p.cardUrl || "", createdAt: Date.now() };
+    db.myPhotos.push(it); save(db);
+    return it;
+  },
+  async updateMyPhoto(id, p) {
+    await wait();
+    const db = load(); const u = me(db);
+    const it = (db.myPhotos || []).find((x) => x.id === id && x.ownerId === u.id);
+    if (!it) throw new Error("Photo not found");
+    if (p.name != null) it.name = String(p.name).trim().slice(0, 40);
+    if (p.card && p.full) { it.card = p.card; it.full = p.full; it.cardUrl = window.__demoPhotos?.[p.card] || p.cardUrl || it.cardUrl; }
+    save(db);
+    return it;
+  },
+  async removeMyPhoto(id) { const db = load(); const u = me(db); db.myPhotos = (db.myPhotos || []).filter((x) => !(x.id === id && x.ownerId === u.id)); save(db); },
   async myItems() {
     const db = load(); const u = me(db);
     return (db.myItems || []).filter((x) => x.ownerId === u.id).sort((a, b) => b.createdAt - a.createdAt).map(({ id, name }) => ({ id, name }));
@@ -522,7 +551,7 @@ export const api = {
   async myOffers() {
     const db = load(); const u = me(db);
     const b = db.businesses.find((x) => x.ownerId === u.id);
-    return b ? db.offers.filter((o) => o.businessId === b.id).sort((a, c) => c.createdAt - a.createdAt).map((o) => withBiz(db, o)) : [];
+    return b ? db.offers.filter((o) => o.businessId === b.id).sort((a, c) => c.createdAt - a.createdAt).map((o) => ({ ...withBiz(db, o), editedToday: o.editedOn === istDay() })) : [];
   },
   async uploadOfferPhoto(p) {
     await new Promise((r) => setTimeout(r, 900)); // like a real upload
@@ -541,7 +570,8 @@ export const api = {
     if (o.category !== "jobs" && !allowed.includes(o.category)) throw new Error("Your business can post only in its registered category. Every business can also post a job opening.");
     const allDay = runs24x7(o.category);
     const h = (Date.now() + 5.5 * H) % D / H;
-    if (!allDay && !(h >= 4 && h < 23)) throw new Error("Posting is open from 4 AM to 11 PM (India time).");
+    if (!(h >= 4 && h < 23)) throw new Error("Posting is open from 4 AM to 11 PM (India time)."); // hotels too
+    if (o.category === "beauty" && new Date(Date.now() + 5.5 * H).getUTCDay() === 2) throw new Error("Salons are closed on Tuesday. Please post again tomorrow.");
     // an offer is a list of items: its prices are the best item's (like the real server)
     // bus routes become items (from, to, departure, seats, prices), like the real server; the offer ends at the last bus
     if (Array.isArray(o.routes) && o.routes.length) {
@@ -568,16 +598,46 @@ export const api = {
     if (o.endsAt > latest) throw new Error(allDay ? "Offers are for the same day only: they must end by 12 midnight (India time)" : "Offers are for the same day only: they must end by 11 PM (India time)");
     if (!b.city || !b.state || !b.pincode) throw new Error("Add your city, state and pincode in Business profile first");
     const dayStart = Math.floor((Date.now() + 5.5 * H) / D) * D - 5.5 * H;
-    if (db.offers.filter((x) => x.businessId === b.id && x.createdAt >= dayStart).length >= 3) throw new Error("You can post 3 offers a day. You can post again after midnight.");
+    { const per = postsPerDayFor(o.category); if (db.offers.filter((x) => x.businessId === b.id && x.createdAt >= dayStart).length >= per) throw new Error(`You can post ${per} offers a day. You can post again after midnight.`); }
+    if (onePhotoPost(o.category) && (o.items || []).filter((x) => x.ph).length > 1) throw new Error("One photo or video a post. Post the next one as a new post (up to 10 posts a day).");
     const id = rid();
     // item photos (demo): the uploaded pictures are kept in memory; the offer stores their data URLs
-    const demoItems = (o.items || []).map((it) => { if (!it.ph) return it; const { ph, ...rest } = it; return { ...rest, img: window.__demoPhotos?.[ph.card], imgFull: window.__demoPhotos?.[ph.full], ph: { ...ph, cardUrl: window.__demoPhotos?.[ph.card] } }; });
+    const demoItems = (o.items || []).map((it) => { if (!it.ph) return it; const { ph, ...rest } = it; return { ...rest, ...(it.vd?.k === "up" ? { vd: { ...it.vd, url: window.__demoVideos?.[it.vd.u] } } : {}), img: window.__demoPhotos?.[ph.card], imgFull: window.__demoPhotos?.[ph.full], ph: { ...ph, cardUrl: window.__demoPhotos?.[ph.card] } }; });
     const firstPh = (o.items || []).find((it) => it.ph)?.ph;
     db.offers.push({ id, businessId: b.id, foodType: o.foodType || null, title: o.title, description: o.description, category: o.category, emoji: o.emoji, photoUrl: firstPh ? window.__demoPhotos?.[firstPh.card] || null : null,
       hasPhoto: !!firstPh, items: demoItems, origPrice: o.origPrice, price: o.price, quantity: o.quantity, endsAt: o.endsAt, status: "live", views: 0, createdAt: Date.now(), repeat: o.repeatDays > 1 ? { days: o.repeatDays, day: 1, left: o.repeatDays - 1 } : null,
       flags: o.category !== "jobs" && !allPhotoItems && 1 - o.price / o.origPrice >= 0.9 ? ["very-high-discount"] : [] });
     if (firstPh && window.__demoPhotos?.[firstPh.full]) { db.photos = db.photos || {}; db.photos[id] = window.__demoPhotos[firstPh.full]; }
     save(db);
+  },
+  // edit (demo): same as the real server in short: the offer keeps its id, views, category and repeat days
+  async updateOffer(id, o) {
+    await wait();
+    const db = load(); const u = me(db);
+    const b = db.businesses.find((x) => x.ownerId === u.id);
+    const old = db.offers.find((x) => x.id === id && x.businessId === b?.id);
+    if (!old || !["live", "scheduled"].includes(old.status) || old.endsAt <= Date.now()) throw new Error("This offer has ended, so it can't be edited. Use Post again in History to post it fresh.");
+    const today = istDay();
+    if (old.editedOn === today) throw new Error(old.repeat ? "You've already edited this offer today. You can edit it again tomorrow, or make a new post." : "This offer was already edited once. To show something new, make a new post.");
+    const its = Array.isArray(o.items) ? o.items.filter((x) => x.a > 0 && x.p >= 0 && x.p < x.a) : [];
+    const best = its.length ? its.reduce((m, x) => (1 - x.p / x.a > 1 - m.p / m.a ? x : m)) : null;
+    const allPhotoItems = Array.isArray(o.items) && o.items.length > 0 && o.items.every((x) => x.po);
+    if (!allPhotoItems && best && !(best.p < best.a)) throw new Error("Offer price must be lower than the normal price");
+    const demoItems = (o.items || old.items || []).map((it) => { if (!it.ph) return it; const { ph, ...rest } = it; if (it.vd?.k === "up") rest.vd = { ...it.vd, url: window.__demoVideos?.[it.vd.u] }; const url = window.__demoPhotos?.[ph.card] || it.img || ph.cardUrl; return { ...rest, img: url, imgFull: window.__demoPhotos?.[ph.full] || url, ph: { ...ph, cardUrl: url } }; });
+    const firstPh = demoItems.find((it) => it.ph);
+    Object.assign(old, { title: best ? fixTitlePercent(o.title, Math.round((1 - best.p / best.a) * 100)) : o.title, items: demoItems, origPrice: allPhotoItems ? 0 : best?.a ?? old.origPrice, price: allPhotoItems ? 0 : best?.p ?? old.price,
+      photoUrl: firstPh?.img || null, hasPhoto: !!firstPh, foodType: o.foodType || old.foodType || null, festival: o.festival || null,
+      ...(old.status === "live" && o.endsAt ? { endsAt: o.endsAt } : {}), editedOn: today });
+    save(db);
+    return { ok: true, id };
+  },
+  // offer video (demo): kept in this browser tab only
+  async uploadOfferVideo(blob) {
+    await wait();
+    const ref = "db:videos/demo/vid-" + rid();
+    window.__demoVideos = window.__demoVideos || {};
+    window.__demoVideos[ref] = URL.createObjectURL(blob);
+    return { ref, url: window.__demoVideos[ref] };
   },
   async endOffer(id) { const db = load(); const o = db.offers.find((x) => x.id === id); if (o && o.status === "live") o.status = "ended"; save(db); },
   // ---- revenue: boosted offers, sponsored banners, admin revenue page

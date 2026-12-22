@@ -131,7 +131,7 @@ function ReportReviewSheet({ review, onClose }) {
   const send = async () => {
     setBusy(true);
     try { await api.reportReview(review.id, reason, details.trim()); toast("Thanks. Our team will check this review."); onClose(); }
-    catch (e) { toast(errText(e)); setBusy(false); }
+    catch (e) { toast({ fail: errText(e) }); setBusy(false); }
   };
   return (
     <Sheet onClose={onClose}>
@@ -153,7 +153,7 @@ export function OwnerReviews() {
   const load = () => api.ownerReviews().then(setList).catch(() => setList([]));
   useEffect(() => { load(); }, []);
   const reply = async (r) => {
-    try { await api.replyReview(r.id, (draft[r.id] ?? "").trim()); toast("Reply saved"); setDraft({ ...draft, [r.id]: undefined }); load(); } catch (e) { toast(errText(e)); }
+    try { await api.replyReview(r.id, (draft[r.id] ?? "").trim()); toast("Reply saved"); setDraft({ ...draft, [r.id]: undefined }); load(); } catch (e) { toast({ fail: errText(e) }); }
   };
   const pub = (list || []).filter((r) => r.status === "published");
   const avg = pub.length ? pub.reduce((n, r) => n + r.rating, 0) / pub.length : 0;

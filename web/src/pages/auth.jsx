@@ -4,7 +4,7 @@ import { Brand } from "../lib/brand.jsx";
 import { useEffect, useRef, useState } from "react";
 import { api, isLive } from "../api/index.js";
 import { DEMO_ACCOUNTS } from "../api/index.js";
-import { Sheet, SocialLinks, Spinner } from "../components.jsx";
+import { GuideBox, Sheet, SocialLinks, Spinner, signupGuide } from "../components.jsx";
 import { Eye, SignUp } from "./signup.jsx";
 import { CATEGORIES, APP_NAME, IS_ADMIN_APP, IS_NATIVE, IS_OWNER_APP, IS_SUPPORT_APP, OTP_LOGIN, PLANS, SUPPORT_EMAIL } from "../lib/config.js";
 import { errText, indianPhone, mobileProblem, prettyPhone, rupee, typePhone, validPhone } from "../lib/format.js";
@@ -273,6 +273,7 @@ export function Login({ next = "/", start }) {
         </span>}
       </div>
       <Brand style={{ marginTop: 16 }} />
+      {step !== "signup" && <div style={{ marginTop: 14 }}><GuideBox guide={signupGuide(err)} /></div>}
 
       {step === "enter" && <>
         <h1>{IS_OWNER_APP ? "LastPick Partner" : `Welcome to ${APP_NAME}`}</h1>
@@ -293,7 +294,6 @@ export function Login({ next = "/", start }) {
               <input id="otp-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" /></div>
             <div className="note">We'll e-mail you a 6-digit code.</div>
           </>}
-          {err && <div className="error" style={{ marginTop: 12 }}>{err}</div>}
           <button className="btn main" style={{ marginTop: 18 }} disabled={busy}>{busy ? "Sending…" : "Send code →"}</button>
         </form>
         <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 24 }}>
@@ -322,7 +322,6 @@ export function Login({ next = "/", start }) {
             : <button className="link" onClick={send}>Resend code</button>}
           {!WA && <button className="link" style={{ color: "var(--muted)" }} onClick={() => { setMethod(method === "phone" ? "email" : "phone"); setStep("enter"); setErr(""); }}>Use {method === "phone" ? "e-mail" : "mobile"} instead</button>}
         </div>
-        {err && <div className="error" style={{ marginTop: 12 }}>{err}</div>}
         <div className="box small" style={{ marginTop: 20 }}>🔒 Never share this code. {APP_NAME} and businesses will never ask for it.{WA ? " The code expires in 10 minutes." : ""}</div>
         <button className="btn main" style={{ marginTop: "auto" }} disabled={busy || code.length !== 6} onClick={() => verify()}>{busy ? "Checking…" : "Verify and continue"}</button>
       </>}
@@ -347,7 +346,6 @@ export function Login({ next = "/", start }) {
             <div className="fld"><label htmlFor="rs-pass2">Confirm new password</label><div className="su-pfx"><input id="rs-pass2" type={showPw2R ? "text" : "password"} autoComplete="new-password" value={resetPw2} onChange={(e) => setResetPw2(e.target.value)} style={{ border: 0, flex: 1, minWidth: 0, background: "transparent", outline: "none", font: "inherit", height: "100%" }} /><button type="button" className="eye" aria-label={showPw2R ? "Hide password" : "Show password"} onClick={() => setShowPw2R(!showPw2R)}><Eye off={!showPw2R} /></button></div>
               {resetPw2 && <span className="small" role="status" style={{ fontWeight: 600, color: resetPw2 === password ? "var(--ok)" : "var(--bad)" }}>{resetPw2 === password ? "✓ Passwords match" : "Passwords don't match yet"}</span>}</div>
           </>}
-          {err && <div className="error">{err}</div>}
           <button className="btn main" disabled={busy}>{busy ? "Please wait…" : step === "reset" ? (resetSent ? "Set new password" : "Send code") : "Log in"}</button>
           {step === "password" ? <button type="button" className="link" onClick={() => { setStep("reset"); setResetSent(false); setErr(""); }}>Forgot password?</button>
             : <button type="button" className="link" onClick={() => { setStep("password"); setResetSent(false); setErr(""); }}>Back to log in</button>}

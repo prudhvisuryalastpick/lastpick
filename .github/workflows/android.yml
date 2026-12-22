@@ -30,6 +30,8 @@ on:
 # and use Play App Signing" and "Release apps to testing tracks" for both apps.
 jobs:
   apk:
+    # a push whose commit message has [web-only] updates the websites only (no Android build)
+    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[web-only]') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write # to put the built apps on a GitHub Release

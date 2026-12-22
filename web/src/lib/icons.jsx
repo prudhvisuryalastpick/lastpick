@@ -1,6 +1,7 @@
 // Line icons (24×24, stroke) used across the app, and each category's icon and colours.
 // Same drawings as the approved design canvas.
 export const P = {
+  play: "M8 5.5v13l10.5-6.5z",
   food: "M4 11h16v9H4zM4 15h16M8 11V8M12 11V6M16 11V8",
   bakery: "M4 14a8 6 0 0 1 16 0v4H4zM8 12v6M12 11v7M16 12v6",
   icecream: "M8 10a4 4 0 0 1 8 0M7 10h10l-5 11z",
