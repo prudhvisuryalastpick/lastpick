@@ -314,7 +314,7 @@ export function PlanCard({ plan, fromDay, p: over }) {
 export const PRICE_GROUPS = [
   { id: "shops", names: ["Food", "Bakery", "Ice cream", "Salon", "Makeup", "Photography", "Fashion", "Electronics & Home appliances", "Other discounts"],
     cats: ["food", "bakery", "icecream", "beauty", "makeup", "photography", "fashion", "appliances", "ads"], hours: "4 AM – 11 PM", allDay: false,
-    rules: ["3 offers a day", "Ends by 11 PM the same day"], packs: () => PLANS.owner.packs },
+    rules: ["10 offers a day, one photo or video each", "Ends by 11 PM the same day"], packs: () => PLANS.owner.packs },
   { id: "rooms", names: ["Hotel rooms", "Travel"], cats: ["stay", "bus"], hours: "4 AM – 11 PM", allDay: false,
     rules: ["3 offers a day, up to 6 rooms or routes", "Ends by 11 PM (bus: when it leaves)"], packs: () => BUS_PACKS },
   { id: "rentals", names: ["Home rentals", "Workspace rentals"], sub: "Paid per listing", cats: ["rentals"], hours: "Always on", allDay: true,

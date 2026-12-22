@@ -73,6 +73,24 @@ function PlansInner({ plan: initial }) {
     else if (config?.freeMode) status = null; // free launch: the green "Free during launch" note says it all
     else status = ["no", "⚠️", `${p.name} is not active`, `Pick a plan to ${plan === "owner" ? "post offers" : "see businesses' numbers"}.`];
   }
+  // Dec 2026, free mode (admin switch): partners see no plans or prices, only what they can do. Turning free mode
+  // off in the admin panel brings the packs back here by themselves.
+  if (free && plan === "owner") return (
+    <>
+      <div style={{ position: "relative", height: 62 }}><BackButton /></div>
+      <div className="freepanel">
+        <span className="fi" aria-hidden="true"><Icon d="check" size={30} stroke={2.4} /></span>
+        <h1 className="title">No plan needed right now</h1>
+        <p className="muted">{business?.status === "verified" ? "You can post your offers. Customers within 30 km see them and contact you directly." : "Once our team verifies your business (KYC), you can post your offers."}</p>
+        <ul className="freelist">
+          <li><Icon d="check" size={16} stroke={2.4} />{["stay", "bus"].includes(business?.category) ? "Up to 3 posts a day, 4 AM – 11 PM" : "Up to 10 posts a day, one photo or video each"}</li>
+          <li><Icon d="check" size={16} stroke={2.4} />Shown to customers within 30 km</li>
+          <li><Icon d="check" size={16} stroke={2.4} />Views, leads and reviews for every offer</li>
+        </ul>
+        <a className="btn main" href={business?.status === "verified" ? "#/owner/post" : "#/owner/business"}>{business?.status === "verified" ? "Post an offer" : "See my business profile"}</a>
+      </div>
+    </>
+  );
   // customers are free: the customer app shows that instead of the (switched-off) Customer Pass
   if (customersFree && plan === "customer") return (
     <>
@@ -134,7 +152,7 @@ function PlansInner({ plan: initial }) {
             ? "You already have access. You can buy a plan when your extra days end."
             : IS_NATIVE && !payOn ? "Plans can't be bought in the app right now. Please try again later." : plan === "owner" && business?.status !== "verified" ? "You can pay once we verify your business." : `Online payment is coming soon. Until then, write to ${SUPPORT_EMAIL} and we turn your plan on after you pay.`}</div>}
         <div className="note">{plan === "owner"
-          ? (adsPartner ? "Local ads are for partners we have verified." : busAgency ? "Business Pro for bus agencies we have verified: up to 3 offers a day, 4 AM – 11 PM." : roomsPartner ? "Business Pro for hotels and lodges we have verified: up to 3 offers a day, 4 AM – 11 PM." : "Business Pro is for business partners we have verified: up to 3 offers a day in your own category.")
+          ? (adsPartner ? "Local ads are for partners we have verified." : busAgency ? "Business Pro for bus agencies we have verified: up to 3 offers a day, 4 AM – 11 PM." : roomsPartner ? "Business Pro for hotels and lodges we have verified: up to 3 offers a day, 4 AM – 11 PM." : "Business Pro is for business partners we have verified: up to 10 offers a day in your own category.")
           : "Customer Pass: see businesses' numbers and contact them."} {APP_NAME} only connects customers and businesses; offers are paid to the business directly. <a className="link" href="#/refund">Refund policy</a></div>
       </div>
       {paidSheet && (

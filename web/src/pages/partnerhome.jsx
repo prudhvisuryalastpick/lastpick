@@ -40,7 +40,7 @@ const SLIDES = [
 export function PartnerLanding() {
   const { config } = useApp();
   // Play Store app: no prices while Google Play Billing is off; sign-up can be switched off by an admin
-  const noPay = IS_NATIVE && !config?.googlePlay;
+  const noPay = (IS_NATIVE && !config?.googlePlay) || !!config?.freeMode; // free mode: no plan sheets or prices
   const closed = IS_NATIVE && config?.partnerAppSignup === false;
   const join = (type) => (closed ? navigate("/login") : signup(type));
   const stats = useStats("");
@@ -68,7 +68,7 @@ export function PartnerLanding() {
           <button key={t.id} className="cattile" onClick={() => (noPay ? join(t.id) : setPick(t.id))}>
             {g.allDay && g.hours === "24×7" && <em className="ct247">24×7</em>}
             <PhotoSticker photos={config?.categoryPhotos?.[t.id]} icon={st.icon} bg={st.tint} fg={st.ink} size={54} rot={[-6, 4, -3, 6][k % 4]} offset={k} />
-            <b>{st.short}</b>{noPay && <span>{closed ? "Log in" : "Join free"}</span>}
+            <b>{st.short}</b>{noPay && <span>{closed ? "Log in" : config?.freeMode ? "Join" : "Join free"}</span>}
           </button>); })}
       </div>
       {pick && <PlanSheet id={pick} onClose={() => setPick(null)} onJoin={() => { const id = pick; setPick(null); join(id); }} closed={closed} />}

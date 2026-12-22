@@ -171,7 +171,7 @@ function OfferDashboard() {
       })()}
       {/* Post an offer and Help are in the icon row above (and Post in the bottom bar); Invite is one slim line */}
       <ShareCustomerApp compact />
-      {business.status !== "verified" && !noPay && <a className="banner" style={{ background: "var(--warn-soft)", color: "var(--warn)" }} href="#/plans"><span>After verification, {PLANS.owner.name} from {rupee(cheapest.price)} for {cheapest.days} days.</span></a>}
+      {business.status !== "verified" && !noPay && !freeLaunch && <a className="banner" style={{ background: "var(--warn-soft)", color: "var(--warn)" }} href="#/plans"><span>After verification, {PLANS.owner.name} from {rupee(cheapest.price)} for {cheapest.days} days.</span></a>}
       {live.length > 0 && <>
         <div className="sect"><h3>Live now</h3><a className="link small" href="#/owner/offers">All offers</a></div>
         {live.slice(0, 3).map((o) => (

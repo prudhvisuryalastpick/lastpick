@@ -15,7 +15,7 @@ There are two apps: **LastPick** (customers) and **LastPick Partner** (businesse
 
 The two `.aab` files come from GitHub → Actions → **Build Android APKs** → latest run → Artifacts.
 
-**Phone screenshots** (at least 2 per app, up to 8) must be real screenshots of the app. Take them on your phone from the installed APK: Home, an offer, Map and Account for customers; Dashboard, Post an offer and Leads for partners.
+**Phone screenshots** (at least 2 per app, up to 8) must be real screenshots of the app. Take them on your phone from the installed APK: Home, an offer, Map and Account for customers; Home, the Post steps and Leads for partners. Don't show any plan or price screens while free mode is on.
 
 ---
 
@@ -27,36 +27,37 @@ The two `.aab` files come from GitHub → Actions → **Build Android APKs** →
 - **Category:** Shopping. Tags: Deals, Local, Shopping.
 - **Full description:**
 
-> LastPick shows you today's best offers from verified local businesses within 30 km of where you are: food before closing, hotel rooms tonight, last-minute bus seats, salon slots, fashion, home appliances, shops, and spare truck space for your goods.
+> LastPick shows you today's best offers from verified local businesses within 30 km of where you are: food, bakeries, ice cream, hotels, travel, salons, makeup, photography, fashion, mobiles, home appliances and more.
 >
-> • Real same-day deals: see the normal price, the offer price, the % off and how long the offer lasts.
+> • Real same-day deals: see the old price and today's offer price, and how long the offer lasts.
 > • Near you, automatically: LastPick uses your location to show offers within 30 km. No pincode to type.
-> • Private: tap "I'm interested" and the business sees only your first name, never your number.
+> • Call the business directly. No middleman.
+> • Private: businesses never see your phone number.
 > • Verified businesses only: every business is checked by the LastPick team before it can post.
-> • Hotels, travel and logistics run 24×7; other offers run 4 AM – 11 PM and are gone at midnight.
+> • Offers run 4 AM – 11 PM and end the same day.
 > • Reviews from customers who really contacted the business.
 >
 > LastPick only connects you with businesses; the deal and payment are between you and the business.
-> Customer Pass: ₹99 a month to see businesses' contact numbers.
 
 ## App 2: LastPick Partner (businesses)
 
 - **Package name:** `in.lastpick.partner`
 - **App name (max 30):** `LastPick Partner`
-- **Short description (max 80):** `Post same-day offers and reach customers within 30 km. For verified businesses.`
+- **Short description (max 80):** `Post live discounts. Customers within 30 km see your offers.`
 - **Category:** Business.
 - **Full description:**
 
-> Turn today's spare stock, empty rooms, free salon chairs and unsold seats into today's customers.
+> Any business can post live discounts, and customers within 30 km of you get to know your offers. Attract your customers with the LastPick customer app.
 >
-> • Post an offer in 30 seconds: title, normal price, offer price. The % off is worked out for you.
-> • Seen by customers within 30 km of your shop, located from your phone's GPS.
-> • See how many customers saw each offer, and the names of customers who are interested.
-> • Post job openings for your own shop, shown to people nearby.
+> • Post an offer step by step in a minute: one photo with the old price and the offer price written on it.
+> • Up to 10 posts a day, 4 AM – 11 PM. Hotels and travel: 3 posts a day, up to 6 rooms or routes each.
+> • Seen by customers within 30 km of your business.
+> • See how many customers saw each offer, and who is interested.
+> • Fix a live offer once a day without using a post.
 > • Reply to reviews and build your reputation.
-> • Up to 3 posts a day, 4 AM – 10:30 PM. Hotels, travel and logistics can post any time.
+> • A short "Why LastPick?" guide in English and Telugu.
 >
-> Every business is verified by the LastPick team. Business Pro: ₹499 a month.
+> Every business is verified by the LastPick team.
 
 ---
 

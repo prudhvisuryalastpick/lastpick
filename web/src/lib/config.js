@@ -95,12 +95,12 @@ export const PLANS = {
   },
   owner: {
     id: "owner", name: "Business Pro", price: 499,
-    // 3 offers a day x 30 days = 90 posts; 499 / 90 = about Rs 5.5 a post
-    tagline: "Post 3 offers a day", perPost: "₹5–6 per post", period: "30 days",
+    // Dec 2026: 10 offers a day x 30 days = 300 posts; 499 / 300 = under Rs 2 a post (hotels and travel: own wording)
+    tagline: "Post 10 offers a day", perPost: "under ₹2 per post", period: "30 days",
     options: [{ months: 1, price: 499 }],
     // partners can buy any pack, any number of times (keep in sync with PAY_PACKS in server/src/routes/revenue.js)
     packs: [{ days: 15, price: 299 }, { days: 30, price: 499 }], // Dec 2026: no 5-day pack
-    perks: ["Post up to 3 offers a day in your category", "See how many customers saw your offer and are interested", "Shown to customers within 30 km", "Views, leads and reviews for every offer"],
+    perks: ["Post up to 10 offers a day in your category, one photo or video each", "See how many customers saw your offer and are interested", "Shown to customers within 30 km", "Views, leads and reviews for every offer"],
   },
 };
 // Boosted offers: a partner pays to feature one offer at the top of customers' home screens. Rupees by hours.

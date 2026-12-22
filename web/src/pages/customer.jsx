@@ -809,7 +809,7 @@ export function Account() {
   return <NeedLogin why="Log in to your account"><AccountInner /></NeedLogin>;
 }
 function AccountInner() {
-  const { profile, subs, business, isStaff, refresh, toast, setMode, trial, customersFree } = useApp();
+  const { profile, subs, business, isStaff, refresh, toast, setMode, trial, customersFree, freeMode } = useApp();
   const noPay = useNoPayApp(); // Play Store app with Google Play Billing off: no plans or prices
   const canInstall = useCanInstall();
   const [runInstall, installUi] = useInstall();
@@ -841,6 +841,7 @@ function AccountInner() {
         const s = subs[plan];
         if (plan === "owner" && (IS_CUSTOMER_APP || !business)) return null;
         if (plan === "customer" && (IS_OWNER_APP || customersFree)) return null; // customers are free: no plan card
+        if (plan === "owner" && freeMode && !s?.active) return null; // free mode: nothing about plans or prices (Dec 2026)
         const left = daysLeft(trial?.[plan]);
         const [cls, icon, title, sub] = s?.active
           ? ["ok", "✅", `${PLANS[plan].name} · active`, noPay ? `Active till ${day(s.currentPeriodEnd)}` : `Active till ${day(s.currentPeriodEnd)} · pay again any time to add more days`]
@@ -870,7 +871,7 @@ function AccountInner() {
 
       <MenuGroup title="Your LastPick" items={[
         !IS_NATIVE && ["install", "Get the app on Google Play · Android only", IS_OWNER_APP ? PLAY_URLS.partner : PLAY_URLS.customer, IS_OWNER_APP ? "#F1E4EE" : "#E4F5F2", IS_OWNER_APP ? "#2E0F33" : "#0F6E5C", true],
-        !(IS_CUSTOMER_APP && customersFree) && !noPay && ["card", "Plans and pricing", "#/plans"],
+        !(IS_CUSTOMER_APP && customersFree) && !noPay && !freeMode && ["card", "Plans and pricing", "#/plans"],
         IS_CUSTOMER_APP ? ["store", "Own a business? Get LastPick Partner", PLAY_URLS.partner, "#FFF1E0", "#B35A00", true]
           : IS_OWNER_APP ? ["store", "Business profile", "#/owner/business"]
             : ["store", business ? "Switch to owner mode" : "Post offers as a business owner", () => { setMode("owner"); navigate("/owner"); }, "#FFF1E0", "#B35A00"],
