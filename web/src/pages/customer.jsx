@@ -171,12 +171,15 @@ export function Home() {
       <ServedStates />
       <div className="whyblock slim"><WhyCard kind="customer" /></div>
       <QuoteStrip variant="inline" />
-      <ContactCard style={{ margin: "10px 14px 0" }} />
-      <label className="csearch glassbar">
-        <Icon d="search" size={20} stroke={2} />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search cakes, rooms, salons, bus seats" aria-label="Search offers" />
-        {q && <button type="button" className="clear" aria-label="Clear search" onClick={() => setQ("")}><Icon d="M6 6l12 12M18 6L6 18" size={14} stroke={2.4} /></button>}
-      </label>
+      {/* Dec 2026: categories right after the quote, before help and search */}
+      <SectionHead title="Shop by category" action="All" onAction={() => setAllCats(true)} />
+      <div className="catgrid">
+        {HOME_TILES.map((t, k) => { const st = catStyle(t.id); const n = catCount(t.id); return (
+          <button key={t.id} className="cattile" onClick={() => open(t.id)}>
+            <PhotoSticker photos={config?.categoryPhotos?.[t.id]} icon={st.icon} bg={st.tint} fg={st.ink} size={54} rot={[-6, 4, -3, 6][k % 4]} offset={k} />
+            <b>{st.short}</b><span>{known ? (n ? `${n} live` : "None yet") : " "}</span>
+          </button>); })}
+      </div>
       {noLocation ? <LocationScreen status={locationStatus} onRetry={retryLocation} /> : q.trim() && !session ? (
         <NeedLogin why="Log in to search offers" />
       ) : q.trim() ? (
@@ -185,32 +188,12 @@ export function Home() {
           {results.length === 0 ? <Empty icon={<span className="emptyic"><Icon d="search" size={30} /></span>} title="Nothing matches right now">Try another word, or check back this evening.</Empty> : results.map((o) => <OfferCard key={o.id} offer={o} />)}
         </>
       ) : <>
-        {config?.night
-          ? <div className="nightcard"><Icon d="moon" size={22} /><span><b>Night hours.</b> Offers open again at {hourText(hours.open)} and run till {hourText(hours.close)}.</span></div>
-          : <div className="rulecard"><Icon d="clock" size={20} /><span><b>Today's deals only.</b> Offers are shown from {hourText(hours.open)} to {hourText(hours.close)}, valid for today only and removed at 12 midnight.</span></div>}
+        {config?.night && <div className="nightcard"><Icon d="moon" size={22} /><span><b>Night hours.</b> Offers open again at {hourText(hours.open)} and run till {hourText(hours.close)}.</span></div>}
         {!isCustomer && session && <a className="cbanner" href="#/plans"><span className="bi"><Icon d="lock" size={20} /></span><span>{PLANS.customer.tagline} · just {PLANS.customer.perDay} ({rupee(PLANS.customer.price)} for {PLANS.customer.period}). See shops' numbers and contact them.</span></a>}
         {error && <div className="pad"><div className="error">{error}</div><TicketHint /></div>}
-        {stats?.joined?.length > 0 && <JoinedTicker joined={stats.joined} />}
-        <SectionHead title="Shop by category" action="All" onAction={() => setAllCats(true)} />
-        <div className="catgrid">
-          {HOME_TILES.map((t, k) => { const st = catStyle(t.id); const n = catCount(t.id); return (
-            <button key={t.id} className="cattile" onClick={() => open(t.id)}>
-              <PhotoSticker photos={config?.categoryPhotos?.[t.id]} icon={st.icon} bg={st.tint} fg={st.ink} size={54} rot={[-6, 4, -3, 6][k % 4]} offset={k} />
-              <b>{st.short}</b><span>{known ? (n ? `${n} live` : "None yet") : " "}</span>
-            </button>); })}
-        </div>
         <PlayCard />
         <SponsoredBanner />
         {!known && !error && !needGps && <Spinner />}
-        <div className="bigbanners">
-          <button className="bigban dark" onClick={() => open("stay")}><span><small>HOTELS</small><b>Rooms for tonight</b><em>Hotels drop prices for empty rooms</em></span><IconSticker icon="bed" bg="#DBEAFE" fg="#1D4ED8" size={70} rot={8} /></button>
-          <button className="bigban light" onClick={() => open("photography")}><span><small>PHOTO SHOOTS</small><b>Photographers near you</b><em>Weddings, birthdays, studio shoots</em></span><IconSticker icon="camera" bg="#EDE9FE" fg="#5B21B6" size={70} rot={-6} /></button>
-        </div>
-        <SectionHead title="How LastPick works" />
-        <div className="howgrid">
-          {[["1", "Find a deal", "Open a category or the map to see what's live near you."], ["2", "Contact the shop", "See the number and call, or tap I'm interested. Shops never see your number."], ["3", "Pay at the shop", "You pay the shop directly. LastPick never takes money for the deal."]].map(([n, t, d]) => (
-            <div key={n} className="howcard"><span className="num">{n}</span><b>{t}</b><span>{d}</span></div>))}
-        </div>
       </>}
       {allCats && <AllCategories value="all" onPick={(id) => { setAllCats(false); open(id); }} onClose={() => setAllCats(false)} />}
     </>
