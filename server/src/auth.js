@@ -34,12 +34,15 @@ const sign = (data) => {
   return toB64u(crypto.createHmac("sha256", JWT_SECRET).update(data).digest());
 };
 
-export function issueToken(user) {
+// The device counter a login uses (Dec 2026): one phone app AND one browser per app, so the Android app and the website
+// no longer log each other out. The phone app keeps the old counter name (logins made before stay valid).
+export const deviceKey = (kind) => (kind === "web" ? `${SERVICE}:web` : SERVICE);
+export function issueToken(user, kind) {
   const now = Math.floor(Date.now() / 1000);
   const head = b64u(JSON.stringify({ alg: "HS256", typ: "JWT" }));
-  // svc/dv: which app this login is for and that app's device counter (one device per app, not per account)
-  const dv = Number((user.device_versions || {})[SERVICE] || 0);
-  const body = b64u(JSON.stringify({ sub: user.id, tv: user.token_version || 0, svc: SERVICE, dv, iat: now, exp: now + TOKEN_DAYS * 86400 }));
+  // svc/dv/dk: which app this login is for, phone app or browser (dk), and that counter's value
+  const dv = Number((user.device_versions || {})[deviceKey(kind)] || 0);
+  const body = b64u(JSON.stringify({ sub: user.id, tv: user.token_version || 0, svc: SERVICE, ...(kind === "web" ? { dk: "web" } : {}), dv, iat: now, exp: now + TOKEN_DAYS * 86400 }));
   return `${head}.${body}.${sign(`${head}.${body}`)}`;
 }
 function verifyToken(token) {
@@ -66,12 +69,12 @@ export async function userFromRequest(req) {
   const u = await one("SELECT id, email, name, phone, role, regions, area_cities, area_pincodes, token_version, device_versions, consent, partner_consent FROM users WHERE id = $1", [p.sub]);
   if (!u) return { reason: "expired" };
   if (u.token_version !== p.tv) return { reason: "signed_in_elsewhere" };
-  if (p.svc && Number((u.device_versions || {})[p.svc] || 0) !== Number(p.dv || 0)) return { reason: "signed_in_elsewhere" };
+  if (p.svc && Number((u.device_versions || {})[p.dk === "web" ? `${p.svc}:web` : p.svc] || 0) !== Number(p.dv || 0)) return { reason: "signed_in_elsewhere" };
   delete u.device_versions;
   return { user: u };
 }
 const REASONS = {
-  signed_in_elsewhere: "You were logged out because your account was logged in to this app on another device. Each app can be logged in on one device at a time.",
+  signed_in_elsewhere: "You were logged out because your account was logged in on another device. You can stay logged in on one phone app and one browser at a time.",
   expired: "Your login has expired. Please log in again.",
 };
 export function needUser(ctx) {

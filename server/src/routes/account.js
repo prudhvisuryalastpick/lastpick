@@ -4,7 +4,7 @@ import { Buffer } from "node:buffer";
 import { mapsOn, myPhotosOn, offerVideosOn, partnerAppSignupOn, playBillingOn, singleDeviceOn } from "../settings.js";
 import { notify } from "../notify.js";
 import crypto from "node:crypto";
-import { checkPassword, hashPassword, issueToken, needUser } from "../auth.js";
+import { checkPassword, deviceKey, hashPassword, issueToken, needUser } from "../auth.js";
 import { MAIL_FROM, SERVICE, SIGNUP, SMS_SENDER, WA_BUSINESS_NUMBER, WA_DAILY_CAP, WA_LOGIN, WA_VERIFY, WA_WEBHOOK_TOKEN } from "../config.js";
 import { mailProvider, sendEmail, sendSms } from "../mail.js";
 import { appUrl, inboundLink, inboundOn, inboundText, replyText, sendWhatsAppCode, webhookSignatureOk, whatsappOn } from "../whatsapp.js";
@@ -40,9 +40,11 @@ const isStaff = (u) => u && ["admin", "moderator", "support"].includes(u.role);
 function deviceName(ua = "") {
   const os = /Android/i.test(ua) ? "Android phone" : /iPhone|iPad/i.test(ua) ? "iPhone" : /Windows/i.test(ua) ? "Windows computer"
     : /Macintosh/i.test(ua) ? "Mac" : /Linux/i.test(ua) ? "Linux computer" : "device";
-  const app = /LastPick|wv\)/i.test(ua) ? "app" : "browser";
+  const app = deviceKind(ua) === "app" ? "app" : "browser";
   return `${os} (${app})`;
 }
+// the Android apps (their WebView says "wv)" or LastPick) or a browser: each has its own one-device counter
+const deviceKind = (ua = "") => (/LastPick|wv\)/i.test(ua) ? "app" : "web");
 
 async function profile(id) {
   const u = await one("SELECT * FROM users WHERE id = $1", [id]);
@@ -82,13 +84,15 @@ async function startSession(u, userAgent, how) {
   if (u.role === "support" && SERVICE !== "admin") throw denied("This is a Support Desk account. Log in at support.lastpick.in");
   const oneDevice = SERVICE !== "customer" || await singleDeviceOn();
   const device = deviceName(userAgent);
-  // one device per app: bump only this app's counter (the other app on the same phone stays logged in)
-  const fresh = await one(`UPDATE users SET device_versions = jsonb_set(device_versions, ARRAY[$4::text],
+  const kind = deviceKind(userAgent);
+  // one phone app + one browser per app: bump only that counter (the other app on the same phone, and the website in a
+  // browser, stay logged in)
+  const fresh = await one(`UPDATE users SET device_versions = jsonb_set(coalesce(device_versions, '{}'::jsonb), ARRAY[$4::text],
                              to_jsonb(coalesce((device_versions->>$4)::int, 0) + $3)),
                            last_login_at = now(), last_login_device = $2
-                           WHERE id = $1 RETURNING id, token_version, device_versions`, [u.id, device, oneDevice ? 1 : 0, SERVICE]);
+                           WHERE id = $1 RETURNING id, token_version, device_versions`, [u.id, device, oneDevice ? 1 : 0, deviceKey(kind)]);
   audit("login", u.id, { service: SERVICE, device, how });
-  return issueToken(fresh);
+  return issueToken(fresh, kind);
 }
 
 export function accountRoutes(r) {
@@ -333,7 +337,7 @@ export function accountRoutes(r) {
     await q("DELETE FROM otp_codes WHERE email = ANY($1)", [[email, phoneKey].filter(Boolean)]);
     audit("signup", u.id, { service: SERVICE });
     if (SERVICE === "customer") await notify(u.id, "welcome");
-    return { token: issueToken(u), user: { id: u.id, email: u.email } };
+    return { token: issueToken(u, deviceKind(userAgent)), user: { id: u.id, email: u.email } };
   }, { limit: "auth" });
 
   // log out on every device (the app forgets its own token on normal log out)

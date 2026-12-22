@@ -352,7 +352,7 @@ export function Login({ next = "/", start }) {
             : <button type="button" className="link" onClick={() => { setStep("password"); setResetSent(false); setErr(""); }}>Back to log in</button>}
           {OTP_LOGIN && <button type="button" className="link" style={{ color: "var(--muted)" }} onClick={() => setStep("enter")}>Use a one-time code instead</button>}
         </form>
-        {step === "password" && !IS_ADMIN_APP && <div className="box small" style={{ marginTop: 16, background: "var(--brand-soft)" }}><b>One device at a time.</b> If you're logged in on another phone or browser, it will be logged out when you log in here.</div>}
+        {step === "password" && !IS_ADMIN_APP && <div className="box small" style={{ marginTop: 16, background: "var(--brand-soft)" }}><b>One phone app and one browser.</b> You can stay logged in on your phone app and one browser. Logging in on another phone (or another browser) logs out the old one.</div>}
         {step === "password" && !IS_ADMIN_APP && !signupClosed && <button className="btn ghost" style={{ marginTop: 14 }} onClick={() => { setStep("signup"); setErr(""); }}>
           {IS_OWNER_APP ? "Register your shop" : "New here? Create an account"}</button>}
         {step === "password" && signupClosed && <div className="muted small center" style={{ marginTop: 14 }}>New registrations aren't open in the app right now. To join, write to <a className="link" href={"mailto:" + SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a>.</div>}

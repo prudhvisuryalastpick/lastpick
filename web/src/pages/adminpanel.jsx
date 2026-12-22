@@ -399,8 +399,8 @@ function Settings({ toast }) {
     { key: "maps", title: "Maps (OpenStreetMap)", on: s.mapsOn !== false, status: s.mapsOn !== false ? "ON · maps and address lookup working" : "OFF · \"Map is paused now\" shown",
       text: "Maps and the automatic address lookup come from OpenStreetMap's free servers. If they are slow or not working, turn this OFF: Explore shows \"Map is paused now\", partners type their address and use GPS, and nothing is looked up on OpenStreetMap.",
       flip: () => save({ mapsOn: s.mapsOn === false }, s.mapsOn === false ? "Maps are on" : "Maps are off") },
-    { key: "device", title: "One device at a time", on: s.singleDevice !== false, status: s.singleDevice !== false ? "ON · one login per customer" : "OFF · several devices allowed",
-      text: "Logging in on a new phone logs the customer out of the old one. Partners always stay one device.",
+    { key: "device", title: "One device at a time", on: s.singleDevice !== false, status: s.singleDevice !== false ? "ON · one phone app + one browser per customer" : "OFF · several devices allowed",
+      text: "Each customer can be logged in on one phone app and one browser. Logging in on another phone logs out the old phone (another browser: the old browser). Partners always follow this rule.",
       flip: () => save({ singleDevice: s.singleDevice === false }, s.singleDevice === false ? "One device at a time is on" : "Customers can use several devices") },
   ];
   return (

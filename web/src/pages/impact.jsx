@@ -143,7 +143,7 @@ const FAQ = {
     ["How does it work?", `Businesses near you post deals. Open one, see the business's number and contact them. Businesses never see your number. You pay the business directly; ${APP_NAME} only connects you.`],
     ["The business didn't honour the offer", "Open the offer and tap Report. We review every report and can warn, hide or suspend the business. You can also leave an honest review."],
     ["Is my number safe?", "Businesses never see your name or number; if you tap \"I'm interested\" they see only a count. You can download or delete your data anytime in Account → Privacy."],
-    ["Why was I logged out?", "For safety, your account may be limited to one device at a time. When it is, logging in on a new phone logs out the old one."],
+    ["Why was I logged out?", "For safety, your account can be logged in on one phone app and one browser at a time. Logging in on another phone logs out the old phone; another browser logs out the old browser."],
   ],
   partner: [
     ["How do I get verified?", "Fill in your business profile with your shop location and contact number. Our team checks it, usually within 1 working day."],

@@ -60,11 +60,11 @@ async function startServer(service) {
   throw new Error(`${service} server did not start`);
 }
 
-function client(service) {
+function client(service, ua) {
   let token = null;
   const call = async (method, p, body) => {
     const res = await fetch(`http://localhost:${PORTS[service]}${p}`, {
-      method, headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      method, headers: { "Content-Type": "application/json", ...(ua ? { "User-Agent": ua } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
     const data = await res.json().catch(() => null);
@@ -414,6 +414,19 @@ test("only one device can be logged in", async () => {
   assert.equal((await a.post("/api/admin/settings", { singleDevice: true })).data.singleDevice, true);
   await phone.login("customer@test.lastpick.in");
   assert.equal((await tab.get("/api/me")).status, 401);
+  // one phone app AND one browser (Dec 2026): the Android app and the website don't log each other out;
+  // a second phone app (or a second browser) still does
+  const APP_UA = "Mozilla/5.0 (Linux; Android 14; SM-A146B Build/UP1A; wv) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36 LastPick";
+  const app1 = client("partner", APP_UA), web1 = client("partner"), app2 = client("partner", APP_UA), web2 = client("partner");
+  await app1.login("owner@test.lastpick.in"); await web1.login("owner@test.lastpick.in");
+  assert.equal((await app1.get("/api/me")).status, 200, "the browser login leaves the phone app logged in");
+  assert.equal((await web1.get("/api/me")).status, 200);
+  await app2.login("owner@test.lastpick.in");
+  assert.equal((await app1.get("/api/me")).status, 401, "a second phone logs out the first phone");
+  assert.equal((await web1.get("/api/me")).status, 200, "...but not the browser");
+  await web2.login("owner@test.lastpick.in");
+  assert.equal((await web1.get("/api/me")).status, 401, "a second browser logs out the first browser");
+  assert.equal((await app2.get("/api/me")).status, 200, "...but not the phone app");
   // one device PER APP: the same account stays logged into the customer app and the partner app on one phone
   const inPartner = client("partner"), inCustomer = client("customer");
   await inPartner.login("owner@test.lastpick.in"); await inCustomer.login("owner@test.lastpick.in");

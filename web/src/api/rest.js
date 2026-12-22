@@ -31,6 +31,8 @@ function offline() {
 }
 async function send(method, path, body, anonymous) {
   let res;
+  // the login this request was sent with (a reply to an older login must never log out a newer one)
+  const sent = anonymous ? null : token;
   const tries = method === "GET" ? [0, 1000, 2000, 4000] : [0];
   for (const delay of tries) {
     if (delay) await wait(delay);
@@ -38,7 +40,7 @@ async function send(method, path, body, anonymous) {
       res = await fetch(BASE + path, {
         method,
         // public lists are fetched without the login, so Cloudflare can serve the same copy to everyone nearby
-        headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...(token && !anonymous ? { Authorization: `Bearer ${token}` } : {}) },
+        headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...(sent ? { Authorization: `Bearer ${sent}` } : {}) },
         body: body ? JSON.stringify(body) : undefined,
       });
       // the server's front door answering 502/503/504 while it restarts: same as no answer for a GET
@@ -48,7 +50,9 @@ async function send(method, path, body, anonymous) {
   }
   if (!res) throw offline();
   const data = await res.json().catch(() => null);
-  if (res.status === 401 && token) {
+  // Dec 2026 fix: only when the login that was refused is still the current one. Before, a slow reply to a request sent
+  // before logging in again (refused with the old login) logged the person straight out of their NEW login, again and again.
+  if (res.status === 401 && sent && sent === token) {
     // logged in on another device, or the login expired: remember why, for the login screen
     try { if (data?.code === "signed_in_elsewhere" || data?.code === "expired") localStorage.setItem("lastpick-logout-reason", data.error); } catch { /* ignore */ }
     setToken(null);
