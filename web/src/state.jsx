@@ -350,6 +350,8 @@ export function AppProvider({ children }) {
     ...state, refresh, mode, setMode, location, locationStatus, retryLocation, place, city, setCity, area, setArea, toast: setToastMsg,
     // There is no free version: access needs an active plan (an admin can still add extra days by hand via trialEndsAt).
     config, setConfig, freeMode: !!config?.freeMode,
+    // My photos and offer videos: admin switches (Admin → Settings), read from /api/config, so no app build is needed
+    myPhotosOn: !!config?.myPhotos, videosOn: !!config?.offerVideos,
     // customers use LastPick free (the server's CUSTOMER_PASS setting brings the pass back; until the config loads, free)
     customersFree: config?.customersFree !== false,
     trial: { customer: state.profile?.trialEndsAt || null, owner: state.business?.trialEndsAt || null },

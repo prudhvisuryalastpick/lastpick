@@ -16,7 +16,7 @@ import { HelpButton } from "./pages/help.jsx";
 import { ConsentGate, Contact, DeleteAccountInfo, Grievance, Privacy, PrivacyCenter, Terms } from "./pages/privacy.jsx";
 import { OwnerReviews } from "./pages/reviews.jsx";
 import { BusinessInsights, Rules, Savings, Support, SupportThread } from "./pages/impact.jsx";
-import { MEDIA_LIBRARY_ON, APP_NAME, CONSENT_VERSION, IS_NATIVE } from "./lib/config.js";
+import { APP_NAME, CONSENT_VERSION, IS_NATIVE } from "./lib/config.js";
 import { goBack, match, navigate, useApp, useRoute } from "./state.jsx";
 import { IS_ADMIN_APP, IS_OWNER_APP, IS_SUPPORT_APP } from "./lib/config.js";
 import { Desk } from "./pages/desk.jsx";
@@ -41,7 +41,7 @@ const OWNER_NAV = [["/owner", I.home, "Home"], ["/owner/post", I.post, "Post"], 
 const OPEN_PAGES = ["/rentals", "/help/compress", "/about", "/get-help", "/privacy", "/terms", "/contact", "/help", "/refund", "/grievance", "/delete-account", "/account/privacy", "/login", "/plans", "/rules", "/support"];
 
 function Page({ path, query }) {
-  const { session } = useApp();
+  const { session, myPhotosOn } = useApp();
   let m;
   // the admin server serves only the admin panel, its login and the legal pages
   if (IS_ADMIN_APP && !["/", "/admin", "/login", "/privacy", "/terms", "/contact", "/help", "/rules"].includes(path) && !match("/offer/:id", path)) return <Empty icon="🔒" title="Admin panel" action={<a className="btn main" href="#/">Go to admin</a>}>This site is only for the LastPick team.</Empty>;
@@ -61,7 +61,7 @@ function Page({ path, query }) {
   if (path === "/owner") return IS_OWNER_APP && !session ? <PartnerLanding /> : <OwnerGate><OwnerDashboard /></OwnerGate>;
   if (path === "/owner/post") return <OwnerGate><PostOffer /></OwnerGate>;
   if (path === "/owner/items") return <OwnerGate><MyItems /></OwnerGate>;
-  if (path === "/owner/photos" && MEDIA_LIBRARY_ON) return <OwnerGate allowWithoutPlan><MyPhotos /></OwnerGate>;
+  if (path === "/owner/photos" && myPhotosOn) return <OwnerGate allowWithoutPlan><MyPhotos /></OwnerGate>;
   if (path === "/owner/rentals") return <OwnerGate allowWithoutPlan><OwnerRentals /></OwnerGate>;
   if (path === "/owner/rentals/new") return <OwnerGate allowWithoutPlan><RentalForm /></OwnerGate>;
   if ((m = match("/owner/rentals/:id", path))) return <OwnerGate allowWithoutPlan><RentalForm key={m.id} id={m.id} /></OwnerGate>;

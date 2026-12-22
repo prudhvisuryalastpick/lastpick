@@ -67,7 +67,7 @@ export const packsForCategory = (cat) => (ROOMS_TRAVEL.includes(cat) ? BUS_PACKS
 // Dec 2026: hotels and travel 3 posts a day; every other category 10 a day, 1 photo or video each (same on the server)
 export const SHOP_POSTS_PER_DAY = 10;
 // Dec 2026: My photos (saved photo library) and offer videos wait for their server part; switch on when it's live
-export const MEDIA_LIBRARY_ON = false, OFFER_VIDEOS_ON = false;
+// My photos and offer videos: now admin switches (Admin → Settings), read from /api/config (useApp: myPhotosOn, videosOn)
 export const postsPerDayFor = (category) => (["stay", "bus"].includes(category) ? POSTS_PER_DAY : SHOP_POSTS_PER_DAY);
 export const onePhotoPost = (category) => category !== "stay";
 export const ADS_POSTS_PER_DAY = SHOP_POSTS_PER_DAY; // other discounts: like every shop

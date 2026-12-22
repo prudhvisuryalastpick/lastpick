@@ -4,7 +4,7 @@ import { needUser } from "../auth.js";
 import { clearCache } from "../cache.js";
 import { many, one, q, tx } from "../db.js";
 import { freeMode, planActive } from "../plans.js";
-import { getSetting, partnerAppSignupOn } from "../settings.js";
+import { getSetting, myPhotosOn, offerVideosOn, partnerAppSignupOn } from "../settings.js";
 import { limit } from "../ratelimit.js";
 import { olderHistoryCsv } from "../history.js";
 import { CHANGE_FIELDS, audit, mapBusiness, mapChangeRequest, mapOffer, mapReview, needConsent, offerSelect, socialLink } from "../shared.js";
@@ -12,7 +12,8 @@ import {
   POSTING_HOURS, REPEAT_MAX_DAYS, closingTimeIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_MAX, postsPerDay, onePhotoPost, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
 } from "../util.js";
 import { locateShop } from "../geocode.js";
-import { newKey, offerPhotoUrl, saveFile } from "../storage.js";
+import { R2_ON, deleteFile, newKey, objectSize, offerPhotoUrl, saveFile, uploadUrl } from "../storage.js";
+import { offerPhotoInUse } from "../userfiles.js";
 
 // LastPick runs only in these states for now (Dec 2026). The list is a setting ("served_states"); an empty list
 // means all of India. Telangana pincodes start 50, Andhra Pradesh 51–53.
@@ -82,6 +83,22 @@ export const CAR_UNITS = { hire: ["per day", "per km", "per trip", "8 hrs / 80 k
 
 // The checks every offer goes through, when it is posted and when it is edited (same rules, same messages).
 // edit: the offer being edited (its category stays; a repeat offer keeps its days and daily start time).
+// An offer video, as kept in the item: { k: "up", u: <this partner's clip>, s: seconds } or { k: "yt" | "ig", id }.
+// null when it isn't a video LastPick can play.
+export const VIDEO_MAX_SECONDS = 15, VIDEO_MAX_BYTES = 6 * 1024 * 1024;
+export function cleanVideo(u, vd) {
+  if (!vd || typeof vd !== "object") return null;
+  if (vd.k === "up") {
+    const ref = String(vd.u || "");
+    if (!new RegExp(`^(r2|db):offers/${u.id}/video-[a-z0-9]+-[0-9a-f]+\\.(mp4|webm)$`).test(ref)) return null;
+    const sec = Math.round(Number(vd.s) || 0);
+    return { k: "up", u: ref, s: Math.min(Math.max(sec, 1), VIDEO_MAX_SECONDS) };
+  }
+  if (vd.k === "yt" && /^[A-Za-z0-9_-]{11}$/.test(String(vd.id || ""))) return { k: "yt", id: vd.id };
+  if (vd.k === "ig" && /^[A-Za-z0-9_-]{5,40}$/.test(String(vd.id || ""))) return { k: "ig", id: vd.id };
+  return null;
+}
+
 async function checkOffer(u, b, d, edit = null) {
   let title = str(d.title, 60); // the app allows 60 letters
   // An offer is a list of items: name, actual price, offer price (up to 6; Pet care 3). The offer's own price is its best deal.
@@ -103,6 +120,7 @@ async function checkOffer(u, b, d, edit = null) {
     const qty = cleanItemName(x?.q ?? x?.qty ?? "", 30); // optional: "10 plates", "3 rooms", "100 bags"
     if (qty) it.q = qty;
     if (x?.ph && (x.ph.card || x.ph.c)) it.ph = { c: x.ph.card ?? x.ph.c, f: x.ph.full ?? x.ph.f }; // checked below
+    if (it.ph && x?.vd && typeof x.vd === "object") it.vd = x.vd; // a video: checked below (its poster is the photo)
     return it;
   }) : [];
   // Bus tickets: routes instead of items (up to 6): from, to, departure (today or within 24 hours), seats left, prices.
@@ -233,6 +251,20 @@ async function checkOffer(u, b, d, edit = null) {
       if (category === "pets" && withPhoto.length > PETS_PHOTOS_MAX) throw bad(`Pet care: add up to ${PETS_PHOTOS_MAX} photos an offer`);
       if (category === "ads" && withPhoto.length > ADS_PHOTOS_MAX) throw bad(`Other discounts: add up to ${ADS_PHOTOS_MAX} photos an offer`);
       for (const it of withPhoto) if (!mine(it.ph.c) || !mine(it.ph.f)) throw bad(`${it.n}: that photo can't be used. Please add it again.`);
+      // Videos (Dec 2026): an uploaded clip of this partner's, or a YouTube / Instagram link. New ones only while the
+      // admin switch is on; an edit may keep the video the offer already has.
+      const hadVideo = new Set((edit?.items || []).map((x) => (x?.vd ? JSON.stringify(cleanVideo(u, x.vd)) : null)).filter(Boolean));
+      let videosOn = null;
+      for (const it of withPhoto) {
+        if (!it.vd) continue;
+        const v = cleanVideo(u, it.vd);
+        if (!v) throw bad(`${it.n}: that video can't be used. Please add it again.`);
+        if (!hadVideo.has(JSON.stringify(v))) {
+          if (videosOn == null) videosOn = await offerVideosOn();
+          if (!videosOn) throw bad("Videos can't be added to offers right now. Use a photo instead.");
+        }
+        it.vd = v;
+      }
       photoThumb = withPhoto[0].ph.c; photoRef = withPhoto[0].ph.f;
     }
   }
@@ -406,7 +438,7 @@ export function partnerRoutes(r) {
     const free = await freeMode();
     const rows = await many(`SELECT ${offerSelect(free)}, o.photo_ref FROM offers o JOIN businesses b ON b.id = o.owner_id WHERE o.owner_id = $1 ORDER BY o.created_at DESC LIMIT 200`, [u.id]);
     // the partner's own offers carry their photo references, so "Post again" can reuse the photo
-    return rows.map((r) => { const o = mapOffer(r); return { ...o, items: o.items.map((it, i) => (r.items?.[i]?.ph ? { ...it, ph: { card: r.items[i].ph.c, full: r.items[i].ph.f } } : it)) }; });
+    return rows.map((r) => { const o = mapOffer(r); return { ...o, items: o.items.map((it, i) => (r.items?.[i]?.ph ? { ...it, ph: { card: r.items[i].ph.c, full: r.items[i].ph.f }, ...(r.items[i].vd ? { vd: { ...it.vd, ...r.items[i].vd } } : {}) } : it)) }; });
   });
 
   // ---------- offer photo (one per offer, optional) ----------
@@ -427,6 +459,119 @@ export function partnerRoutes(r) {
     const cardRef = await saveFile(`offers/${u.id}/` + newKey("card", ext(card)), card);
     const fullRef = await saveFile(`offers/${u.id}/` + newKey("full", ext(full)), full);
     return { photo: { card: cardRef, full: fullRef }, cardUrl: offerPhotoUrl(cardRef), fullUrl: offerPhotoUrl(fullRef) };
+  });
+
+  // ---------- offer video (Dec 2026, admin switch "offer_videos") ----------
+  // The phone shrinks the clip first (15 seconds, about 1-2 MB). 1. ask: with R2 the phone gets a link to upload
+  // straight to R2 (too big to pass through the server); 2. done: the size is checked. Without R2 (tests): send it.
+  const videoPartner = async (u) => {
+    needConsent(u, "partner");
+    const b = await one("SELECT status, category FROM businesses WHERE id = $1", [u.id]);
+    if (!b || b.status !== "verified") throw denied("Only verified partners can post");
+    if (!OFFER_PHOTO_CATEGORIES(b.category)) throw bad("Videos aren't used for this kind of offer");
+    if (!(await offerVideosOn())) throw precondition("Videos can't be added to offers right now. Use a photo instead.");
+  };
+  const VIDEO_TYPES = { "video/mp4": "mp4", "video/webm": "webm" };
+  r.post("/api/owner/offer-video", async (ctx) => {
+    const u = needUser(ctx);
+    await videoPartner(u);
+    const type = String(ctx.body?.type || "video/mp4").split(";")[0];
+    const bytes = Number(ctx.body?.bytes || 0);
+    if (!VIDEO_TYPES[type]) throw bad("Choose an MP4 video");
+    if (!(bytes > 0 && bytes <= VIDEO_MAX_BYTES)) throw bad("This video is too big. Keep it to 15 seconds.");
+    await limit(u.id, "offerVideo", 20, 86400, "Too many videos today. Try again tomorrow.");
+    const key = `offers/${u.id}/` + newKey("video", VIDEO_TYPES[type]);
+    return { ref: (R2_ON ? "r2:" : "db:") + key, uploadUrl: R2_ON ? uploadUrl(key) : null, contentType: type };
+  });
+  const ownVideoRef = (u, ref) => {
+    const v = cleanVideo(u, { k: "up", u: ref, s: 1 });
+    if (!v) throw bad("That video can't be used. Please add it again.");
+    return v.u;
+  };
+  r.post("/api/owner/offer-video/data", async (ctx) => {
+    const u = needUser(ctx);
+    await videoPartner(u);
+    if (R2_ON) throw precondition("Upload with the link instead");
+    const ref = ownVideoRef(u, ctx.body?.ref);
+    const data = String(ctx.body?.data || "");
+    if (!/^data:video\/(mp4|webm)(;[^,]*)?;base64,[A-Za-z0-9+/=]+$/.test(data) || data.length > Math.ceil(VIDEO_MAX_BYTES * 1.37)) throw bad("That video couldn't be used. Please pick it again.");
+    await saveFile(ref.slice(3), data);
+    return { ref, url: offerPhotoUrl(ref) };
+  });
+  r.post("/api/owner/offer-video/done", async (ctx) => {
+    const u = needUser(ctx);
+    await videoPartner(u);
+    const ref = ownVideoRef(u, ctx.body?.ref);
+    if (!ref.startsWith("r2:")) throw bad("That video can't be used. Please add it again.");
+    const size = await objectSize(ref.slice(3));
+    if (size == null) throw precondition("The upload didn't finish. Please try again.");
+    if (size > VIDEO_MAX_BYTES) { await deleteFile(ref).catch(() => {}); throw bad("This video is too big. Keep it to 15 seconds."); }
+    return { ref, url: offerPhotoUrl(ref) };
+  });
+
+  // ---------- My photos (Dec 2026, admin switch "my_photos") ----------
+  // The partner's saved product photos (up to 30): the same two files an offer photo uses (POST /api/owner/offer-photo),
+  // picked again when posting, so nothing is uploaded twice. Kept by the clean-up jobs until the partner deletes them.
+  const MY_PHOTOS_MAX = 30;
+  const minePhoto = (u, ref) => typeof ref === "string" && new RegExp(`^(r2|db):offers/${u.id}/(card|full)-[a-z0-9]+-[0-9a-f]+\\.(webp|jpg)$`).test(ref);
+  const mapMedia = (m) => ({ id: m.id, name: m.name, card: m.card_ref, full: m.full_ref, cardUrl: offerPhotoUrl(m.card_ref), fullUrl: offerPhotoUrl(m.full_ref), createdAt: ms(m.created_at) });
+  const libraryPartner = async (u) => {
+    needConsent(u, "partner");
+    const b = await one("SELECT status, category FROM businesses WHERE id = $1", [u.id]);
+    if (!b) throw precondition("Set up your business first");
+    if (!OFFER_PHOTO_CATEGORIES(b.category)) throw bad("Photos aren't used for this kind of offer");
+  };
+  r.get("/api/owner/photos", async (ctx) => {
+    const u = needUser(ctx);
+    // listing stays available with the switch off, so nothing saved is ever hidden for good
+    const rows = await many("SELECT * FROM partner_media WHERE owner_id = $1 ORDER BY created_at DESC LIMIT $2", [u.id, MY_PHOTOS_MAX]);
+    return rows.map(mapMedia);
+  });
+  r.post("/api/owner/photos", async (ctx) => {
+    const u = needUser(ctx);
+    await libraryPartner(u);
+    if (!(await myPhotosOn())) throw precondition("My photos isn't open yet.");
+    const card = ctx.body?.card, full = ctx.body?.full;
+    if (!minePhoto(u, card) || !minePhoto(u, full)) throw bad("That photo can't be saved. Please add it again.");
+    await limit(u.id, "myPhotos", 100, 86400);
+    const name = str(ctx.body?.name, 40);
+    const row = await tx(async (c) => {
+      await c.query("SELECT 1 FROM users WHERE id = $1 FOR UPDATE", [u.id]);
+      const have = (await c.query("SELECT * FROM partner_media WHERE owner_id = $1 AND card_ref = $2", [u.id, card])).rows[0];
+      if (have) return have; // the same photo saved twice: one copy
+      const n = (await c.query("SELECT count(*)::int AS n FROM partner_media WHERE owner_id = $1", [u.id])).rows[0].n;
+      if (n >= MY_PHOTOS_MAX) throw precondition(`You can save up to ${MY_PHOTOS_MAX} photos. Delete one first.`);
+      return (await c.query("INSERT INTO partner_media (owner_id, name, card_ref, full_ref) VALUES ($1, $2, $3, $4) RETURNING *", [u.id, name, card, full])).rows[0];
+    });
+    return mapMedia(row);
+  });
+  // rename, or replace the photo (the old files go once nothing else uses them)
+  r.patch("/api/owner/photos/:id", async (ctx) => {
+    const u = needUser(ctx);
+    needUuid(ctx.params.id, "photo");
+    const m = await one("SELECT * FROM partner_media WHERE id = $1 AND owner_id = $2", [ctx.params.id, u.id]);
+    if (!m) throw notFound("Photo not found");
+    const d = ctx.body || {};
+    let { name, card_ref: card, full_ref: full } = m;
+    if (d.name !== undefined) name = str(d.name, 40);
+    if (d.card !== undefined || d.full !== undefined) {
+      await libraryPartner(u);
+      if (!minePhoto(u, d.card) || !minePhoto(u, d.full)) throw bad("That photo can't be saved. Please add it again.");
+      card = d.card; full = d.full;
+      if (card !== m.card_ref && (await one("SELECT 1 FROM partner_media WHERE owner_id = $1 AND card_ref = $2", [u.id, card]))) throw precondition("This photo is already in My photos.");
+    }
+    const row = await one("UPDATE partner_media SET name = $3, card_ref = $4, full_ref = $5 WHERE id = $1 AND owner_id = $2 RETURNING *", [m.id, u.id, name, card, full]);
+    if (card !== m.card_ref) for (const ref of [m.card_ref, m.full_ref]) if (!(await offerPhotoInUse(ref))) await deleteFile(ref).catch(() => {});
+    return mapMedia(row);
+  });
+  // delete: offers already posted with it keep their photo (the files go once no offer or History uses them)
+  r.post("/api/owner/photos/:id/remove", async (ctx) => {
+    const u = needUser(ctx);
+    needUuid(ctx.params.id, "photo");
+    const m = await one("DELETE FROM partner_media WHERE id = $1 AND owner_id = $2 RETURNING *", [ctx.params.id, u.id]);
+    if (!m) throw notFound("Photo not found");
+    for (const ref of [m.card_ref, m.full_ref]) if (!(await offerPhotoInUse(ref))) await deleteFile(ref).catch(() => {});
+    return { ok: true };
   });
 
   r.post("/api/owner/offers", async (ctx) => {
@@ -474,7 +619,7 @@ export function partnerRoutes(r) {
     needUuid(ctx.params.id, "offer");
     const id = ctx.params.id;
     const b = await partnerForPosting(u);
-    const o = await one(`SELECT id, category, status, ends_at, flags, repeat_days, daily_start_min, daily_end_min,
+    const o = await one(`SELECT id, category, status, ends_at, flags, repeat_days, daily_start_min, daily_end_min, items,
         (edited_on = (now() AT TIME ZONE 'Asia/Kolkata')::date) AS edited_today FROM offers WHERE id = $1 AND owner_id = $2`, [id, u.id]);
     if (!o) throw notFound("Offer not found");
     if (!["live", "scheduled"].includes(o.status) || new Date(o.ends_at) <= new Date())

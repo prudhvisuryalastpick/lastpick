@@ -47,7 +47,8 @@ export const mapOffer = (r) => ({
   foodType: r.flags?.includes?.("nonveg") ? "nonveg" : r.flags?.includes?.("veg") ? "veg" : null,
   origPrice: num(r.orig_price), price: num(r.price), quantity: r.quantity, endsAt: ms(r.ends_at), status: r.status,
   // item photos: links instead of the stored references (img = small, imgFull = full size)
-  items: (r.items || []).map((it) => { if (!it?.ph) return it; const { ph, ...rest } = it; return { ...rest, img: offerPhotoUrl(ph.c), imgFull: offerPhotoUrl(ph.f) }; }),
+  // a video (Dec 2026): a clip's stored reference becomes a link (url); YouTube / Instagram keep their id
+  items: (r.items || []).map((it) => { if (!it?.ph) return it; const { ph, vd, ...rest } = it; return { ...rest, img: offerPhotoUrl(ph.c), imgFull: offerPhotoUrl(ph.f), ...(vd ? { vd: vd.k === "up" ? { k: "up", s: vd.s, url: offerPhotoUrl(vd.u) } : vd } : {}) }; }),
   visible: !!r.visible, views: r.views, createdAt: ms(r.created_at), featured: !!r.featured,
   festival: r.festival || null, startsAt: r.starts_at ? ms(r.starts_at) : null,
   // a repeating offer (up to 7 days, one post): day = today's day number, of days

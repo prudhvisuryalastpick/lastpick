@@ -216,7 +216,7 @@ function rerate(db, businessId) {
 const DEMO_PACKS = { shops: [{ days: 15, price: 299 }, { days: 30, price: 499 }], rooms: [{ days: 15, price: 299 }, { days: 30, price: 499 }],
   ads: [{ days: 5, price: 149 }, { days: 15, price: 349 }, { days: 30, price: 599 }], rentals: [{ days: 15, price: 249 }, { days: 30, price: 499 }] };
 const demoPlans = (db) => ({ ...DEMO_PACKS, ...(db?.settings?.plans || {}) });
-const settingsOut = (db) => ({ plans: demoPlans(db), planDefaults: DEMO_PACKS, singleDevice: db.settings?.singleDevice !== false, mapsOn: db.settings?.mapsOn !== false, freeMode: db.settings?.freeMode !== false, customerPass: !!db.settings?.customerPass,
+const settingsOut = (db) => ({ plans: demoPlans(db), planDefaults: DEMO_PACKS, singleDevice: db.settings?.singleDevice !== false, mapsOn: db.settings?.mapsOn !== false, myPhotos: db.settings?.myPhotos === true, offerVideos: db.settings?.offerVideos === true, freeMode: db.settings?.freeMode !== false, customerPass: !!db.settings?.customerPass,
   maintenance: db.settings?.maintenance || { on: false, from: null, until: null, apps: ["customer", "partner"], message: "" }, notices: demoNotices(db) });
 const NO_NOTICES = { update: { customer: { latest: null, at: null }, partner: { latest: null, at: null } }, messages: [] };
 const demoNotices = (db) => ({ ...NO_NOTICES, ...(db.settings?.notices || {}), messages: db.settings?.notices?.messages || [] });
@@ -442,7 +442,7 @@ export const api = {
     categoryPhotos.pets = five("pets").slice(0, 4);
     const offerPhotos = { food: { veg: five("food-veg"), nonveg: five("food-nonveg") }, bakery: five("bakery-offer"), icecream: five("icecream-offer"),
       ...Object.fromEntries(["stay", "beauty", "makeup", "photography", "fashion", "appliances"].map((c) => [c, `@categories/${c}-offer.webp`])) };
-    return { freeMode: db.settings?.freeMode !== false, mapsOn: db.settings?.mapsOn !== false, customersFree: !db.config?.customerPass, night: night(), hours: { open: 4, close: 23 }, alwaysOpen: ALWAYS_OPEN, packs: demoPlans(db), notices: noticesState(demoNotices(db)), categoryPhotos, offerPhotos };
+    return { freeMode: db.settings?.freeMode !== false, mapsOn: db.settings?.mapsOn !== false, myPhotos: db.settings?.myPhotos === true, offerVideos: db.settings?.offerVideos === true, customersFree: !db.config?.customerPass, night: night(), hours: { open: 4, close: 23 }, alwaysOpen: ALWAYS_OPEN, packs: demoPlans(db), notices: noticesState(demoNotices(db)), categoryPhotos, offerPhotos };
   },
   async adminSettings() { const db = load(); staff(db); return settingsOut(db); },
   async adminPartnerEmailPreview() { const db = load(); staff(db, true); const l = db.businesses.filter((b) => b.status === "verified").map((b) => ({ b, u: db.users.find((u) => u.id === (b.ownerId || b.id)) })).filter((x) => x.u?.email);
@@ -452,7 +452,7 @@ export const api = {
   async signUpAvailable(email, phone) { const db = load(); return { emailTaken: db.users.some((u) => u.email.toLowerCase() === String(email).toLowerCase()), phoneTaken: !!phone && db.users.some((u) => u.phone && u.phone.slice(-10) === String(phone).replace(/\D/g, "").slice(-10)) }; },
   async setAdminSettings(v) {
     const db = load(); staff(db, true); const s = { ...(db.settings || {}) };
-    for (const k of ["singleDevice", "freeMode", "customerPass", "mapsOn"]) if (typeof v[k] === "boolean") s[k] = v[k];
+    for (const k of ["singleDevice", "freeMode", "customerPass", "mapsOn", "myPhotos", "offerVideos"]) if (typeof v[k] === "boolean") s[k] = v[k];
     if (v.plans === null) delete s.plans; else if (v.plans && typeof v.plans === "object") s.plans = Object.fromEntries(Object.entries(v.plans).map(([g, l]) => [g, [...l].sort((a, b) => a.days - b.days)]));
     if (v.maintenance && typeof v.maintenance === "object") {
       const m = { ...(s.maintenance || { on: false, from: null, until: null, apps: ["customer", "partner"], message: "" }), ...v.maintenance };
@@ -634,7 +634,7 @@ export const api = {
   // offer video (demo): kept in this browser tab only
   async uploadOfferVideo(blob) {
     await wait();
-    const ref = "db:videos/demo/vid-" + rid();
+    const ref = `db:offers/${me(load()).id}/video-${Date.now().toString(36)}-${rid()}.mp4`;
     window.__demoVideos = window.__demoVideos || {};
     window.__demoVideos[ref] = URL.createObjectURL(blob);
     return { ref, url: window.__demoVideos[ref] };

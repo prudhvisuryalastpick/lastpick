@@ -11,8 +11,10 @@ export async function deleteUserFiles(uid) {
     ...(await many("SELECT data AS ref FROM user_photos WHERE user_id = $1 AND data IS NOT NULL", [uid])).map((r) => r.ref),
     ...(await many("SELECT m.key AS ref FROM rental_media m JOIN rental_listings l ON l.id = m.listing_id WHERE l.owner_id = $1", [uid])).map((r) => refOf(r.ref)),
     ...(await many(`SELECT unnest(m.photos) AS ref FROM support_messages m JOIN support_tickets t ON t.id = m.ticket_id WHERE t.user_id = $1`, [uid])).map((r) => r.ref),
-    // offer photos (live offers and the last 7 days of history)
-    ...(await many(`SELECT unnest(ARRAY[i->'ph'->>'c', i->'ph'->>'f']) AS ref FROM offers o, jsonb_array_elements(o.items) i WHERE o.owner_id = $1 AND i ? 'ph'
+    // My photos (Dec 2026)
+    ...(await many("SELECT unnest(ARRAY[card_ref, full_ref]) AS ref FROM partner_media WHERE owner_id = $1", [uid])).map((r) => r.ref),
+    // offer photos and videos (live offers and the last 7 days of history)
+    ...(await many(`SELECT unnest(ARRAY[i->'ph'->>'c', i->'ph'->>'f', i->'vd'->>'u']) AS ref FROM offers o, jsonb_array_elements(o.items) i WHERE o.owner_id = $1 AND i ? 'ph'
                     UNION SELECT unnest(ARRAY[x->>'c', x->>'f']) FROM offer_archive a, jsonb_array_elements(a.item_photos) x WHERE a.owner_id = $1 AND a.item_photos IS NOT NULL`, [uid])).map((r) => r.ref).filter(Boolean),
   ];
   let deleted = 0;
@@ -68,11 +70,13 @@ export async function cleanUnusedOfferPhotos({ maxPages = 20 } = {}) {
   return deleted;
 }
 
-// is a photo file still used by a live offer or by History from the last 7 days? (a re-posted offer shares the files)
+// is a photo (or video) file still used by a live offer, History from the last 7 days, or My photos?
+// (a re-posted offer shares the files; a photo saved in My photos stays until the partner deletes it)
 export async function offerPhotoInUse(ref) {
   const r = await many(
     `SELECT 1 FROM offers o WHERE o.photo_thumb = $1 OR o.photo_ref = $1
-       OR EXISTS (SELECT 1 FROM jsonb_array_elements(o.items) i WHERE i->'ph'->>'c' = $1 OR i->'ph'->>'f' = $1)
+       OR EXISTS (SELECT 1 FROM jsonb_array_elements(o.items) i WHERE i->'ph'->>'c' = $1 OR i->'ph'->>'f' = $1 OR i->'vd'->>'u' = $1)
+     UNION ALL SELECT 1 FROM partner_media m WHERE m.card_ref = $1 OR m.full_ref = $1
      UNION ALL SELECT 1 FROM offer_archive a WHERE a.item_photos IS NOT NULL
        AND EXISTS (SELECT 1 FROM jsonb_array_elements(a.item_photos) x WHERE x->>'c' = $1 OR x->>'f' = $1) LIMIT 1`, [ref]);
   return r.length > 0;

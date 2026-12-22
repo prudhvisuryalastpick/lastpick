@@ -21,6 +21,13 @@ export const singleDeviceOn = async () => (await getSetting("single_device", tru
 // down, an admin switches this off: the apps then show lists instead of maps and partners type their address.
 export const mapsOn = async () => (await getSetting("maps_on", true)) !== false;
 
+// ---- My photos and offer videos (Dec 2026) ----
+// Off until an admin switches them on (Admin → Settings). The apps read both from /api/config, so turning one on
+// needs no new app build. Off: the screens are hidden and the server refuses saved photos / videos in new posts;
+// photos already saved stay (and keep being kept by the clean-up), offers already posted with a video keep it.
+export const myPhotosOn = async () => (await getSetting("my_photos", false)) === true;
+export const offerVideosOn = async () => (await getSetting("offer_videos", false)) === true;
+
 // ---- Partner app on Google Play ----
 // Registration from the Partner Play Store app (the website always allows it). On unless an admin switches it off.
 export const partnerAppSignupOn = async () => (await getSetting("partner_app_signup", true)) !== false;

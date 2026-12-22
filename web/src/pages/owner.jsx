@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api/index.js";
 import { OwnerRentals } from "./rentals.jsx";
 import { ServedStates, BackButton, ShareCustomerApp, JoinedTicker, useLive, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp, VegMark, isNonVeg } from "../components.jsx";
-import { INDIAN_STATES, SERVED_STATES, servedPincode, MEDIA_LIBRARY_ON, OFFER_VIDEOS_ON, onePhotoPost, postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_MAX, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
+import { INDIAN_STATES, SERVED_STATES, servedPincode, onePhotoPost, postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_MAX, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
 import { RatingBadge } from "./reviews.jsx";
 import { Icon } from "../lib/icons.jsx";
 import { makeOfferPhoto, sizeText } from "../lib/image.js";
@@ -528,7 +528,7 @@ function FoodTypePick({ value, onChange }) {
 }
 
 export function PostOffer() {
-  const { business, toast, config, subs, trial } = useApp();
+  const { business, toast, config, subs, trial, videosOn } = useApp();
   // a partner posts ONLY in its own registered categories (a bakery posts bakery offers). No job openings.
   const own = business?.categories?.length ? business.categories : [business?.category || "ads"];
   const allowed = own;
@@ -709,13 +709,13 @@ export function PostOffer() {
     ...(isBus ? { about: ["What are you offering?", "Tap one: bus tickets, car trip, car with driver or self-drive."] } : {}),
     routes: carList ? ["Add your cars", "For each car: its name, the price for a day / km / trip, the old price and the offer price."]
       : ["Add your routes", "For each route: from, to, the time it leaves, seats left and both prices."],
-    photos: [OFFER_VIDEOS_ON ? "Add a photo or video" : "Add a photo", "Take a photo of your offer with both prices written on it."],
+    photos: [videosOn ? "Add a photo or video" : "Add a photo", "Take a photo of your offer with both prices written on it."],
     prices: ["Check the prices", "Look at your photo below."],
     time: ["When should it end?", "Your offer goes live as soon as you post it."],
     post: [editing ? "Check and save" : "Check and post", "This is how customers will see your offer."],
   };
   const stepNeed = cur === "about" ? (f.category === "food" && !f.food ? "Tap Veg or Non-veg first" : f.title.trim().length > 0 && f.title.trim().length < 3 ? "Make the name a little longer, or clear it" : "")
-    : cur === "photos" ? (!photoEntries.length ? (OFFER_VIDEOS_ON ? "Add at least one photo or video first" : "Add a photo first") : "")
+    : cur === "photos" ? (!photoEntries.length ? (videosOn ? "Add at least one photo or video first" : "Add a photo first") : "")
     : cur === "routes" ? (problems.filter((x) => x !== "an offer name").length ? `Add ${problems.filter((x) => x !== "an offer name")[0]}` : "")
     : "";
   const HOW = {
@@ -1104,6 +1104,7 @@ function RepeatPicker({ f, set, endH, openH, hourLabel }) {
 // an example photo for each category (web/public/price-examples/<category>.jpg): a price list with actual and offer prices
 const PRICE_EXAMPLES = ["food", "food-nonveg", "bakery", "icecream", "stay", "beauty", "makeup", "photography", "fashion", "appliances", "ads"];
 function PhotoGrid({ photos, setPhotos, max, category, food, part }) {
+  const { myPhotosOn, videosOn } = useApp(); // admin switches (Admin → Settings)
   const exKey = category === "food" && food === "nonveg" ? "food-nonveg" : PRICE_EXAMPLES.includes(category) ? category : "ads";
   const shown = photos.filter((x) => x.ph);
   // Dec 2026: plain words and an example picture for partners who don't read much. New photos are always kept in
@@ -1128,12 +1129,12 @@ function PhotoGrid({ photos, setPhotos, max, category, food, part }) {
             <button type="button" className="pg-x" aria-label={`Remove photo ${i + 1}`} onClick={() => setPhotos((l) => l.filter((y) => y !== x))}><Icon d="x" size={14} stroke={2.6} /></button>
           </div>
         ))}
-        {shown.length < max && <div className="pg-cell add"><OfferPhotoPicker value={null} onChange={(v) => { if (v) { setPhotos((l) => [...l.filter((y) => y.ph), { ph: v }]); if (MEDIA_LIBRARY_ON) api.addMyPhoto({ card: v.card, full: v.full, cardUrl: v.cardUrl }).catch(() => {}); } }}
+        {shown.length < max && <div className="pg-cell add"><OfferPhotoPicker value={null} onChange={(v) => { if (v) { setPhotos((l) => [...l.filter((y) => y.ph), { ph: v }]); if (myPhotosOn) api.addMyPhoto({ card: v.card, full: v.full, cardUrl: v.cardUrl }).catch(() => {}); } }}
           emptyClass="pg-add" emptyLabel={<><Icon d="camera" size={24} stroke={2} /><b>Add photo</b><small>{max === 1 ? "1 photo or video" : shown.length ? `${max - shown.length} more can be added` : `Up to ${max}`}</small></>} /></div>}
       </div>
-      {shown.length < max && (OFFER_VIDEOS_ON || MEDIA_LIBRARY_ON) && <div className="pg-tools">
-        {OFFER_VIDEOS_ON && <VideoAdd onAdd={(v) => setPhotos((l) => [...l.filter((y) => y.ph), v].slice(0, max))} />}
-        {MEDIA_LIBRARY_ON && <MyPhotosPick room={max - shown.length} have={shown} onPick={(list) => { setPhotos((l) => [...l.filter((y) => y.ph), ...list.map((p) => ({ ph: { card: p.card, full: p.full, cardUrl: p.cardUrl } }))].slice(0, max)); }} />}
+      {shown.length < max && (videosOn || myPhotosOn) && <div className="pg-tools">
+        {videosOn && <VideoAdd onAdd={(v) => setPhotos((l) => [...l.filter((y) => y.ph), v].slice(0, max))} />}
+        {myPhotosOn && <MyPhotosPick room={max - shown.length} have={shown} onPick={(list) => { setPhotos((l) => [...l.filter((y) => y.ph), ...list.map((p) => ({ ph: { card: p.card, full: p.full, cardUrl: p.cardUrl } }))].slice(0, max)); }} />}
       </div>}
     </div>
   );
@@ -1338,7 +1339,7 @@ function MyItemsInner() {
 // One row of round icons, like an app's home screen: the things a partner does every day, one tap away.
 const QUICK = [
   ["#/owner/post", "plus", "Post offer", "qa-main"],
-  ...(MEDIA_LIBRARY_ON ? [["#/owner/photos", "camera", "My photos", ""]] : []),
+  ["#/owner/photos", "camera", "My photos", "", "myPhotos"], // shown only while the admin switch is on
   ["#/owner/offers", "receipt", "My offers", ""],
   ["#/owner/leads", "chart", "Leads", ""],
   ["#/owner/reviews", "star", "Reviews", ""],
@@ -1350,8 +1351,10 @@ const QUICK = [
 // gets Insights in that place (My photos keeps their saved products, each with a name)
 const ITEM_CATS = ["stay", "bus", "rentals"];
 function QuickActions() {
-  const { business } = useApp();
-  const list = ITEM_CATS.includes(business?.category) ? QUICK : QUICK.map((q) => (q[0] === "#/owner/items" ? ["#/owner/insights", "spark", "Insights", ""] : q));
+  const { business, myPhotosOn } = useApp();
+  // My photos: only while the admin switch is on, and not for bus tickets and rentals (they don't post photos)
+  const quick = QUICK.filter((q) => q[4] !== "myPhotos" || (myPhotosOn && !["bus", "rentals"].includes(business?.category)));
+  const list = ITEM_CATS.includes(business?.category) ? quick : quick.map((q) => (q[0] === "#/owner/items" ? ["#/owner/insights", "spark", "Insights", ""] : q));
   return (
     <nav className="qa-grid" aria-label="Quick actions">
       {list.map(([href, icon, label, cls]) => (

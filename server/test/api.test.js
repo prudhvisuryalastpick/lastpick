@@ -2036,3 +2036,84 @@ test("repeat: one post runs up to 7 days, goes live each day at its start time, 
     assert.equal((await pool.query("SELECT status FROM offers WHERE id = $1", [r.data.id])).rows[0]?.status ?? "ended", "ended");
   } finally { await pool.end(); }
 });
+
+test("My photos and offer videos: admin switches, saved photos are kept by the clean-up, only own clips can be posted", async () => {
+  const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
+  const pool = new Pool({ connectionString: DB });
+  const p = client("partner"); await p.login("owner@test.lastpick.in");
+  const a = client("admin"); await a.login("admin@test.lastpick.in");
+  try {
+    await pool.query("DELETE FROM offers WHERE owner_id = (SELECT id FROM users WHERE email = 'owner@test.lastpick.in')");
+    await pool.query("DELETE FROM offer_archive WHERE owner_id = (SELECT id FROM users WHERE email = 'owner@test.lastpick.in')");
+    await pool.query("UPDATE businesses SET category = 'fashion', categories = '{fashion}' WHERE id = (SELECT id FROM users WHERE email = 'owner@test.lastpick.in')");
+    const tiny = "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
+    const clip = "data:video/mp4;base64," + Buffer.from("fake mp4 bytes for the test").toString("base64");
+    const photo = async () => { const r = await p.post("/api/owner/offer-photo", { card: tiny, full: tiny }); assert.equal(r.status, 200, JSON.stringify(r.data)); return r.data.photo; };
+
+    // both switches start off: the apps are told, and the server refuses
+    const cfg = (await p.get("/api/config")).data;
+    assert.equal(cfg.myPhotos, false); assert.equal(cfg.offerVideos, false);
+    const ph1 = await photo();
+    assert.equal((await p.post("/api/owner/photos", ph1)).status, 409);
+    assert.equal((await p.post("/api/owner/offer-video", { type: "video/mp4", bytes: 1000 })).status, 409);
+    // a partner can't turn them on; an admin can
+    assert.notEqual((await p.post("/api/admin/settings", { myPhotos: true })).status, 200);
+    const s = await a.post("/api/admin/settings", { myPhotos: true, offerVideos: true });
+    assert.equal(s.status, 200, JSON.stringify(s.data));
+    assert.equal(s.data.myPhotos, true); assert.equal(s.data.offerVideos, true);
+    assert.equal((await p.get("/api/config")).data.myPhotos, true);
+
+    // My photos: save (twice = one copy), rename, someone else's file refused
+    const saved = await p.post("/api/owner/photos", { ...ph1, name: "Cotton kurti" });
+    assert.equal(saved.status, 200, JSON.stringify(saved.data));
+    assert.equal((await p.post("/api/owner/photos", ph1)).data.id, saved.data.id);
+    assert.equal((await p.post("/api/owner/photos", { card: "db:offers/00000000-0000-0000-0000-000000000000/card-abc-0123456789ab.webp", full: ph1.full })).status, 400);
+    assert.equal((await p.patch(`/api/owner/photos/${saved.data.id}`, { name: "Silk saree" })).data.name, "Silk saree");
+    const list = (await p.get("/api/owner/photos")).data;
+    assert.equal(list.length, 1); assert.equal(list[0].card, ph1.card);
+
+    // a saved photo is kept by the nightly clean-up even with no offer using it
+    // (the same check the clean-up jobs use: src/userfiles.js offerPhotoInUse)
+    const inUse = async (ref) => (await pool.query(`SELECT 1 FROM offers o WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(o.items) i WHERE i->'ph'->>'c' = $1 OR i->'vd'->>'u' = $1)
+      UNION ALL SELECT 1 FROM partner_media m WHERE m.card_ref = $1 OR m.full_ref = $1`, [ref])).rowCount > 0;
+    assert.equal(await inUse(ph1.card), true);
+
+    // video: too big / wrong type refused; a clip uploads (tests: through the server) and is posted with its poster
+    assert.equal((await p.post("/api/owner/offer-video", { type: "video/mp4", bytes: 50 * 1024 * 1024 })).status, 400);
+    assert.equal((await p.post("/api/owner/offer-video", { type: "image/png", bytes: 1000 })).status, 400);
+    const start = await p.post("/api/owner/offer-video", { type: "video/mp4", bytes: 1000 });
+    assert.equal(start.status, 200, JSON.stringify(start.data));
+    assert.match(start.data.ref, /^(db|r2):offers\/[0-9a-f-]{36}\/video-[a-z0-9]+-[0-9a-f]+\.mp4$/);
+    const done = await p.post("/api/owner/offer-video/data", { ref: start.data.ref, data: clip });
+    assert.equal(done.status, 200, JSON.stringify(done.data));
+    const poster = await photo();
+    const other = { k: "up", u: "db:offers/00000000-0000-0000-0000-000000000000/video-abc-0123456789ab.mp4", s: 10 };
+    const post = (vd) => p.post("/api/owner/offers", { title: "New stock", category: "fashion", endsAt: Date.now() + 20 * 60000, items: [{ n: "Video 1", po: true, ph: poster, vd }] });
+    let r = await post(other);
+    if (r.status === 412 || (r.status === 409 && /offers a day/.test(r.data?.error || "")) || (r.status === 400 && /same day only|Posting is open/.test(r.data?.error || ""))) return;
+    assert.equal(r.status, 400, "someone else's clip can't be posted");
+    assert.equal((await post({ k: "yt", id: "bad" })).status, 400, "not a YouTube id");
+    r = await post({ k: "up", u: done.data.ref, s: 40, url: "https://evil.example/x.mp4" });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const row = (await pool.query("SELECT items FROM offers WHERE id = $1", [r.data.id])).rows[0];
+    assert.deepEqual(row.items[0].vd, { k: "up", u: done.data.ref, s: 15 }, "kept: only the own reference, at most 15 seconds");
+    const pub = (await p.get(`/api/offers/${r.data.id}`)).data;
+    assert.equal(pub.items[0].vd.k, "up"); assert.equal(pub.items[0].vd.u, undefined, "customers never see the stored reference");
+    assert.equal(await inUse(done.data.ref), true, "the clip is kept while the offer uses it");
+
+    // videos switched off: new videos refused, an edit may keep the one already posted
+    await a.post("/api/admin/settings", { offerVideos: false });
+    assert.equal((await p.post("/api/owner/offer-video", { type: "video/mp4", bytes: 1000 })).status, 409);
+    const keep = await p.put(`/api/owner/offers/${r.data.id}`, { title: "New stock", category: "fashion", endsAt: Date.now() + 25 * 60000, items: [{ n: "Video 1", po: true, ph: poster, vd: { k: "up", u: done.data.ref, s: 15 } }] });
+    if (keep.status !== 400 || !/same day only/.test(keep.data?.error || "")) assert.equal(keep.status, 200, JSON.stringify(keep.data));
+
+    // delete from My photos: the files go once nothing else uses them
+    assert.equal((await p.post(`/api/owner/photos/${saved.data.id}/remove`, {})).status, 200);
+    assert.equal((await p.get("/api/owner/photos")).data.length, 0);
+    assert.equal(await inUse(ph1.card), false);
+    if (ph1.card.startsWith("db:")) assert.equal((await pool.query("SELECT count(*)::int AS n FROM stored_files WHERE key = $1", [ph1.card.slice(3)])).rows[0].n, 0);
+  } finally {
+    await a.post("/api/admin/settings", { myPhotos: false, offerVideos: false });
+    await pool.end();
+  }
+});

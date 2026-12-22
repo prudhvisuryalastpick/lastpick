@@ -294,9 +294,16 @@ export const api = {
   // offer photo: the two small pictures made on the phone -> { photo: { card, full }, cardUrl, fullUrl }
   async uploadOfferPhoto(p) { return post("/api/owner/offer-photo", { card: p.card, full: p.full }); },
   // offer video (Dec 2026): the shrunk clip (about 1-2 MB) -> { ref, url }
-  async uploadOfferVideo(blob) {
-    const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error("Couldn't read the video")); r.readAsDataURL(blob); });
-    return post("/api/owner/offer-video", { video: b64 });
+  // too big to pass through the server: the phone uploads it straight to storage with a short-lived link
+  async uploadOfferVideo(blob, onProgress = () => {}) {
+    const type = /^video\/webm/.test(blob.type || "") ? "video/webm" : "video/mp4";
+    const start = await post("/api/owner/offer-video", { type, bytes: blob.size });
+    if (!start.uploadUrl) {
+      const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error("Couldn't read the video")); r.readAsDataURL(blob); });
+      return post("/api/owner/offer-video/data", { ref: start.ref, data: b64 });
+    }
+    await putWithProgress(start.uploadUrl, blob, type, onProgress);
+    return post("/api/owner/offer-video/done", { ref: start.ref });
   },
   async updateSeats(id, seats) { const r = await post(`/api/owner/offers/${enc(id)}/seats`, { seats }); clearCache(); return r; },
   async endOffer(id) { await post(`/api/owner/offers/${enc(id)}/end`); clearCache(); },

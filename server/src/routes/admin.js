@@ -1,6 +1,6 @@
 // Admin panel API. "admin" (super admin) sees all of India. A "moderator" (area agent) sees only their area:
 // the states in users.regions, narrowed to users.area_cities and/or users.area_pincodes when those are set.
-import { mapsOn, partnerAppSignupOn, playBillingOn, setSetting, singleDeviceOn } from "../settings.js";
+import { mapsOn, partnerAppSignupOn, myPhotosOn, offerVideosOn, playBillingOn, setSetting, singleDeviceOn } from "../settings.js";
 import { googlePlayOn } from "../googleplay.js";
 import { needUser } from "../auth.js";
 import { PLAN_NAMES, notify } from "../notify.js";
@@ -501,7 +501,7 @@ export function adminRoutes(r) {
 
   // Super admins: app switches (one device at a time for customers).
   const settingsNow = async () => ({ singleDevice: await singleDeviceOn(), mapsOn: await mapsOn(), freeMode: await freeMode(), customerPass: await customerPassOn(), maintenance: await maintenanceSetting(), notices: await noticesSetting(), servedStates: await servedStatesNow(),
-    partnerAppSignup: await partnerAppSignupOn(), playBilling: await playBillingOn(), playBillingReady: googlePlayOn(),
+    partnerAppSignup: await partnerAppSignupOn(), myPhotos: await myPhotosOn(), offerVideos: await offerVideosOn(), playBilling: await playBillingOn(), playBillingReady: googlePlayOn(),
     plans: (await loadPacks(), packGroups()), planDefaults: defaultPackGroups() });
   r.get("/api/admin/settings", async (ctx) => { staff(ctx); return settingsNow(); });
   // What partners name their offers and items, most used first (last 30 days): shows what to add to the dropdowns
@@ -520,7 +520,14 @@ export function adminRoutes(r) {
 
   r.post("/api/admin/settings", async (ctx) => {
     const me = superAdmin(ctx);
-    const { singleDevice, mapsOn: maps, freeMode: free, customerPass, maintenance, offerLists, partnerAppSignup, playBilling, plans, notices, servedStates } = ctx.body || {};
+    const { singleDevice, mapsOn: maps, freeMode: free, customerPass, maintenance, offerLists, partnerAppSignup, playBilling, plans, notices, servedStates, myPhotos, offerVideos } = ctx.body || {};
+    // My photos / offer videos: their own switches (the apps pick them up from /api/config within seconds)
+    if (typeof myPhotos === "boolean" || typeof offerVideos === "boolean") {
+      if (typeof myPhotos === "boolean") await setSetting("my_photos", myPhotos, me.id);
+      if (typeof offerVideos === "boolean") await setSetting("offer_videos", offerVideos, me.id);
+      audit("setting_changed", me.id, { myPhotos, offerVideos });
+      return settingsNow();
+    }
     // Admin → Settings → App notices: "update available" per app, and a message strip at the top of the apps
     // which states new partners can register in ([] = all of India)
     if (Array.isArray(servedStates)) {
