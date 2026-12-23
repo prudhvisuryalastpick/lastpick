@@ -279,6 +279,11 @@ export const api = {
   async listCities() { return cached("cities", 300000, () => get("/api/cities")); },
   async getOfferPhoto(id) { try { return (await get(`/api/offers/${enc(id)}/photo`)).photo; } catch { return null; } },
   async myArchive() { return get("/api/owner/archive"); },
+  // Dec 2026: "Busy" switch (hide: "1h" | "2h" | "today" | "manual" | false) and "Repeat again?" after a repeat ends
+  async setVisibility(hide) { return post("/api/owner/visibility", { hide }); },
+  async setCalls(on) { return post("/api/owner/calls", { on }); },
+  async myRenewals() { return get("/api/owner/renewals"); },
+  async answerRenewal(id, answer) { return post(`/api/owner/renewals/${id}`, { answer }); },
   async olderHistoryMonths() { return get("/api/owner/archive/older"); },
   async downloadOlderHistory(months) { return post("/api/owner/archive/download", { months }); },
   async getOffer(id) { try { return await get(`/api/offers/${enc(id)}`); } catch (e) { if (e.status === 404) return null; throw e; } },
@@ -353,6 +358,11 @@ export const api = {
   async adminBusinesses(filter = {}) {
     const qs = new URLSearchParams(Object.entries(filter).filter(([, v]) => v)).toString();
     return get("/api/admin/businesses" + (qs ? "?" + qs : ""));
+  },
+  // every partner offer in an area (Dec 2026): live, waiting for its next day ("upcoming"), or hidden by the busy switch
+  async adminOffers(filter = {}) {
+    const qs = new URLSearchParams(Object.entries(filter).filter(([, v]) => v)).toString();
+    return get("/api/admin/offers" + (qs ? "?" + qs : ""));
   },
   async adminLocateBusiness(id) { return post(`/api/admin/businesses/${enc(id)}/locate`, {}); },
   async adminSetMapPoint(id, lat, lng) { return post(`/api/admin/businesses/${enc(id)}/map-point`, { lat, lng }); },

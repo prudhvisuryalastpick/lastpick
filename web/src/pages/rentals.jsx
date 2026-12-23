@@ -307,6 +307,7 @@ function ContactOwner({ l }) {
       {c.youtube && <a className="btn ghost" href={c.youtube} target="_blank" rel="noopener noreferrer">YouTube</a>}
     </div>
   );
+  if (c.noCalls) return <div className="muted">📵 The owner isn't taking calls right now. Please try again later.</div>;
   if (!c.phone) return <div className="muted">The owner hasn't added a number.</div>;
   const msg = encodeURIComponent(`Hi, I saw your ${l.type} on LastPick. Is it still available?`);
   return (

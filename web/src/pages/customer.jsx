@@ -4,7 +4,7 @@ import { SponsoredBanner } from "./revenue.jsx";
 import { StickerHero, IconSticker, PhotoSticker } from "./hero.jsx";
 import { ContactCard } from "./contactus.jsx";
 import { Logo } from "../lib/brand.jsx";
-import { ShopSocial, RefreshButton, ServedStates, LocationHelp, copyText, shareAnywhere, useNoPayApp, InstallTopButton, useCanInstall, useInstall, JoinedTicker, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, daysAfterToday, Disclaimer, Empty, MapView, NeedLogin, WaReplyBox, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip, PlayCard, VideoView } from "../components.jsx";
+import { ShopSocial, RefreshButton, ServedStates, LocationHelp, copyText, shareAnywhere, useNoPayApp, InstallTopButton, useCanInstall, useInstall, JoinedTicker, useStats, TicketHint, BackButton, CategoryChips, Countdown, LiveTimer, daysAfterToday, startsAgainText, Disclaimer, Empty, MapView, NeedLogin, WaReplyBox, OfferCard, OfferImage, Sheet, SocialLinks, Spinner, catLabel, OfferQuote, QuoteStrip, PlayCard, VideoView } from "../components.jsx";
 import { APP_NAME, CATEGORIES, IS_CUSTOMER_APP, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, PARTNER_URL, PLANS, PLAY_URLS, REPORT_REASONS, categoryOf, cityKey } from "../lib/config.js";
 import { HOME_TILES, Icon, catStyle } from "../lib/icons.jsx";
 import { RatingBadge, ReviewSheet, ReviewsBlock } from "./reviews.jsx";
@@ -132,7 +132,9 @@ export function Home() {
   // area = verified partners within 30 km of the phone (the same 30 km the offers come from)
   const stats = useStats(location.exact ? { lat: location.lat, lng: location.lng } : place?.pincode || "");
   const all = useMemo(() => (offers || []).filter((o) => o.endsAt > now), [offers, now]);
-  const live = useMemo(() => all.filter((o) => !isJob(o)), [all]);
+  // live now only: repeat offers waiting for tomorrow ("Starts again") are listed, but not counted as live
+  const live = useMemo(() => all.filter((o) => !isJob(o) && !o.upcoming), [all]);
+  const later = useMemo(() => all.filter((o) => o.upcoming), [all]);
   const ending = useMemo(() => live.filter((o) => o.endsAt - now <= 3600000).sort((a, b) => a.endsAt - b.endsAt).slice(0, 8), [live, now]);
   const featured = useMemo(() => live.filter((o) => o.featured).slice(0, 4), [live]);
   const results = useMemo(() => { const n = q.trim().toLowerCase(); return n ? live.filter((o) => `${o.title} ${o.description} ${o.business?.name} ${categoryOf(o.category)?.label || ""}`.toLowerCase().includes(n)) : []; }, [live, q]);
@@ -140,6 +142,7 @@ export function Home() {
   // logged out: the numbers only (offers need a login)
   const liveTotal = session ? (offers ? live.length : null) : counts ? counts.total : null;
   const catCount = (id) => (session ? live.filter((o) => o.category === id).length : counts?.byCategory?.[id] || 0);
+  const catLater = (id) => (session ? later.filter((o) => o.category === id).length : 0);
   const known = session ? !!offers : !!counts;
   const noLocation = needGps && locationStatus !== "asking";
   const hours = config?.hours || { open: 4, close: 23 };
@@ -177,7 +180,7 @@ export function Home() {
         {HOME_TILES.map((t, k) => { const st = catStyle(t.id); const n = catCount(t.id); return (
           <button key={t.id} className="cattile" onClick={() => open(t.id)}>
             <PhotoSticker photos={config?.categoryPhotos?.[t.id]} icon={st.icon} bg={st.tint} fg={st.ink} size={54} rot={[-6, 4, -3, 6][k % 4]} offset={k} />
-            <b>{st.short}</b><span>{known ? (n ? `${n} live` : "None yet") : " "}</span>
+            <b>{st.short}</b><span>{known ? (n ? `${n} live` : catLater(t.id) ? `${catLater(t.id)} tomorrow` : "None yet") : " "}</span>
           </button>); })}
       </div>
       {noLocation ? <LocationScreen status={locationStatus} onRetry={retryLocation} /> : q.trim() && !session ? (
@@ -188,7 +191,7 @@ export function Home() {
           {results.length === 0 ? <Empty icon={<span className="emptyic"><Icon d="search" size={30} /></span>} title="Nothing matches right now">Try another word, or check back this evening.</Empty> : results.map((o) => <OfferCard key={o.id} offer={o} />)}
         </>
       ) : <>
-        {config?.night && <div className="nightcard"><Icon d="moon" size={22} /><span><b>Night hours.</b> Offers open again at {hourText(hours.open)} and run till {hourText(hours.close)}.</span></div>}
+        {config?.night && <div className="nightcard"><Icon d="moon" size={22} /><span><b>Night hours.</b> Shops reopen at {hourText(hours.open)}. Open a category to see offers that start again tomorrow.</span></div>}
         {!isCustomer && session && <a className="cbanner" href="#/plans"><span className="bi"><Icon d="lock" size={20} /></span><span>{PLANS.customer.tagline} · just {PLANS.customer.perDay} ({rupee(PLANS.customer.price)} for {PLANS.customer.period}). See shops' numbers and contact them.</span></a>}
         {error && <div className="pad"><div className="error">{error}</div><TicketHint /></div>}
         <PlayCard />
@@ -255,7 +258,8 @@ export function CategoryPage({ id }) {
 }
 function CategoryInner({ id }) {
   const { offers, error, needGps } = useAreaOffers();
-  const { location } = useApp();
+  const { location, config } = useApp();
+  const hours = config?.hours || { open: 4, close: 23 };
   const [sort, setSort] = useState("ending");
   const [from, setFrom] = useState(""), [to, setTo] = useState(""); // bus tickets: From → To search
   const now = useNow(30000);
@@ -268,7 +272,7 @@ function CategoryInner({ id }) {
     .map((x) => x.o), [offers, id, sort, location, now, from, to]);
   return (
     <>
-      <div className="phead"><a className="cround" href="#/" aria-label="Back to home"><Icon d="M15 5l-7 7 7 7" size={20} stroke={2.2} /></a><IconSticker icon={st.icon} bg={st.tint} fg={st.ink} size={44} rot={-6} /><div><h1>{categoryOf(id)?.label || "Offers"}</h1><div className="sub">{offers ? `${list.length} live deal${list.length === 1 ? "" : "s"} near you` : "Loading…"}</div></div><QuoteStrip variant="head" /></div>
+      <div className="phead"><a className="cround" href="#/" aria-label="Back to home"><Icon d="M15 5l-7 7 7 7" size={20} stroke={2.2} /></a><IconSticker icon={st.icon} bg={st.tint} fg={st.ink} size={44} rot={-6} /><div><h1>{categoryOf(id)?.label || "Offers"}</h1><div className="sub">{offers ? `${list.filter((o) => !o.upcoming).length} live deal${list.filter((o) => !o.upcoming).length === 1 ? "" : "s"} near you${list.some((o) => o.upcoming) ? ` · ${list.filter((o) => o.upcoming).length} start again tomorrow` : ""}` : "Loading…"}</div></div><QuoteStrip variant="head" /></div>
       {id === "bus" && <div style={{ padding: "0 14px 8px" }}><BusTrust /></div>}
       {id === "bus" && <div className="bussearch">
         <input value={from} onChange={(e) => setFrom(e.target.value)} placeholder="From (e.g. Hyderabad)" aria-label="From" />
@@ -280,7 +284,7 @@ function CategoryInner({ id }) {
       </div>
       {error && <div className="pad"><div className="error">{error}</div><TicketHint /></div>}
       {!offers && !error && !needGps && <Spinner />}
-      {offers && list.length === 0 && <Empty icon={<span className="emptyic"><Icon d={st.icon} size={30} /></span>} title="Nothing here right now" action={<a className="btn ghost" href="#/">Back to all categories</a>}>New deals appear through the day. Check back this evening.</Empty>}
+      {offers && list.length === 0 && <Empty icon={<span className="emptyic"><Icon d={st.icon} size={30} /></span>} title={config?.night ? "Shops are closed for the night" : "Nothing here right now"} action={<a className="btn ghost" href="#/">Back to all categories</a>}>{config?.night ? `New offers from ${hourText(hours.open)}. Offers that repeat every day show here with "Starts again tomorrow".` : "New deals appear through the day. Check back this evening."}</Empty>}
       {list.map((o) => <OfferCard key={o.id} offer={o} />)}
     </>
   );
@@ -339,7 +343,7 @@ function MiniRail({ title, icon, color, items, action, onAction }) {
           <a key={o.id} className="mini" href={"#/offer/" + o.id}>
             <OfferImage offer={o} className="mt" size={34}>
               {offLabel(o) && <span className="b1">{offLabel(o)}</span>}
-              <span className="b2">Ends in <LiveTimer end={o.endsAt} /></span>
+              <span className="b2">{o.upcoming ? startsAgainText(o).replace("Starts again ", "From ") : <>Ends in <LiveTimer end={o.endsAt} /></>}</span>
             </OfferImage>
             <span className="mb">
               <b className="tt">{o.title}</b>
@@ -363,7 +367,7 @@ function TripList({ items }) {
           <span className="r1"><span className="tt">{o.title}</span><span className="p">{rupee(o.price)}<small> /seat</small></span></span>
           <span className="r2">
             <span className="ini" style={{ background: "#FCE9F2", color: "#9C1F5A" }}>{initialsOf(o.business?.name)}</span>
-            <span className="ellipsis">{o.business?.name} · ends in <LiveTimer end={o.endsAt} /></span>
+            <span className="ellipsis">{o.business?.name} · {o.upcoming ? startsAgainText(o).toLowerCase() : <>ends in <LiveTimer end={o.endsAt} /></>}</span>
             {o.quantity && <span className="seats" style={{ color: "#9C1F5A" }}>{o.quantity}</span>}
           </span>
         </a>
@@ -482,6 +486,7 @@ function OfferInner({ id }) {
 
   useEffect(() => {
     if (!offer || !session || !(isCustomer || own)) return;
+    if (offer.upcoming && !own) return; // a repeat offer waiting for tomorrow: the number opens when it starts again
     api.revealContact(offer.id).then(setContact).catch((e) => setContactErr(errText(e)));
     if (isCustomer) api.mySharedOfferIds().then((ids) => setShared(ids.includes(offer.id))).catch(() => {});
   }, [offer, session, isCustomer, own]);
@@ -490,7 +495,8 @@ function OfferInner({ id }) {
   if (!offer) return <><div style={{ position: "relative", height: 60 }}><BackButton to="/" /></div><Empty icon="🫥" title="Offer not available">It may have ended or been removed.</Empty></>;
 
   const rem = offer.endsAt - now;
-  const ended = rem <= 0 || offer.status !== "live";
+  const upcoming = !!offer.upcoming && offer.startsAt > now; // repeat offer between its days: "Starts again tomorrow"
+  const ended = !upcoming && (rem <= 0 || offer.status !== "live");
   const km = distanceKm(location, offer.business);
   const contactText = isJob(offer) ? `Hi, I saw your job opening on ${APP_NAME}: "${offer.title}". I would like to apply.` : `Hi, I saw your offer on ${APP_NAME}: "${offer.title}". Is it still available?`;
 
@@ -510,7 +516,7 @@ function OfferInner({ id }) {
     <>
       <OfferImage offer={photo ? { ...offer, photoUrl: photo } : offer} className="hero">
         <BackButton to="/" />
-        {!ended && <Countdown end={offer.endsAt} offer={offer} />}
+        {(!ended || upcoming) && <Countdown end={offer.endsAt} offer={offer} />}
       </OfferImage>
       <div className="pad">
         <div className="catline"><span className="catpill" style={{ background: catStyle(offer.category).tint, color: catStyle(offer.category).ink }}><Icon d={catStyle(offer.category).icon} size={14} stroke={2.2} />{categoryOf(offer.category).label}</span><span className="muted small">{offer.business?.city}{km != null && km < 100 ? " · " + kmText(km) : ""}</span></div>
@@ -543,7 +549,7 @@ function OfferInner({ id }) {
           {offer.items?.length && !isJob(offer)
             ? null
             : <div className="price">{isJob(offer) && <span className="muted small" style={{ marginRight: 6 }}>Pay</span>}<b style={{ fontSize: 26 }}>{offer.price === 0 ? "Free" : rupee(offer.price)}</b>{!isJob(offer) && offer.origPrice > offer.price && <><s>{rupee(offer.origPrice)}</s><span className="pill p-ok">{discount(offer)}% off</span></>}</div>}
-          <div style={{ textAlign: offer.items?.length && !isJob(offer) ? "left" : "right" }}><div className="muted small">{ended ? "Status" : "Offer ends in"}</div><b style={{ color: rem < 3600000 ? "var(--bad)" : "var(--ink)" }}>{ended ? "Ended" : <LiveTimer end={offer.endsAt} />}</b>{!ended && <div className="muted small">at {clockIST(offer.endsAt)} {daysAfterToday(offer.endsAt) === 0 ? "today" : daysAfterToday(offer.endsAt) === 1 ? "tomorrow" : `on ${new Date(offer.endsAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}`}</div>}</div>
+          <div style={{ textAlign: offer.items?.length && !isJob(offer) ? "left" : "right" }}><div className="muted small">{upcoming ? "Starts again" : ended ? "Status" : "Offer ends in"}</div><b style={{ color: upcoming ? "var(--brand)" : rem < 3600000 ? "var(--bad)" : "var(--ink)" }}>{upcoming ? startsAgainText(offer, now).replace("Starts again ", "").replace(/^./, (c) => c.toUpperCase()) : ended ? "Ended" : <LiveTimer end={offer.endsAt} />}</b>{upcoming ? <div className="muted small">till {clockIST(offer.endsAt)}</div> : !ended && <div className="muted small">at {clockIST(offer.endsAt)} {daysAfterToday(offer.endsAt) === 0 ? "today" : daysAfterToday(offer.endsAt) === 1 ? "tomorrow" : `on ${new Date(offer.endsAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}`}</div>}</div>
         </div>
         {offer.quantity && <div className="row" style={{ marginTop: 10 }}><span className="muted">Available</span><b>{offer.quantity}</b></div>}
 
@@ -557,6 +563,8 @@ function OfferInner({ id }) {
 
           {own ? (
             <div className="banner ok" style={{ margin: "12px 0 0" }}>{offer.business?.phoneHidden ? "This is your offer. Your number is hidden: customers contact you on Instagram / YouTube." : "This is your offer. Customers who log in see your number here."}</div>
+          ) : upcoming ? (
+            <div className="startsbox" style={{ marginTop: 12 }}><b>🔁 {startsAgainText(offer, now)}</b><span>This shop runs this offer every day. Call and "I'm interested" open when it starts again.</span></div>
           ) : offer.business?.phoneHidden && (offer.business?.instagram || offer.business?.youtube) ? (
             <div className="muted" style={{ marginTop: 10 }}>{offer.business?.name} takes enquiries on {[offer.business?.instagram && "Instagram", offer.business?.youtube && "YouTube"].filter(Boolean).join(" and ")}. Send them a message there.</div>
           ) : !session || !isCustomer ? (
@@ -576,7 +584,12 @@ function OfferInner({ id }) {
             /no(t added a)? contact number/i.test(contactErr)
               ? <div className="walkin"><b>Walk in to get this deal</b><span>This business hasn't shared a phone number. Visit them at {[offer.business?.address, offer.business?.city].filter(Boolean).join(", ")}.</span></div>
               : <><div className="error" style={{ marginTop: 12 }}>{contactErr}</div><TicketHint /></>
-          ) : !contact ? <Spinner /> : contact.hidden ? (
+          ) : !contact ? <Spinner /> : contact.noCalls ? (
+            <>
+              <div className="walkin"><b>📵 Not taking calls right now</b><span>{offer.business?.name} has switched off calls. Visit them at {[offer.business?.address, offer.business?.city].filter(Boolean).join(", ")}.</span></div>
+              {!ended && <button className="btn ghost" style={{ marginTop: 10 }} disabled={shared || busy} onClick={askShare}><Icon d="check" size={18} stroke={2.2} />{shared ? "The business knows 1 more customer is interested" : busy ? "Sending…" : "I'm interested"}</button>}
+            </>
+          ) : contact.hidden ? (
             <div className="muted" style={{ marginTop: 10 }}>{offer.business?.name} takes enquiries on Instagram / YouTube. Send them a message there.</div>
           ) : (
             <>

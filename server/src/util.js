@@ -41,7 +41,9 @@ export const GRIEVANCE_TYPES = ["Offer or business", "My account or data (privac
 export const BUSINESS_HOURS = { open: Number(process.env.OPEN_HOUR ?? 4), close: Number(process.env.CLOSE_HOUR ?? 23) };
 // posting is open 4 AM – 11 PM (an offer posted late simply ends at 11 PM)
 export const POSTING_HOURS = { from: Number(process.env.POST_FROM_HOUR ?? 4), till: Number(process.env.POST_TILL_HOUR ?? 23) };
-export const ALWAYS_OPEN = []; // no 24×7 categories any more (hotels, bus tickets and other discounts follow 4 AM – 11 PM)
+// no 24×7 categories: every offer ends by 11 PM (23 Dec 2026: Food, Hotels and Travel 24×7 tried, then dropped;
+// at night customers see repeat offers with "Starts again tomorrow")
+export const ALWAYS_OPEN = [];
 export const istHour = (now = Date.now()) => new Date(now + 5.5 * 3600000).getUTCHours();
 export const isNight = (now = Date.now()) => { const h = istHour(now); return h < BUSINESS_HOURS.open || h >= BUSINESS_HOURS.close; };
 
@@ -58,8 +60,12 @@ export function fixTitlePercent(title, pct) {
 export const postingOpen = (now = Date.now()) => { const d = new Date(now + IST); const h = d.getUTCHours() + d.getUTCMinutes() / 60; return h >= POSTING_HOURS.from && h < POSTING_HOURS.till; };
 // latest end time for an offer posted today: 11 PM, or 12 midnight for hotels
 // An offer can repeat for up to this many days as one post (20 Dec 2026)
-export const REPEAT_MAX_DAYS = 7;
+// Repeat an offer for 7 or 15 days (Dec 2026); when it ends the partner is asked whether to repeat it again
+export const REPEAT_MAX_DAYS = 15;
+export const REPEAT_CHOICES = [7, 15];
 export const closingTimeIST = (category, now = Date.now()) => startOfDayIST(now) + (ALWAYS_OPEN.includes(category) ? DAY : BUSINESS_HOURS.close * 3600000);
+// the latest an offer posted now may end: 24×7 categories up to 24 hours from now (on the half hour), others 11 PM today
+export const latestEndIST = (category, now = Date.now()) => (ALWAYS_OPEN.includes(category) ? Math.floor((now + DAY) / 1800000) * 1800000 : closingTimeIST(category, now));
 
 export const str = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 export const ms = (d) => (d == null ? null : new Date(d).getTime());

@@ -7,7 +7,7 @@ import { POSTING_RULES, POSTING_RULES_VERSION, partnerTermsSections, partnerTerm
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/index.js";
 import { OwnerRentals } from "./rentals.jsx";
-import { ServedStates, BackButton, ShareCustomerApp, JoinedTicker, useLive, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, Spinner, TeamWillContact, Toggle, useNoPayApp, VegMark, isNonVeg } from "../components.jsx";
+import { ServedStates, BackButton, ShareCustomerApp, JoinedTicker, useLive, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, daysAfterToday, Spinner, TeamWillContact, Toggle, useNoPayApp, VegMark, isNonVeg } from "../components.jsx";
 import { INDIAN_STATES, SERVED_STATES, servedPincode, onePhotoPost, postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_MAX, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
 import { RatingBadge } from "./reviews.jsx";
 import { Icon } from "../lib/icons.jsx";
@@ -154,6 +154,9 @@ function OfferDashboard() {
         <div className="kpi"><div className="n">{views}</div><div className="l">Views</div></div>
         <div className="kpi"><div className="n">{business.rating?.count ? <>{Number(business.rating.avg).toFixed(1)}<span style={{ color: "#E0A800" }}>★</span></> : "–"}</div><div className="l">{business.rating?.count ? `${business.rating.count} reviews` : "No reviews yet"}</div></div>
       </div>
+      {business.status === "verified" && <BusySwitch />}
+      {business.status === "verified" && <CallsSwitch />}
+      {business.status === "verified" && <RenewCards />}
       <QuickActions />
       {business.status === "verified" && <PlanBar />}
       <StatusBanner />
@@ -194,6 +197,100 @@ function OfferDashboard() {
       {!IS_OWNER_APP && <div className="pad"><button className="btn ghost" onClick={() => { setMode("customer"); navigate("/"); }}>👤 Switch to customer view</button></div>}
     </>
   );
+}
+
+// "Busy" switch (Dec 2026): hide every offer from customers for a while. Offers stay in My offers, timers keep running,
+// and they come back by themselves when the time is up (or when the partner switches back on).
+function BusySwitch() {
+  const { business, refresh, toast } = useApp();
+  const now = useNow(30000);
+  const [ask, setAsk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const hidden = business?.hiddenUntil && business.hiddenUntil > now ? business.hiddenUntil : null;
+  const forever = hidden && hidden > now + 400 * 86400000;
+  const go = async (hide) => {
+    setBusy(true);
+    try { await api.setVisibility(hide); await refresh(); toast(hide ? "Your offers are hidden from customers" : "Your offers are showing again 🎉"); }
+    catch (e) { toast({ fail: errText(e) }); }
+    setBusy(false); setAsk(false);
+  };
+  return (
+    <>
+      <div className={"busycard" + (hidden ? " hid" : "")}>
+        <div className="bc-t">
+          <b>{hidden ? "🟠 Offers hidden" : "🟢 Showing my offers"}</b>
+          <span>{hidden ? (forever ? "Hidden until you switch it on" : `Back by themselves at ${clockIST(hidden)}${daysAfterToday(hidden, now) >= 1 ? " tomorrow" : ""}`) : "Busy? Switch off to hide all your offers for a while."}</span>
+        </div>
+        <button type="button" className={"sw " + (hidden ? "" : "on")} aria-label={hidden ? "Show my offers" : "Hide my offers"} aria-pressed={!hidden} disabled={busy}
+          onClick={() => (hidden ? go(false) : setAsk(true))} />
+      </div>
+      {ask && <Sheet onClose={() => setAsk(false)}>
+        <div className="busysheet">
+          <h2 className="title" style={{ fontSize: 19 }}>Hide your offers for how long?</h2>
+          <p className="muted small">Customers won't see your offers. They stay in My offers and their end times don't change.</p>
+          {[["1h", "1 hour", "Back in an hour"], ["2h", "2 hours", "Back in 2 hours"], ["today", "Rest of today", "Back tomorrow at 4 AM. Today's repeat is skipped"], ["manual", "Until I switch it on", "Stays hidden till you turn it back on"]].map(([k, t, s]) => (
+            <button key={k} type="button" className="bs-opt" disabled={busy} onClick={() => go(k)}>{t}<small>{s}</small></button>))}
+          <button type="button" className="btn ghost" style={{ marginTop: 12 }} onClick={() => setAsk(false)}>Cancel</button>
+        </div>
+      </Sheet>}
+    </>
+  );
+}
+
+// "Customers can call me" (Dec 2026): hide the number any time (offers stay live). Switching it back on asks first,
+// because customers may call at any time while an offer is live.
+function CallsSwitch() {
+  const { business, refresh, toast } = useApp();
+  const [ask, setAsk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const on = !business?.callsOff;
+  const go = async (v) => {
+    setBusy(true);
+    try { await api.setCalls(v); await refresh(); toast(v ? "Customers can see your number again" : "Your number is hidden. Customers can still visit you."); }
+    catch (e) { toast({ fail: errText(e) }); }
+    setBusy(false); setAsk(false);
+  };
+  return (
+    <>
+      <div className={"busycard" + (on ? "" : " hid")}>
+        <div className="bc-t">
+          <b>{on ? "📞 Customers can call me" : "📵 Number hidden"}</b>
+          <span>{on ? "Want rest? Switch off to hide your number." : "Customers can't see your number. They can still visit your shop."}</span>
+        </div>
+        <button type="button" className={"sw " + (on ? "on" : "")} aria-label={on ? "Hide my number" : "Show my number"} aria-pressed={on} disabled={busy}
+          onClick={() => (on ? go(false) : setAsk(true))} />
+      </div>
+      {ask && <Sheet onClose={() => setAsk(false)}>
+        <div className="busysheet">
+          <h2 className="title" style={{ fontSize: 19 }}>📞 Show your number to customers?</h2>
+          <p className="muted">Customers may call you <b>any time your offers are live</b>, even early in the morning. Are you sure you want to show your number?</p>
+          <button type="button" className="btn main" style={{ marginTop: 12 }} disabled={busy} onClick={() => go(true)}>Yes, show my number</button>
+          <button type="button" className="btn ghost" style={{ marginTop: 10 }} onClick={() => setAsk(false)}>No, keep it hidden</button>
+        </div>
+      </Sheet>}
+    </>
+  );
+}
+
+// "Repeat again?" (Dec 2026): a repeat offer that ran all its days. Repeat opens the post form filled in (the same
+// days and daily start); one tap on Post sends it. No hides the question.
+function RenewCards() {
+  const { toast } = useApp();
+  const [list, setList] = useState([]);
+  useEffect(() => { api.myRenewals().then(setList).catch(() => {}); }, []);
+  const answer = async (r, a) => {
+    try { await api.answerRenewal(r.id, a); } catch (e) { toast({ fail: errText(e) }); return; }
+    setList((l) => l.filter((x) => x.id !== r.id));
+    if (a === "repeat") { try { sessionStorage.setItem("lp-post-again", JSON.stringify({ ...againFrom(r), repeatDays: r.repeatDays, dailyStart: r.dailyStart })); } catch { /* ignore */ } navigate("/owner/post"); }
+    else toast("OK, it won't repeat");
+  };
+  return list.map((r) => (
+    <div className="renewcard" key={r.id}>
+      <div className="rn-h">{r.photos?.[0]?.cardUrl ? <img src={r.photos[0].cardUrl} alt="" /> : <span className="rn-ic">{r.emoji || "🔁"}</span>}
+        <div className="grow"><b className="ellipsis" style={{ display: "block" }}>{r.title}</b><span className="muted small">Your {r.repeatDays}-day offer ended · {r.views} views</span></div></div>
+      <div className="rn-q">Repeat it for {r.repeatDays} more days?</div>
+      <div className="rn-b"><button className="btn ghost" onClick={() => answer(r, "stop")}>No, stop</button><button className="btn main" onClick={() => answer(r, "repeat")}>🔁 Repeat</button></div>
+    </div>));
 }
 
 function LeadRow({ lead, onChange }) {
@@ -559,7 +656,7 @@ export function PostOffer() {
     againRef.current = again;
     return { category: cat, emoji: "📦", title: again?.title || "", festival: again?.festival || "", start: "now", food: again?.foodType || "",
       // shop categories with photos (since 20 Dec 2026): only photos, prices written on them; no price boxes
-      items: (photoCat(cat) ? [] : again?.items || (again?.lines || []).map((x) => ({ n: x.n }))).filter((x) => !x.po).map((x) => ({ ...row(x.n, x.qu || unit), a: String(x.a ?? ""), p: String(x.p ?? ""), qn: x.qn || "", ...(x.ph ? { ph: x.ph } : {}) })), hours: "close", repeat: 1, dailyStart: null,
+      items: (photoCat(cat) ? [] : again?.items || (again?.lines || []).map((x) => ({ n: x.n }))).filter((x) => !x.po).map((x) => ({ ...row(x.n, x.qu || unit), a: String(x.a ?? ""), p: String(x.p ?? ""), qn: x.qn || "", ...(x.ph ? { ph: x.ph } : {}) })), hours: "close", repeat: again?.repeatDays && [7, 15].includes(again.repeatDays) ? again.repeatDays : 1, dailyStart: again?.dailyStart ?? null,
       photos: (again?.items || []).filter((x) => x.ph).slice(0, PHOTO_ONLY_MAX).map((x) => ({ ph: x.ph, ...(x.vd ? { vd: x.vd } : {}) })),
       lines: (again?.lines || []).map((x) => ({ n: x.n, b: x.b || "", t: x.t, d: String(x.d ?? "") })) };
   });
@@ -616,7 +713,8 @@ export function PostOffer() {
   // Posting is open only from 4 AM to 11 PM.
   const allDay = runs24x7(f.category);
   const dayStart = istDayStart(now);
-  const closing = allDay ? dayStart + 24 * 3600000 : dayStart + HOURS.close * 3600000; // 12 midnight, or 11 PM
+  // 24×7 (Food, Hotels, Travel): up to 24 hours from now, on the half hour; everything else 11 PM today
+  const closing = allDay ? Math.floor((now + 24 * 3600000) / 1800000) * 1800000 : dayStart + HOURS.close * 3600000;
   const hourNow = (now - dayStart) / 3600000; // hours since midnight, India time
   // salons are closed on Tuesday (India time): no salon posts that day (Dec 2026)
   const salonTuesday = f.category === "beauty" && new Date(Date.now() + 5.5 * 3600000).getUTCDay() === 2;
@@ -624,7 +722,7 @@ export function PostOffer() {
   const hoursLeft = (closing - now) / 3600000;
   // No scheduling: every offer goes live when posted. It ends at a clock time today, on the hour or half hour,
   // at least 30 minutes away (or 11 PM): up to 11 PM for every category.
-  const closeHour = allDay ? 24 : HOURS.close;
+  const closeHour = allDay ? (closing - dayStart) / 3600000 : HOURS.close; // past 24 = tomorrow
   const firstSlot = Math.ceil((hourNow + 0.5) * 2) / 2;
   const clockChoices = []; for (let h = Math.max(firstSlot, HOURS.open + 0.5); h < closeHour; h += 0.5) clockChoices.push("h" + h);
   const choices = [...clockChoices, "close"];
@@ -636,11 +734,11 @@ export function PostOffer() {
     const h = "h" + Math.round(((editing.endsAt - dayStart) / 3600000) * 2) / 2;
     if (choices.includes(h)) setF((p) => ({ ...p, hours: h }));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const hourLabel = (h) => (h % 24 === 0 ? "12 midnight" : `${((Math.floor(h) + 11) % 12) + 1}${h % 1 ? ":30" : ""} ${h < 12 ? "AM" : "PM"}`);
+  const hourLabel = (h) => { const x = h % 24; return (x === 0 ? "12 midnight" : `${((Math.floor(x) + 11) % 12) + 1}${x % 1 ? ":30" : ""} ${x < 12 ? "AM" : "PM"}`) + (h > 24 ? " tomorrow" : ""); };
   const whenText = (ts) => (ts - istDayStart(now) >= 86400000 ? `${clockIST(ts)} tomorrow` : clockIST(ts));
   const setCategory = (c) => setF((p) => ({ ...p, category: c }));
   const isBus = f.category === "bus";
-  // a departure time "22:30" is today (buses leave before 12 midnight; times on the hour or half hour)
+  // a departure time "22:30" is today (buses leave by 11 PM; times on the hour or half hour)
   const departOf = (hhmm) => {
     const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || ""); if (!m) return null;
     const t = dayStart + (Number(m[1]) * 60 + Number(m[2])) * 60000;
@@ -717,6 +815,9 @@ export function PostOffer() {
   const stepNeed = cur === "about" ? (f.category === "food" && !f.food ? "Tap Veg or Non-veg first" : f.title.trim().length > 0 && f.title.trim().length < 3 ? "Make the name a little longer, or clear it" : "")
     : cur === "photos" ? (!photoEntries.length ? (videosOn ? "Add at least one photo or video first" : "Add a photo first") : "")
     : cur === "routes" ? (problems.filter((x) => x !== "an offer name").length ? `Add ${problems.filter((x) => x !== "an offer name")[0]}` : "")
+    // a repeat needs the partner's own daily start time (no guess: biryani may be ready only at 1 PM)
+    : cur === "time" && f.repeat > 1 && !isBus && f.category !== "stay" && !editing && f.dailyStart == null ? "Choose what time it starts every day"
+    : cur === "time" && f.repeat > 1 && f.category === "food" && !editing && !f.endPicked ? "Choose what time it ends every day"
     : "";
   const HOW = {
     about: "Tap 🟩 Veg or 🟥 Non-veg below. The name is optional: pick one or leave it.",
@@ -759,7 +860,7 @@ export function PostOffer() {
             : { routes: busGood.map(({ from, to, departs, seats, a, p, car, whole }) => ({ from, to, departs, seats, a, p, ...(car ? { v: "car", car, whole } : {}) })) })
           : { items: isSale ? good.map(({ n, b, t, d }) => ({ n, b, t, d })) : good.map(({ n, a, p, q, ph, po, vd }) => ({ n, ...(po ? { po: true } : { a, p }), ...(q ? { q } : {}), ...(ph ? { ph: { card: ph.card, full: ph.full } } : {}), ...(vd ? { vd: vd.k === "up" ? { k: "up", u: vd.u, s: vd.s } : { k: vd.k, id: vd.id } } : {}) })), endsAt: isAds ? adEnd : endsAtOf(f.hours),
             ...(startsAt ? { startsAt } : {}),
-            ...(f.repeat > 1 && !isBus && f.category !== "stay" ? { repeatDays: f.repeat, dailyStart: repeatStartOf(f.dailyStart, f.hours === "close" || !choices.includes(f.hours) ? closeHour : Number(f.hours.slice(1)), allDay ? 0 : 4) } : {}) }),
+            ...(f.repeat > 1 && !isBus && f.category !== "stay" && endsAtOf(f.hours) <= dayStart + 86400000 ? { repeatDays: f.repeat, dailyStart: repeatStartOf(f.dailyStart, f.hours === "close" || !choices.includes(f.hours) ? closeHour : Number(f.hours.slice(1)), allDay ? 0 : 4) } : {}) }),
         ...(f.festival ? { festival: f.festival } : {}),
         ...(f.category === "food" ? { foodType: f.food } : {}),
         rulesAccepted: true, rulesVersion: POSTING_RULES_VERSION,
@@ -934,12 +1035,14 @@ export function PostOffer() {
           </div>
         </div>}
         {realPct != null && <div className="pctline">Best deal: <b>{realPct}% off</b> <span className="muted small">· customers see "Up to {realPct}% off"</span></div>}
-        {!isAds && !lockTime && show("time") && <div className="fld">{!wiz && <label>{job ? "Show till" : "Offer ends at"}</label>}
+        {/* Food: a repeat asks its own From / To times (in the repeat box), so this one hides then */}
+        {!isAds && !lockTime && show("time") && !(f.category === "food" && f.repeat > 1 && !editing) && <div className="fld">{!wiz && <label>{job ? "Show till" : "Offer ends at"}</label>}
           <select value={choices.includes(f.hours) ? f.hours : "close"} onChange={(e) => set("hours", e.target.value)}>
-            {choices.map((h) => <option key={h} value={h}>{h === "close" ? `${hourLabel(closeHour)}${allDay ? "" : " (closing time)"}` : hourLabel(Number(h.slice(1)))}</option>)}
+            {choices.map((h) => <option key={h} value={h}>{h === "close" ? `${hourLabel(closeHour)}${allDay ? " (longest)" : " (closing time)"}` : hourLabel(Number(h.slice(1)))}</option>)}
           </select>
           <span className="hint">Your offer goes live as soon as you post it. {allDay ? "Every 30 minutes, up to 12 midnight." : "Every 30 minutes, up to 11 PM."}</span></div>}
-        {!isAds && !job && !isBus && f.category !== "stay" && !editing && show("time") && <RepeatPicker f={f} set={set} endH={f.hours === "close" || !choices.includes(f.hours) ? closeHour : Number(f.hours.slice(1))} openH={allDay ? 0 : 4} hourLabel={hourLabel} />}
+        {!isAds && !job && !isBus && f.category !== "stay" && !editing && show("time") && <RepeatPicker f={f} set={set} endH={f.hours === "close" || !choices.includes(f.hours) ? closeHour : Number(f.hours.slice(1))} openH={allDay ? 0 : 4} hourLabel={hourLabel}
+          endChoices={choices.map((h) => [h, h === "close" ? closeHour : Number(h.slice(1))]).filter(([, v]) => v <= 24)} />}
         </>}
         {show("post") && <div className="muted small">{business.hidePhone ? <>Customers will contact you on <b>{[business.instagram && "Instagram", business.youtube && "YouTube"].filter(Boolean).join(" / ")}</b> (your number is hidden).</> : <>Customers will contact you on <b>{prettyPhone(business.phone)}</b> ({business.city}).</>} <a className="link" href="#/owner/business">Change</a></div>}
       </div>
@@ -1055,7 +1158,9 @@ export const CAR_UNITS = { hire: ["per day", "per km", "per trip", "8 hrs / 80 k
 
 // Repeat an offer for up to 7 days as one post (20 Dec 2026). Today it goes live at once; each next day it goes live
 // by itself at the daily start time and ends at the same end time. Only today uses a post; "End now" stops it.
-export const REPEAT_MAX_DAYS = 7;
+export const REPEAT_MAX_DAYS = 15;
+// Dec 2026: repeat for 7 or 15 days only (when it ends, partner Home asks "Repeat again?")
+export const REPEAT_CHOICES = [1, 7, 15];
 // daily start time in minutes after midnight: the partner's pick, or now (rounded down to the half hour), kept between
 // opening time and 30 minutes before the end time
 function repeatStartOf(pick, endH, openH) {
@@ -1063,37 +1168,62 @@ function repeatStartOf(pick, endH, openH) {
   const v = pick == null ? nowMin : pick;
   return Math.max(openH * 60, Math.min(v, endH * 60 - 30));
 }
-function RepeatPicker({ f, set, endH, openH, hourLabel }) {
-  const start = repeatStartOf(f.dailyStart, endH, openH);
-  const opts = []; for (let m = openH * 60; m <= endH * 60 - 30; m += 30) opts.push(m);
+function RepeatPicker({ f, set, endH, openH, hourLabel, endChoices = [] }) {
+  const chosen = f.dailyStart != null; // the partner picks it; nothing is filled in for them
+  const isFood = f.category === "food"; // Food chooses From and To for a repeat; other shops only the start (end = above)
+  const start = chosen ? repeatStartOf(f.dailyStart, Math.min(endH, 24), openH) : null;
+  const opts = []; for (let m = openH * 60; m <= Math.min(endH, 24) * 60 - 30; m += 30) opts.push(m);
   const at = (k) => new Date(Date.now() + 19800000 + k * 86400000);
-  const wd = (k) => (k === 0 ? "Today" : at(k).toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" }));
   const dm = (k) => at(k).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
-  const n = f.repeat || 1;
-  // Dec 2026: salons are closed on Tuesday: those days show "Closed", can't be picked and aren't counted
+  const n = REPEAT_CHOICES.includes(f.repeat) ? f.repeat : 1;
+  // salons are closed on Tuesday: those days are skipped, so the last day moves on
   const skip = (k) => f.category === "beauty" && at(k).getUTCDay() === 2;
-  const openUpTo = (k) => Array.from({ length: k + 1 }, (_, j) => j).filter((j) => !skip(j)).length;
-  const lastIdx = (() => { let c = 0; for (let k = 0; k < REPEAT_MAX_DAYS; k++) { if (skip(k)) continue; c++; if (c === n) return k; } return 0; })();
+  const lastIdx = (() => { let c = 0; for (let k = 0; k < 40; k++) { if (skip(k)) continue; c++; if (c === n) return k; } return 0; })();
+  const pastMidnight = endH > 24; // a repeat runs the same hours each day, so it must end by 12 midnight
+  const endsLabel = dm(lastIdx);
   return (
     <div className="fld repeatcard">
-      <div className="rc-head"><span className="rc-ic" aria-hidden="true">🔁</span>
-        <div><b>Repeat this offer</b><span>Same post on more days, up to {REPEAT_MAX_DAYS} days. Tap the last day.</span></div></div>
-      <div className="rc-days" role="radiogroup" aria-label="Repeat until which day">
-        {Array.from({ length: REPEAT_MAX_DAYS }, (_, k) => (
-          <button key={k} type="button" role="radio" disabled={skip(k)} aria-checked={lastIdx === k && !skip(k)} aria-label={skip(k) ? `${dm(k)}: salons closed` : `${k === 0 ? "Today only" : `Until ${dm(k)} (${openUpTo(k)} days)`}`}
-            className={"rc-day" + (k <= lastIdx && !skip(k) ? " in" : "") + (skip(k) ? " closed" : "") + (k === 0 ? " first" : "") + (k === lastIdx ? " last" : "")} onClick={() => set("repeat", openUpTo(k))}>
-            <small>{skip(k) ? "Closed" : wd(k)}</small><b>{at(k).getUTCDate()}</b></button>))}
+      <div className="rc-q">🔁 Show this offer again on the next days?</div>
+      <div className="rc-choices" role="radiogroup" aria-label="Repeat for how many days">
+        {REPEAT_CHOICES.map((d) => (
+          <button key={d} type="button" role="radio" aria-checked={n === d} disabled={pastMidnight && d > 1} className={"rc-choice" + (n === d ? " on" : "")} onClick={() => set("repeat", d)}>
+            <b>{d === 1 ? "No" : `${d} days`}</b><small>{d === 1 ? "Today only" : "Every day"}</small>
+          </button>))}
       </div>
-      {n > 1 ? (
-        <div className="rc-plan">
-          <div className="rc-row"><span>From tomorrow, goes live at</span>
-            <select value={start} onChange={(e) => set("dailyStart", Number(e.target.value))} aria-label="Daily start time">
+      {pastMidnight ? <div className="rc-say muted">To repeat, the offer must end by 12 midnight. Choose an earlier end time above.</div>
+      : n > 1 ? (
+        <>
+          {isFood ? <>
+          <div className="rc-times">
+            <div className="rc-times-h">Every day, your offer is live:</div>
+            <div className="rc-tt">
+              <label className={chosen ? "" : "need"}><span>From</span>
+                <select value={chosen ? start : ""} onChange={(e) => set("dailyStart", Number(e.target.value))} aria-label="Starts every day at">
+                  {!chosen && <option value="" disabled>Choose time</option>}
+                  {opts.map((m) => <option key={m} value={m}>{hourLabel(m / 60)}</option>)}
+                </select></label>
+              <label className={f.endPicked ? "" : "need"}><span>To</span>
+                <select value={f.endPicked ? (endChoices.find(([, v]) => v === endH)?.[0] ?? "") : ""} onChange={(e) => { set("hours", e.target.value); set("endPicked", true); }} aria-label="Ends every day at">
+                  {!f.endPicked && <option value="" disabled>Choose time</option>}
+                  {endChoices.map(([h, v]) => <option key={h} value={h}>{hourLabel(v)}</option>)}
+                </select></label>
+            </div>
+            <div className="rc-small">When is your food ready, and till when?</div>
+          </div>
+          </> : <>
+          <div className={"rc-row" + (chosen ? "" : " need")}><span>From tomorrow, it starts every day at<small>When is your offer ready?</small></span>
+            <select value={chosen ? start : ""} onChange={(e) => set("dailyStart", Number(e.target.value))} aria-label="Starts every day at">
+              {!chosen && <option value="" disabled>Choose time</option>}
               {opts.map((m) => <option key={m} value={m}>{hourLabel(m / 60)}</option>)}
             </select></div>
-          <div className="rc-sum"><b>{n} days</b> · {dm(0)} to {dm(lastIdx)}{f.category === "beauty" && Array.from({ length: lastIdx + 1 }, (_, j) => j).some(skip) ? " (not Tuesday)" : ""} · live {hourLabel(start / 60)} to {hourLabel(endH)} each day</div>
-          <ul className="rc-notes"><li>Dates change by themselves</li><li>Uses only today's post</li><li>Stop any time with "End now"</li></ul>
-        </div>
-      ) : <div className="rc-sum muted">Today only. Tap a later day to repeat this offer.</div>}
+          </>}
+          {chosen && (!isFood || f.endPicked) && <div className="rc-say">
+            <div><b>Today:</b> live now till {hourLabel(endH)}</div>
+            <div><b>Then every day:</b> {hourLabel(start / 60)} to {hourLabel(endH)}, till {endsLabel}{f.category === "beauty" && Array.from({ length: lastIdx + 1 }, (_, j) => j).some(skip) ? " (closed Tuesdays)" : ""}</div>
+            <div className="rc-small">Uses only 1 post. You can stop it any time.</div>
+          </div>}
+        </>
+      ) : null}
     </div>
   );
 }

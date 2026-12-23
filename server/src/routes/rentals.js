@@ -282,7 +282,8 @@ export function rentalCustomerRoutes(r) {
     if (!l) throw notFound("This listing has ended");
     if (l.owner_id === u.id) throw denied("This is your own listing");
     await limit(u.id, "rentalContact", 60, 86400);
-    const h = await one("SELECT hide_phone, instagram, youtube FROM businesses WHERE id = $1", [l.owner_id]);
+    const h = await one("SELECT hide_phone, calls_off, instagram, youtube FROM businesses WHERE id = $1", [l.owner_id]);
+    if (h?.calls_off) return { phone: null, noCalls: true }; // calls switched off by the partner (Dec 2026)
     if (h?.hide_phone && (h.instagram || h.youtube)) return { phone: null, hidden: true, instagram: h.instagram || "", youtube: h.youtube || "" };
     const c = await one("SELECT phone, whatsapp FROM business_contacts WHERE business_id = $1", [l.owner_id]);
     await q("UPDATE rental_listings SET calls = calls + 1 WHERE id = $1", [id]);

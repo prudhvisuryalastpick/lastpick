@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../lib/icons.jsx";
 import { CountUp } from "../components.jsx";
+import { useApp as useAppHero } from "../state.jsx";
 
 export const Cupcake = ({ top = "#F9A8D4", swirl = "#EC4899", wrap = "#F59E0B" }) => (
   <svg viewBox="0 0 120 130" width="100%" height="100%" aria-hidden="true">
@@ -88,6 +89,7 @@ const EVERY = 3500;
 // counts: [{ icon, n, label }] shown in the bar at the bottom of the banner (exact numbers, counted up from 1)
 // slides: the lines the banner moves through (customer lines by default; the partner app passes its own)
 export function StickerHero({ top, liveCount, onOpen, counts, slides = CUSTOMER_SLIDES, badge = "DEALS · BEFORE · MIDNIGHT · ", badgeIcon = "clock", variant = "", pill, totals }) {
+  const night = !!useAppHero().config?.night; // at night: "New offers from 4 AM" in place of "0 live near you"
   const order = useMemo(() => shuffle(slides.length), [slides]);
   const [k, setK] = useState(0);
   useEffect(() => {
@@ -121,7 +123,7 @@ export function StickerHero({ top, liveCount, onOpen, counts, slides = CUSTOMER_
         </div>
         <div className="row2">
           <button className="pill dark" onClick={() => onOpen(s.cat)}>{s.cta}</button>
-          {pill === false ? null : pill || <span className="pill light">{liveCount != null ? `${liveCount} live near you` : "Live near you"}</span>}
+          {pill === false ? null : pill || <span className="pill light">{liveCount === 0 && night ? "New offers from 4 AM" : liveCount != null ? `${liveCount} live near you` : "Live near you"}</span>}
         </div>
       </div>
       {totals && <div className="shero-totals">{totals}</div>}

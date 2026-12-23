@@ -272,6 +272,34 @@ export function adminRoutes(r) {
     return { pincodes: rows.filter((x) => me.canSee({ state: x.state, city: x.city, pincode: x.pincode })), customers: me.role === "admin" ? customers : null };
   });
 
+  // ---------- every partner offer, by area (Dec 2026) ----------
+  // ?state=&city=&pincode=&category= (the admin filter bar), ?status=live|upcoming|hidden|all, ?q= shop or offer name.
+  // live: customers see it now · upcoming: a repeat waiting for its next day ("Starts again") · hidden: the partner's
+  // busy switch is on. Area in-charges see only their area.
+  r.get("/api/admin/offers", async (ctx) => {
+    const me = staff(ctx);
+    const status = ["live", "upcoming", "hidden", "all"].includes(ctx.query.status) ? ctx.query.status : "all";
+    const s = str(ctx.query.q, 80).toLowerCase();
+    const bf = bizFilter(ctx.query || {}, 2);
+    const rows = await many(
+      `SELECT o.id, o.title, o.category, o.status, o.ends_at, o.starts_at, o.created_at, o.views, o.repeat_days, o.repeat_day, o.items,
+              b.id AS b_id, b.name AS b_name, b.area, b.city, b.state, b.pincode, b.hidden_until, b.calls_off,
+              (SELECT count(*) FROM leads l WHERE l.offer_id = o.id)::int AS leads
+       FROM offers o JOIN businesses b ON b.id = o.owner_id
+       WHERE o.status IN ('live', 'scheduled') AND o.ends_at > now()
+         AND ($1::text = '' OR lower(o.title) LIKE '%' || $1 || '%' OR lower(b.name) LIKE '%' || $1 || '%')
+         AND ${bf.sql}
+       ORDER BY b.state, b.city, b.name, o.ends_at LIMIT 1000`, [s.replace(/[%_\\]/g, ""), ...bf.params]);
+    const now = Date.now();
+    return rows.filter((r) => me.canSee({ state: r.state, city: r.city, pincode: r.pincode })).map((r) => {
+      const hidden = r.hidden_until && ms(r.hidden_until) > now;
+      const state = hidden ? "hidden" : r.status === "scheduled" ? "upcoming" : "live";
+      return { id: r.id, title: r.title, category: r.category, state, endsAt: ms(r.ends_at), startsAt: r.starts_at ? ms(r.starts_at) : null, createdAt: ms(r.created_at),
+        views: r.views, leads: r.leads, repeat: r.repeat_days > 1 ? { day: r.repeat_day, days: r.repeat_days } : null, photos: (r.items || []).filter((x) => x?.ph).length,
+        business: { id: r.b_id, name: r.b_name, area: r.area, city: r.city, state: r.state, pincode: r.pincode, callsOff: !!r.calls_off, hiddenUntil: hidden ? ms(r.hidden_until) : null } };
+    }).filter((o) => status === "all" || o.state === status);
+  });
+
   r.get("/api/admin/businesses", async (ctx) => {
     const me = staff(ctx);
     const status = STATUSES.includes(ctx.query.status) ? ctx.query.status : null;

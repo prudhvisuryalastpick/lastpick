@@ -25,7 +25,13 @@ export function audit(type, actor, data = {}) {
 
 // An offer is shown to customers when it's live, not past its end, its business is verified,
 // and the business's Business Pro plan (or extra days) is active (or the app is in free launch mode).
-export const visibleSql = (free) => `(o.status = 'live' AND o.ends_at > now() AND b.status = 'verified' AND ${OWNER_ACTIVE_SQL("b", free)})`;
+// Dec 2026: a partner can hide all their offers for a while ("Busy" switch): businesses.hidden_until
+const SHOWING_SQL = "(b.hidden_until IS NULL OR b.hidden_until <= now())";
+export const visibleSql = (free) => `(o.status = 'live' AND o.ends_at > now() AND b.status = 'verified' AND ${OWNER_ACTIVE_SQL("b", free)} AND ${SHOWING_SQL})`;
+// A repeat offer between its days (after today's end time, before tomorrow's start): still listed for customers, with
+// "Starts again tomorrow at 9 AM"; Call and "I'm interested" wait until it goes live again.
+export const UPCOMING_SQL = "(o.status = 'scheduled' AND o.repeat_day > 1 AND o.starts_at > now() AND o.starts_at < now() + interval '36 hours')";
+export const listedSql = (free) => `((o.status = 'live' AND o.ends_at > now()) OR ${UPCOMING_SQL}) AND b.status = 'verified' AND ${OWNER_ACTIVE_SQL("b", free)} AND ${SHOWING_SQL}`;
 
 export const offerSelect = (free) => `
   o.id, o.owner_id, o.title, o.description, o.category, o.emoji, o.photo_thumb, (o.photo_ref IS NOT NULL) AS has_photo,
@@ -33,7 +39,7 @@ export const offerSelect = (free) => `
   b.name AS b_name, b.area AS b_area, b.address AS b_address, b.city AS b_city, b.state AS b_state, b.city_key AS b_city_key, b.pincode AS b_pincode,
   b.lat AS b_lat, b.lng AS b_lng, b.rating_avg::float8 AS b_rating_avg, b.rating_count AS b_rating_count,
   b.instagram AS b_instagram, b.youtube AS b_youtube, b.hide_phone AS b_hide_phone,
-  ${visibleSql(free)} AS visible,
+  ${visibleSql(free)} AS visible, (${listedSql(free)}) AS listed, ${UPCOMING_SQL} AS upcoming,
   EXISTS (SELECT 1 FROM offer_boosts x WHERE x.offer_id = o.id AND x.status = 'active' AND x.ends_at > now()) AS featured`;
 
 export const mapOffer = (r) => ({
@@ -49,8 +55,8 @@ export const mapOffer = (r) => ({
   // item photos: links instead of the stored references (img = small, imgFull = full size)
   // a video (Dec 2026): a clip's stored reference becomes a link (url); YouTube / Instagram keep their id
   items: (r.items || []).map((it) => { if (!it?.ph) return it; const { ph, vd, ...rest } = it; return { ...rest, img: offerPhotoUrl(ph.c), imgFull: offerPhotoUrl(ph.f), ...(vd ? { vd: vd.k === "up" ? { k: "up", s: vd.s, url: offerPhotoUrl(vd.u) } : vd } : {}) }; }),
-  visible: !!r.visible, views: r.views, createdAt: ms(r.created_at), featured: !!r.featured,
-  festival: r.festival || null, startsAt: r.starts_at ? ms(r.starts_at) : null,
+  visible: !!r.visible, ...(r.listed && !r.visible ? { listed: true } : {}), views: r.views, createdAt: ms(r.created_at), featured: !!r.featured,
+  festival: r.festival || null, startsAt: r.starts_at ? ms(r.starts_at) : null, ...(r.upcoming ? { upcoming: true } : {}),
   // a repeating offer (up to 7 days, one post): day = today's day number, of days
   repeat: r.repeat_days > 1 ? { days: r.repeat_days, day: r.repeat_day, left: r.repeat_left } : null,
   editedToday: !!r.edited_today, // one edit a day per post (Dec 2026)
@@ -101,6 +107,9 @@ export const mapBusiness = (b) => b && ({
   rating: b.rating_count ? { avg: num(b.rating_avg), count: b.rating_count } : null,
   about: b.about, address: b.address, area: b.area, city: b.city, state: b.state, pincode: b.pincode, lat: b.lat, lng: b.lng,
   status: b.status, statusNote: b.status_note, createdAt: ms(b.created_at), trialEndsAt: ms(b.trial_ends_at),
+  // "Busy" switch (Dec 2026): offers hidden from customers until this time (null: showing)
+  hiddenUntil: b.hidden_until && new Date(b.hidden_until) > new Date() ? ms(b.hidden_until) : null,
+  callsOff: !!b.calls_off, // "Customers can call me" switched off (Dec 2026)
   phone: b.phone || "", whatsapp: b.whatsapp !== false, viaApp: b.via_app === true,
   instagram: b.instagram || "", youtube: b.youtube || "", hidePhone: b.hide_phone === true,
 });

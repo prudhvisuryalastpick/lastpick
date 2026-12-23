@@ -127,17 +127,50 @@ function seed() {
   return { v: 12, sales, config: { freeMode: false }, session: null, users, businesses: biz, subs, offers, leads, contacts, reports: [], photos: {}, archive, reviews, grievances: [], consentLog: [], support, boosts, banners };
 }
 
+// the customer test app keeps its own login (csession), so the partner and customer test apps can run side by side
+// in one browser and share the same offers (Dec 2026)
+const CUST_APP = import.meta.env?.VITE_APP_VARIANT === "customer";
 function load() {
   let db;
   try { db = JSON.parse(localStorage.getItem(KEY) || "null"); } catch { db = null; }
+  if (db && CUST_APP) { db.__ownerSession = db.session ?? null; db.session = db.csession ?? null; }
   // reseed when empty or when every demo offer has expired
   if (!db || db.v !== 12 || !db.offers.some((o) => o.status === "live" && o.endsAt > Date.now())) {
     const fresh = seed();
     if (db?.session) fresh.session = db.session;
+    if (db && CUST_APP) fresh.__ownerSession = db.__ownerSession;
     db = fresh;
     save(db);
   }
+  if (tick(db)) save(db);
   return db;
+}
+// the 5-minute jobs of the real server, in short (Dec 2026): a repeat offer whose day is over waits for its next day
+// ("Starts again tomorrow"), goes live at its start time, and when all its days are done it moves to History and
+// partner Home asks "Repeat again?"
+const istStart = (t) => Math.floor((t + 5.5 * H) / D) * D - 5.5 * H;
+function tick(db) {
+  const now = Date.now(); let changed = false;
+  for (const o of db.offers) {
+    if (o.status === "live" && o.endsAt <= now && o.repeat && o.repeat.left > 0 && o.dailyStart != null) {
+      let day = istStart(o.endsAt) + D;
+      if (o.category === "beauty" && new Date(day + 5.5 * H).getUTCDay() === 2) day += D; // salons: not Tuesday
+      Object.assign(o, { status: "scheduled", startsAt: day + o.dailyStart * 60000, endsAt: day + (o.dailyEnd || 23 * 60) * 60000,
+        repeat: { ...o.repeat, day: o.repeat.day + 1, left: o.repeat.left - 1 } });
+      changed = true;
+    }
+    if (o.status === "scheduled" && o.startsAt <= now) { o.status = "live"; changed = true; }
+    if (o.status === "live" && o.endsAt <= now && o.repeat && o.repeat.left === 0 && !o.archived) {
+      const b = db.businesses.find((x) => x.id === o.businessId);
+      db.archive = db.archive || [];
+      db.archive.push({ id: o.id, ownerId: b?.ownerId, businessName: b?.name, title: o.title, category: o.category, emoji: o.emoji, origPrice: o.origPrice, price: o.price,
+        views: o.views, leads: 0, status: "ended", createdAt: o.createdAt, endsAt: o.endsAt, items: (o.items || []).map((x) => (x.po ? `${x.n} (photo)` : `${x.n} ${x.a}>${x.p}`)).join("; "),
+        photos: (o.items || []).filter((x) => x.img).map((x) => ({ n: x.n, card: x.ph?.card || "", full: "", cardUrl: x.img })), repeatDays: o.repeat.days, dailyStart: o.dailyStart, renew: null });
+      o.status = "ended"; o.archived = true; changed = true;
+    }
+  }
+  for (const b of db.businesses) if (b.hiddenUntil && b.hiddenUntil <= now) { b.hiddenUntil = null; changed = true; }
+  return changed;
 }
 // plan prices by months (same as the server) and the record of every plan sale
 const PLAN_PRICES = { customer: { 1: 99 }, owner: { 1: 499 } };
@@ -146,7 +179,11 @@ const recordSale = (db, userId, plan, months) => { db.sales = db.sales || []; db
 // personal data is masked in admin lists, like the real server
 const maskPhone = (p) => { const d = String(p || "").replace(/\D/g, "").slice(-10); return d.length === 10 ? `+91 ${d.slice(0, 2)}•••••${d.slice(-3)}` : (p ? "•••" : ""); };
 const maskEmail = (e) => { const [u, dom] = String(e || "").split("@"); return dom ? `${u.slice(0, 2)}•••@${dom}` : (e ? "•••" : ""); };
-function save(db) { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* storage full or blocked */ } }
+function save(db) {
+  let out = db;
+  if (CUST_APP) { out = { ...db, csession: db.session ?? null, session: db.__ownerSession ?? null }; delete out.__ownerSession; }
+  try { localStorage.setItem(KEY, JSON.stringify(out)); } catch { /* storage full or blocked */ }
+}
 function me(db) {
   const u = db.users.find((x) => x.id === db.session);
   if (!u) throw new Error("Please log in");
@@ -173,7 +210,7 @@ function staff(db, superOnly = false) {
   }
   throw new Error(superOnly ? "Super admins only" : "Admins only");
 }
-const bizVisible = (db, b) => b && b.status === "verified" && hasPlan(db, b.ownerId, "owner");
+const bizVisible = (db, b) => b && b.status === "verified" && hasPlan(db, b.ownerId, "owner") && !(b.hiddenUntil && b.hiddenUntil > Date.now()); // "Busy": hidden
 const pub = (b) => b && ({ id: b.id, name: b.name, category: b.category, rating: b.rating?.count ? b.rating : null, about: b.about, area: b.area, city: b.city, state: b.state, cityKey: b.cityKey, pincode: b.pincode, address: b.address, lat: b.lat, lng: b.lng, status: b.status, instagram: b.instagram || "", youtube: b.youtube || "", phoneHidden: !!b.hidePhone });
 // same rules as socialLink() in server/src/shared.js
 const demoSocial = (kind, v) => {
@@ -193,11 +230,13 @@ const withBiz = (db, o) => ({ ...o, featured: boostLive(db, o.id), business: pub
 let lastSession = (() => { try { return JSON.parse(localStorage.getItem(KEY) || "null")?.session || null; } catch { return null; } })(); // the clock restarts only when the login changes
 const emit = () => { const s = load().session || null; if (s !== lastSession) { lastSession = s; loginClock(!!s); } listeners.forEach((cb) => cb()); };
 // working hours 6 AM - 11 PM India time; hotels stay open 24x7; hiring ads and local sales only within 10 km
-const ALWAYS_OPEN = ["stay", "travel"];
+const ALWAYS_OPEN = []; // no 24×7 categories
 const LOCAL_ONLY = ["jobs"];
 const tonight = () => Math.floor((Date.now() + 5.5 * H) / D) * D - 5.5 * H + D;
 const night = () => { const h = new Date(Date.now() + 5.5 * H).getUTCHours(); return h < 4 || h >= 23; };
 const openNow = (o) => !night() || runs24x7(o.category);
+const listedNow = (o, now = Date.now()) => (o.status === "live" && o.endsAt > now && openNow(o)) || (o.status === "scheduled" && o.repeat?.day > 1 && o.startsAt > now);
+const upFlag = (o) => (o.status === "scheduled" && o.repeat?.day > 1 && o.startsAt > Date.now() ? { ...o, upcoming: true } : o);
 const snapOf = (db, c) => c.snap || (() => { const o = db.offers.find((x) => x.id === c.offerId); return o ? { title: o.title, category: o.category, price: o.price, origPrice: o.origPrice, businessId: o.businessId } : null; })();
 const monthsBack = (rows, field) => {
   const out = []; const d0 = new Date();
@@ -409,14 +448,14 @@ export const api = {
   async listLive(city) {
     await wait(80);
     const db = load(), now = Date.now();
-    return db.offers.filter((o) => o.status === "live" && o.endsAt > now && openNow(o) && !LOCAL_ONLY.includes(o.category))
-      .map((o) => withBiz(db, o)).filter((o) => o.business?.cityKey === city && bizVisible(db, db.businesses.find((b) => b.id === o.businessId)))
+    return db.offers.filter((o) => listedNow(o, now) && !LOCAL_ONLY.includes(o.category))
+      .map((o) => withBiz(db, upFlag(o))).filter((o) => o.business?.cityKey === city && bizVisible(db, db.businesses.find((b) => b.id === o.businessId)))
       .sort((a, b) => a.endsAt - b.endsAt);
   },
   async listNearby(lat, lng, radiusKm) {
     await wait(80);
     const db = load(), now = Date.now();
-    return db.offers.filter((o) => o.status === "live" && o.endsAt > now && openNow(o)).map((o) => withBiz(db, o))
+    return db.offers.filter((o) => listedNow(o, now)).map((o) => withBiz(db, upFlag(o)))
       .filter((o) => bizVisible(db, db.businesses.find((b) => b.id === o.businessId)) && o.business?.lat != null
         && distanceKm({ lat, lng }, o.business) <= (LOCAL_ONLY.includes(o.category) ? Math.min(radiusKm, 10) : radiusKm))
       .sort((a, b) => a.endsAt - b.endsAt);
@@ -424,13 +463,13 @@ export const api = {
   async liveCount(where) {
     const list = where.pincode ? await this.listByPincode(where.pincode) : where.city ? await this.listLive(where.city) : await this.listNearby(where.lat, where.lng, where.radius);
     const byCategory = {};
-    for (const o of list) if (o.category !== "jobs") byCategory[o.category] = (byCategory[o.category] || 0) + 1;
+    for (const o of list) if (o.category !== "jobs" && !o.upcoming) byCategory[o.category] = (byCategory[o.category] || 0) + 1;
     return { total: Object.values(byCategory).reduce((a, b) => a + b, 0), byCategory };
   },
   async listByPincode(pin) {
     await wait(80);
     const db = load(), now = Date.now();
-    return db.offers.filter((o) => o.status === "live" && o.endsAt > now && openNow(o)).map((o) => withBiz(db, o))
+    return db.offers.filter((o) => listedNow(o, now)).map((o) => withBiz(db, upFlag(o)))
       .filter((o) => o.business?.pincode === String(pin) && bizVisible(db, db.businesses.find((b) => b.id === o.businessId)))
       .sort((a, b) => a.endsAt - b.endsAt);
   },
@@ -498,7 +537,33 @@ export const api = {
   },
   async getOffer(id) {
     const db = load(); const o = db.offers.find((x) => x.id === id);
-    return o ? withBiz(db, o) : null;
+    if (!o) return null;
+    const b = db.businesses.find((x) => x.id === o.businessId);
+    if (b?.ownerId !== db.session && !bizVisible(db, b)) return null; // hidden ("Busy") or not verified
+    return withBiz(db, upFlag(o));
+  },
+  // "Busy" switch and "Repeat again?" (Dec 2026), like the real server
+  async setVisibility(hide) {
+    await wait();
+    const db = load(); const u = me(db); const b = db.businesses.find((x) => x.ownerId === u.id);
+    const now = Date.now(), nextOpen = istStart(now) + 4 * H + (now >= istStart(now) + 4 * H ? D : 0);
+    b.hiddenUntil = hide === "1h" ? now + H : hide === "2h" ? now + 2 * H : hide === "today" ? nextOpen : hide === "manual" ? Date.UTC(2100, 0, 1) : null;
+    save(db); return { hiddenUntil: b.hiddenUntil };
+  },
+  async setCalls(on) {
+    await wait();
+    const db = load(); const u = me(db); const b = db.businesses.find((x) => x.ownerId === u.id);
+    b.callsOff = !on; save(db); return { callsOff: b.callsOff };
+  },
+  async myRenewals() {
+    const db = load(); const u = me(db);
+    return (db.archive || []).filter((a) => a.ownerId === u.id && a.repeatDays > 1 && a.renew == null && a.endsAt > Date.now() - 3 * D).sort((a, b) => b.endsAt - a.endsAt).slice(0, 5);
+  },
+  async answerRenewal(id, answer) {
+    const db = load(); const u = me(db);
+    const a = (db.archive || []).find((x) => x.id === id && x.ownerId === u.id);
+    if (!a) throw new Error("Offer not found");
+    a.renew = answer; save(db); return { ok: true };
   },
   // My photos (demo): saved product photos, up to 30; the pictures are kept as data URLs in this browser
   async myPhotos() {
@@ -594,8 +659,10 @@ export const api = {
       o = { ...o, title: fixTitlePercent(o.title, Math.round((1 - o.price / o.origPrice) * 100)) };
     }
     if (Number(o.startsAt) > 0) throw new Error("Offers go live as soon as you post them.");
-    const latest = allDay ? tonight() : tonight() - D + 23 * H;
-    if (o.endsAt > latest) throw new Error(allDay ? "Offers are for the same day only: they must end by 12 midnight (India time)" : "Offers are for the same day only: they must end by 11 PM (India time)");
+    const latest = allDay ? Math.floor((Date.now() + D) / (H / 2)) * (H / 2) : tonight() - D + 23 * H;
+    if (o.endsAt > latest) throw new Error(allDay ? "Pick an end time within the next 24 hours" : "Offers are for the same day only: they must end by 11 PM (India time)");
+    if (o.repeatDays > 1 && ![7, 15].includes(o.repeatDays)) throw new Error("Repeat an offer for 7 or 15 days");
+    if (o.repeatDays > 1 && o.endsAt > tonight()) throw new Error("A repeat offer must end by 12 midnight. Pick an earlier end time, or don't repeat it.");
     if (!b.city || !b.state || !b.pincode) throw new Error("Add your city, state and pincode in Business profile first");
     const dayStart = Math.floor((Date.now() + 5.5 * H) / D) * D - 5.5 * H;
     { const per = postsPerDayFor(o.category); if (db.offers.filter((x) => x.businessId === b.id && x.createdAt >= dayStart).length >= per) throw new Error(`You can post ${per} offers a day. You can post again after midnight.`); }
@@ -605,7 +672,7 @@ export const api = {
     const demoItems = (o.items || []).map((it) => { if (!it.ph) return it; const { ph, ...rest } = it; return { ...rest, ...(it.vd?.k === "up" ? { vd: { ...it.vd, url: window.__demoVideos?.[it.vd.u] } } : {}), img: window.__demoPhotos?.[ph.card], imgFull: window.__demoPhotos?.[ph.full], ph: { ...ph, cardUrl: window.__demoPhotos?.[ph.card] } }; });
     const firstPh = (o.items || []).find((it) => it.ph)?.ph;
     db.offers.push({ id, businessId: b.id, foodType: o.foodType || null, title: o.title, description: o.description, category: o.category, emoji: o.emoji, photoUrl: firstPh ? window.__demoPhotos?.[firstPh.card] || null : null,
-      hasPhoto: !!firstPh, items: demoItems, origPrice: o.origPrice, price: o.price, quantity: o.quantity, endsAt: o.endsAt, status: "live", views: 0, createdAt: Date.now(), repeat: o.repeatDays > 1 ? { days: o.repeatDays, day: 1, left: o.repeatDays - 1 } : null,
+      hasPhoto: !!firstPh, items: demoItems, origPrice: o.origPrice, price: o.price, quantity: o.quantity, endsAt: o.endsAt, status: "live", views: 0, createdAt: Date.now(), repeat: o.repeatDays > 1 ? { days: o.repeatDays, day: 1, left: o.repeatDays - 1 } : null, ...(o.repeatDays > 1 ? { dailyStart: o.dailyStart ?? 9 * 60, dailyEnd: Math.round((o.endsAt - istStart(o.endsAt)) / 60000) || 24 * 60 } : {}),
       flags: o.category !== "jobs" && !allPhotoItems && 1 - o.price / o.origPrice >= 0.9 ? ["very-high-discount"] : [] });
     if (firstPh && window.__demoPhotos?.[firstPh.full]) { db.photos = db.photos || {}; db.photos[id] = window.__demoPhotos[firstPh.full]; }
     save(db);
@@ -721,6 +788,7 @@ export const api = {
     const db = load(); const u = me(db);
     const o = db.offers.find((x) => x.id === offerId); if (!o) throw new Error("Offer not found");
     const b = db.businesses.find((x) => x.id === o.businessId);
+    if (b?.callsOff && b.ownerId !== u.id) return { phone: null, noCalls: true }; // calls switched off (Dec 2026)
     const own = b.ownerId === u.id;
     if (!(hasPlan(db, u.id, "customer") || own || isAdmin(db))) throw new Error("Subscribe to the Customer Pass to see this number");
     if (!own && hasPlan(db, u.id, "customer") && !db.contacts.some((c) => c.customerId === u.id && c.offerId === offerId)) {
@@ -862,6 +930,18 @@ export const api = {
     u.areaPincodes = agent ? [...new Set(pincodes.map((x) => String(x).replace(/\D/g, "")).filter((x) => /^[1-9]\d{5}$/.test(x)))] : [];
     save(db);
     return s;
+  },
+  async adminOffers(filter = {}) {
+    const db = load(); const s = staff(db); const now = Date.now();
+    const shops = new Map(demoBizFilter(db, s, filter).map((b) => [b.id, b]));
+    const q = String(filter.q || "").toLowerCase();
+    return db.offers.filter((o) => ["live", "scheduled"].includes(o.status) && o.endsAt > now && shops.has(o.businessId))
+      .filter((o) => !q || o.title.toLowerCase().includes(q) || shops.get(o.businessId).name.toLowerCase().includes(q)).map((o) => {
+        const b = shops.get(o.businessId); const hidden = b.hiddenUntil && b.hiddenUntil > now;
+        return { id: o.id, title: o.title, category: o.category, state: hidden ? "hidden" : o.status === "scheduled" ? "upcoming" : "live", endsAt: o.endsAt, startsAt: o.startsAt || null,
+          createdAt: o.createdAt, views: o.views || 0, leads: 0, repeat: o.repeat ? { day: o.repeat.day, days: o.repeat.days } : null, photos: (o.items || []).filter((x) => x.img).length,
+          business: { id: b.id, name: b.name, area: b.area, city: b.city, state: b.state, pincode: b.pincode, callsOff: !!b.callsOff, hiddenUntil: hidden ? b.hiddenUntil : null } };
+      }).filter((o) => !filter.status || filter.status === "all" || o.state === filter.status);
   },
   async adminBusinesses({ status, ...filter } = {}) {
     const db = load(); const s = staff(db);

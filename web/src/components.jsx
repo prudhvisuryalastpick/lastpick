@@ -133,8 +133,14 @@ export function Empty({ icon, title, children, action }) {
 const IST_OFF = 19800000, DAY_MS = 86400000;
 export const daysAfterToday = (end, now = Date.now()) => Math.floor((end + IST_OFF - 1) / DAY_MS) - Math.floor((now + IST_OFF) / DAY_MS);
 const tillDate = (end) => new Date(end).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+// A repeat offer between its days (Dec 2026): "Starts again tomorrow at 9:00 AM" (shown in full, not faded)
+export const startsAgainText = (o, now = Date.now()) => {
+  const d = daysAfterToday(o.startsAt, now);
+  return `Starts again ${d <= 0 ? "today" : d === 1 ? "tomorrow" : tillDate(o.startsAt)} at ${clockIST(o.startsAt)}`;
+};
 export function Countdown({ end, offer }) {
   const now = useNow(1000);
+  if (offer?.upcoming && offer.startsAt > now) return <span className="tm starts" title={startsAgainText(offer, now)}>🔁 {startsAgainText(offer, now)}</span>;
   const ms = end - now;
   const n = daysAfterToday(end, now);
   // "Offer till Sat, 19 Dec · 11 days left", then "Last day today" (local ads posted on an earlier day)
@@ -378,11 +384,12 @@ export function AllDayNote({ category }) {
   if (category === "ads") return (
     <div className="alldaynote" role="note"><span className="adi" aria-hidden="true">📣</span>
       <div><b>One ad for your whole plan</b><div className="small">Post it once, any time. It stays live every day till your plan ends. It can't be changed once posted.</div></div></div>);
-  const what = `${POSTS_PER_DAY} ${category === "bus" ? "bus offers" : "room offers"} a day`;
+  // Dec 2026: Food, Hotels and Travel run 24×7
+  const what = category === "bus" ? "bus seats" : category === "stay" ? "rooms" : "food offers";
   return (
     <div className="alldaynote" role="note">
       <span className="adi" aria-hidden="true">🌙☀️</span>
-      <div><b>Customers see your rooms 24×7</b><div className="small">Post between 4 AM and 11 PM · {what} · each ends by 12 midnight{category === "bus" ? " (or when the last bus leaves)" : ""}. Customers see it even at night.</div></div>
+      <div><b>Customers see your {what} 24×7</b><div className="small">Post between 4 AM and 11 PM · your offer can run past midnight, up to 24 hours{category === "bus" ? " (or until the bus leaves)" : ""} · customers see it even at night.</div></div>
     </div>
   );
 }

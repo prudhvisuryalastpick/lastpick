@@ -574,7 +574,7 @@ test("own category only, everything ends the same day, no job openings", async (
   // longer than 24 hours is refused (no 120-day admission campaigns any more)
   const long = await p.post("/api/owner/offers", { title: "Biryani pre-orders, 20% off", category: "food", foodType: "nonveg", origPrice: 100, price: 80, endsAt: Date.now() + 90 * 86400000 });
   assert.equal(long.status, 400);
-  assert.match(long.data.error, /same day/);
+  assert.match(long.data.error, /same day|24 hours/); // food runs 24×7 since Dec 2026: up to 24 hours
   // not its category (movie tickets, travel): refused for this food & stay business
   assert.equal((await p.post("/api/owner/offers", { title: "Empty seats tonight", category: "events", origPrice: 200, price: 80, endsAt: soon(20) })).status, 403);
   assert.equal((await p.post("/api/owner/offers", { title: "Bus seats", category: "travel", origPrice: 1200, price: 700, endsAt: soon(20) })).status, 403);
@@ -604,8 +604,9 @@ test("working hours: 4 AM – 11 PM for every category (hotels and bus tickets t
     assert.equal(fixTitlePercent("Fresh cakes", 50), "Fresh cakes");
     assert.ok(!runs24x7("stay") && !runs24x7("bus") && !runs24x7("ads") && !runs24x7("food"), "nothing runs 24×7 any more");
   }
+  const ALWAYS = [];
   const cfg = await client("customer").get("/api/config");
-  assert.deepEqual(cfg.data.alwaysOpen, []);
+  assert.deepEqual(cfg.data.alwaysOpen, ALWAYS);
   assert.equal(cfg.data.night, false); // test servers run with OPEN_HOUR=0, CLOSE_HOUR=24
   // the night server: nothing is listed after 11 PM (hotels and bus tickets too), and numbers can't be revealed
   const n = client("night");
@@ -614,15 +615,16 @@ test("working hours: 4 AM – 11 PM for every category (hotels and bus tickets t
   assert.equal(nightGet.status, 200, "the night feed must answer, not fail: " + JSON.stringify(nightGet.data));
   const nightRes = nightGet.data;
   const feed = Array.isArray(nightRes) ? nightRes : nightRes?.offers || [];
-  assert.equal(feed.length, 0, JSON.stringify(nightRes));
+  // at night nothing is live; only repeat offers waiting for tomorrow are listed (shown as "Starts again tomorrow")
+  assert.ok(feed.every((o) => ALWAYS.includes(o.category) || o.upcoming), JSON.stringify(nightRes));
   // logged out at night: the live count answers 0 (an empty always-open list once made this an SQL error)
   const nightCount = await client("night").get("/api/live-count?lat=12.97&lng=77.60&radius=30");
   assert.equal(nightCount.status, 200, JSON.stringify(nightCount.data));
-  assert.equal(nightCount.data.total, 0);
+  assert.ok(Object.keys(nightCount.data.byCategory).every((c) => ALWAYS.includes(c)), JSON.stringify(nightCount.data));
   assert.equal((await n.get("/api/config")).data.night, true);
   // radius 6: a fresh (uncached) list, so no offer removed by an earlier test is picked
   const dayC = await viewer();
-  const day = (await dayC.get("/api/offers?lat=12.97&lng=77.60&radius=6")).data.find((o) => o.category === "food");
+  const day = (await dayC.get("/api/offers?lat=12.97&lng=77.60&radius=6")).data.find((o) => !ALWAYS.includes(o.category) && !o.upcoming);
   if (day) {
     const r = await n.post(`/api/offers/${day.id}/reveal`);
     assert.equal(r.data.code, "closed_for_night");
@@ -636,9 +638,10 @@ test("working hours: 4 AM – 11 PM for every category (hotels and bus tickets t
   assert.equal((await fresh.get("/api/config")).data.customersFree, true);
   assert.equal((await client("customer").get("/api/config")).data.customersFree, false);
   const dayFeed = (await dayC.get("/api/offers?lat=12.97&lng=77.60&radius=7")).data;
-  if (dayFeed.length) {
-    const rv = await fresh.post(`/api/offers/${dayFeed[0].id}/reveal`);
-    assert.equal(rv.data.code, "closed_for_night", "nothing can be revealed at night");
+  const shut = dayFeed.find((o) => !ALWAYS.includes(o.category) && !o.upcoming);
+  if (shut) {
+    const rv = await fresh.post(`/api/offers/${shut.id}/reveal`);
+    assert.equal(rv.data.code, "closed_for_night", "shops closed at night can't be contacted");
   }
   assert.notEqual((await fresh.post("/api/payments/order", { plan: "customer" })).status, 200, "no Customer Pass to buy");
 });
@@ -2004,7 +2007,7 @@ test("shop links: Instagram / YouTube, and a partner can hide the phone number (
   await o.patch("/api/business/social", { instagram: "", youtube: "", hidePhone: false });
 });
 
-test("repeat: one post runs up to 7 days, goes live each day at its start time, only day 1 uses a post, End now stops it", async () => {
+test("repeat: 7 or 15 days, goes live each day at its start time, only day 1 uses a post, End now stops it", async () => {
   const o = client("partner"); await o.login("owner@test.lastpick.in");
   const me = (await o.get("/api/me")).data;
   const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
@@ -2016,13 +2019,14 @@ test("repeat: one post runs up to 7 days, goes live each day at its start time, 
     const tiny = "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
     const ph = (await o.post("/api/owner/offer-photo", { card: tiny, full: tiny })).data.photo;
     const body = { title: "Week special", category: cat, items: [{ n: "Menu card", po: true, ph: { c: ph.card, f: ph.full } }], endsAt: soon(60) };
-    assert.equal((await o.post("/api/owner/offers", { ...body, repeatDays: 8 })).status, 400);
+    assert.equal((await o.post("/api/owner/offers", { ...body, repeatDays: 8 })).status, 400); // only 7 or 15
+    assert.equal((await o.post("/api/owner/offers", { ...body, repeatDays: 3 })).status, 400);
     assert.equal((await o.post("/api/owner/offers", { title: "Night bus", category: "stay", items: [{ n: "Room", a: 2000, p: 1500 }], endsAt: soon(60), repeatDays: 3 })).status === 200, false); // hotels can't repeat
-    assert.equal((await o.post("/api/owner/offers", { ...body, repeatDays: 3, dailyStart: -30 })).status, 400); // before opening time (tests open posting at 12 midnight)
-    const r = await o.post("/api/owner/offers", { ...body, repeatDays: 3, dailyStart: 0 });
+    assert.equal((await o.post("/api/owner/offers", { ...body, repeatDays: 7, dailyStart: -30 })).status, 400); // before opening time (tests open posting at 12 midnight)
+    const r = await o.post("/api/owner/offers", { ...body, repeatDays: 7, dailyStart: 0 });
     assert.equal(r.status, 200, JSON.stringify(r.data));
     let mine = (await o.get("/api/owner/offers")).data.find((x) => x.id === r.data.id);
-    assert.deepEqual(mine.repeat, { days: 3, day: 1, left: 2 });
+    assert.deepEqual(mine.repeat, { days: 7, day: 1, left: 6 });
     // the day ends: it goes on to tomorrow at its start time, same end time, and doesn't count as a new post
     const endMin = (await pool.query("SELECT daily_end_min FROM offers WHERE id = $1", [r.data.id])).rows[0].daily_end_min;
     await pool.query("UPDATE offers SET ends_at = now() - interval '1 minute' WHERE id = $1", [r.data.id]);
@@ -2032,13 +2036,13 @@ test("repeat: one post runs up to 7 days, goes live each day at its start time, 
     const row = (await pool.query(`SELECT status, repeat_day, repeat_left, created_at,
         to_char(starts_at AT TIME ZONE 'Asia/Kolkata', 'HH24:MI') AS st, extract(epoch FROM ends_at - starts_at)::int AS len,
         (starts_at AT TIME ZONE 'Asia/Kolkata')::date - (now() AT TIME ZONE 'Asia/Kolkata')::date AS dd FROM offers WHERE id = $1`, [r.data.id])).rows[0];
-    assert.equal(row.status, "scheduled"); assert.equal(row.repeat_day, 2); assert.equal(row.repeat_left, 1);
+    assert.equal(row.status, "scheduled"); assert.equal(row.repeat_day, 2); assert.equal(row.repeat_left, 5);
     assert.equal(row.st, "00:00"); assert.equal(row.len, endMin * 60); assert.ok(row.dd >= 0 && row.dd <= 1);
     // goes live at its time (as the 5-minute job does)
     await pool.query("UPDATE offers SET starts_at = now() - interval '1 minute' WHERE id = $1", [r.data.id]);
     await pool.query("UPDATE offers SET status = 'live', created_at = now() WHERE status = 'scheduled' AND starts_at <= now()");
     mine = (await o.get("/api/owner/offers")).data.find((x) => x.id === r.data.id);
-    assert.equal(mine.status, "live"); assert.deepEqual(mine.repeat, { days: 3, day: 2, left: 1 });
+    assert.equal(mine.status, "live"); assert.deepEqual(mine.repeat, { days: 7, day: 2, left: 5 });
     // a repeat day doesn't use a post: count today's posts (only day-1 rows)
     const n = (await pool.query("SELECT count(*)::int AS n FROM offers WHERE owner_id = $1 AND created_at >= now() - interval '1 hour' AND repeat_day = 1", [me.id])).rows[0].n;
     assert.equal(n, 0);
@@ -2127,6 +2131,87 @@ test("My photos and offer videos: admin switches, saved photos are kept by the c
     if (ph1.card.startsWith("db:")) assert.equal((await pool.query("SELECT count(*)::int AS n FROM stored_files WHERE key = $1", [ph1.card.slice(3)])).rows[0].n, 0);
   } finally {
     await a.post("/api/admin/settings", { myPhotos: false, offerVideos: false });
+    await pool.end();
+  }
+});
+
+test("busy switch, calls switch, 'starts again tomorrow' for repeat offers, admin offers by area, ask before repeating again", async () => {
+  const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
+  const pool = new Pool({ connectionString: DB });
+  const p = client("partner"); await p.login("owner@test.lastpick.in");
+  const c = await viewer();
+  const me = (await p.get("/api/me")).data;
+  try {
+    await pool.query("DELETE FROM offers WHERE owner_id = $1", [me.id]);
+    await pool.query("DELETE FROM offer_archive WHERE owner_id = $1", [me.id]);
+    await pool.query("UPDATE businesses SET category = 'fashion', categories = '{fashion}', hidden_until = NULL WHERE id = $1", [me.id]);
+    const tiny = "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
+    const ph = (await p.post("/api/owner/offer-photo", { card: tiny, full: tiny })).data.photo;
+    const r = await p.post("/api/owner/offers", { title: "Week special", category: "fashion", items: [{ n: "Photo 1", po: true, ph: { c: ph.card, f: ph.full } }], endsAt: Date.now() + 60 * 60000, repeatDays: 15, dailyStart: 0 });
+    if (r.status === 409 || (r.status === 400 && /same day only|Posting is open|Salons/.test(r.data?.error || ""))) return;
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const seen = await c.get(`/api/offers/${r.data.id}`); assert.equal(seen.status, 200, JSON.stringify(seen.data));
+
+    // 1. busy switch: hidden from customers at once, back when switched on
+    assert.equal((await p.post("/api/owner/visibility", { hide: "forever" })).status, 400);
+    const h = await p.post("/api/owner/visibility", { hide: "2h" });
+    assert.equal(h.status, 200, JSON.stringify(h.data));
+    assert.ok(h.data.hiddenUntil > Date.now() + 110 * 60000);
+    assert.ok((await p.get("/api/business")).data.hiddenUntil > Date.now());
+    assert.equal((await c.get(`/api/offers/${r.data.id}`)).status, 404, "hidden while busy");
+    assert.equal((await p.get(`/api/offers/${r.data.id}`)).status, 200, "the partner still sees their own offer");
+    assert.equal((await p.post("/api/owner/visibility", { hide: "today" })).status, 200);
+    assert.equal((await p.post("/api/owner/visibility", { hide: false })).status, 200);
+    assert.equal((await p.get("/api/business")).data.hiddenUntil, null);
+    assert.equal((await c.get(`/api/offers/${r.data.id}`)).status, 200, "showing again");
+
+    // calls switch: off hides the number (offer stays live), on shows it again; only the partner can change it
+    assert.equal((await p.post("/api/owner/calls", { on: "no" })).status, 400);
+    assert.equal((await p.post("/api/owner/calls", { on: false })).data.callsOff, true);
+    assert.equal((await p.get("/api/business")).data.callsOff, true);
+    const off = await c.post(`/api/offers/${r.data.id}/reveal`);
+    assert.equal(off.data.noCalls, true, JSON.stringify(off.data)); assert.equal(off.data.phone, null);
+    assert.equal((await c.get(`/api/offers/${r.data.id}`)).status, 200, "the offer stays live");
+    assert.equal((await p.post("/api/owner/calls", { on: true })).data.callsOff, false);
+    assert.notEqual((await c.post(`/api/offers/${r.data.id}/reveal`)).data?.noCalls, true);
+
+    // 2. today's time is up: it waits for tomorrow, still listed, "starts again", no contact until then
+    const { ROLL_REPEATS_SQL } = await import("../src/jobs.js");
+    await pool.query("UPDATE offers SET ends_at = now() - interval '1 minute' WHERE id = $1", [r.data.id]);
+    await pool.query(ROLL_REPEATS_SQL);
+    const up = await c.get(`/api/offers/${r.data.id}`);
+    assert.equal(up.status, 200, JSON.stringify(up.data));
+    assert.equal(up.data.upcoming, true); assert.ok(up.data.startsAt > Date.now());
+    const rv = await c.post(`/api/offers/${r.data.id}/reveal`);
+    assert.equal(rv.data.code, "starts_later", JSON.stringify(rv.data));
+    assert.equal((await c.post(`/api/offers/${r.data.id}/share`)).data.code, "starts_later");
+
+    // admin: every offer in an area, with its state; partners can't use it
+    const adm = client("admin"); await adm.login("admin@test.lastpick.in");
+    const b0 = (await p.get("/api/business")).data;
+    const al = await adm.get(`/api/admin/offers?state=${encodeURIComponent(b0.state)}&city=${encodeURIComponent(b0.city)}`);
+    assert.equal(al.status, 200, JSON.stringify(al.data));
+    const mineRow = al.data.find((x) => x.id === r.data.id);
+    assert.ok(mineRow, "the offer is in its area's list"); assert.equal(mineRow.state, "upcoming"); assert.equal(mineRow.business.name, b0.name);
+    assert.equal((await adm.get("/api/admin/offers?state=Nowhere")).data.length, 0);
+    assert.ok((await adm.get("/api/admin/offers?status=live")).data.every((x) => x.state === "live"));
+    assert.notEqual((await p.get("/api/admin/offers")).status, 200);
+
+    // 3. a repeat that ran all its days: the partner is asked once (Repeat / No)
+    await pool.query(`INSERT INTO offer_archive (id, owner_id, title, category, status, ends_at, repeat_day, repeat_days, daily_start_min, daily_end_min, items)
+                      VALUES (gen_random_uuid(), $1, 'Week special', 'fashion', 'ended', now() - interval '1 hour', 7, 7, 540, 1260, 'Photo 1 (photo)'),
+                             (gen_random_uuid(), $1, 'Stopped early', 'fashion', 'ended', now() - interval '1 hour', 3, 7, 540, 1260, ''),
+                             (gen_random_uuid(), $1, 'Today only', 'fashion', 'ended', now() - interval '1 hour', 1, 1, NULL, NULL, '')`, [me.id]);
+    let asks = (await p.get("/api/owner/renewals")).data;
+    assert.equal(asks.length, 1, JSON.stringify(asks));
+    assert.equal(asks[0].title, "Week special"); assert.equal(asks[0].repeatDays, 7); assert.equal(asks[0].dailyStart, 540);
+    assert.equal((await p.post(`/api/owner/renewals/${asks[0].id}`, { answer: "maybe" })).status, 400);
+    assert.equal((await c.post(`/api/owner/renewals/${asks[0].id}`, { answer: "stop" })).status, 404, "someone else's offer");
+    assert.equal((await p.post(`/api/owner/renewals/${asks[0].id}`, { answer: "stop" })).status, 200);
+    asks = (await p.get("/api/owner/renewals")).data;
+    assert.equal(asks.length, 0, "asked only once");
+  } finally {
+    await pool.query("UPDATE businesses SET hidden_until = NULL, calls_off = false WHERE id = $1", [me.id]);
     await pool.end();
   }
 });

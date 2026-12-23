@@ -31,11 +31,11 @@ function AdminPanel() {
   });
   if (!isStaff) return <Empty icon="⛔" title="Admins only">Your account doesn't have admin access.</Empty>;
   const tabs = [
-    ["overview", "Overview"], ["partners", "Partners", pendingCount || ""], ["changes", "Change requests", changeCount || ""], ["areas", "Areas"],
+    ["overview", "Overview"], ["partners", "Partners", pendingCount || ""], ["offers", "Offers"], ["changes", "Change requests", changeCount || ""], ["areas", "Areas"],
     ["reports", "Reports"], ["support", "Support"],
     ...(isAdmin ? [["complaints", "Complaints"], ["customers", "Customers"], ["banners", "Banners and boosts"], ["lists", "Offer lists"], ["plans", "Plans"], ["settings", "Settings"]] : []),
   ];
-  const filtered = ["overview", "partners", "areas"].includes(tab);
+  const filtered = ["overview", "partners", "offers", "areas"].includes(tab);
   const pickPincode = (pin) => { setF((x) => ({ ...x, pincode: pin })); setTab("partners"); };
   return (
     <div className="adm">
@@ -52,6 +52,7 @@ function AdminPanel() {
         {filtered && <FilterBar f={f} setF={setF} />}
         {tab === "overview" && <Overview f={f} toast={toast} pickPincode={pickPincode} />}
         {tab === "partners" && <Partners f={f} toast={toast} isAdmin={isAdmin} />}
+        {tab === "offers" && <AdminOffers f={f} toast={toast} />}
         {tab === "changes" && <ChangeRequests toast={toast} isAdmin={isAdmin} onCount={setChangeCount} />}
         {tab === "areas" && <Areas f={f} toast={toast} pickPincode={pickPincode} />}
         {tab === "reports" && <AdminReports toast={toast} />}
@@ -148,6 +149,42 @@ const planText = (b) => {
   if (b.trialEndsAt && b.trialEndsAt > now) return ["ok", `Extra days till ${day(b.trialEndsAt)}`];
   return ["mute", "No plan"];
 };
+
+// Every partner offer in the chosen area (Dec 2026): live now, a repeat waiting for its next day, or hidden by the
+// partner's busy switch. Filter by state / city / pincode / category above; search by shop or offer name.
+const OFFER_CHIPS = [["all", "All"], ["live", "Live now"], ["upcoming", "Starts again"], ["hidden", "Hidden (busy)"]];
+function AdminOffers({ f, toast }) {
+  const [list, setList] = useState(null);
+  const [chip, setChip] = useState("all");
+  const key = JSON.stringify(f);
+  const load = (first = false) => { if (first) setList(null); api.adminOffers({ ...areaOnly(f), q: f.q }).then(setList).catch((e) => { if (first) { toast(errText(e)); setList([]); } }); };
+  useLive(load, [key]);
+  if (!list) return <Spinner />;
+  const rows = list.filter((o) => chip === "all" || o.state === chip);
+  const t = (ts) => new Date(ts).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });
+  const SITE = "https://customer.lastpick.in/#/offer/";
+  return (
+    <>
+      <div className="adm-chips">{OFFER_CHIPS.map(([c, l]) => (
+        <button key={c} type="button" className={"chip small " + (chip === c ? "on" : "")} aria-pressed={chip === c} onClick={() => setChip(c)}>{l} <b>{list.filter((o) => c === "all" || o.state === c).length}</b></button>))}</div>
+      {rows.length === 0 ? <Empty icon="🗂️" title="No offers in this area right now">Pick another state, city or pincode above.</Empty> : (
+        <div className="adm-table"><table>
+          <thead><tr><th>Offer</th><th>Shop</th><th>Area</th><th>Category</th><th>Status</th><th>Time</th><th>Seen</th><th></th></tr></thead>
+          <tbody>{rows.map((o) => (
+            <tr key={o.id}>
+              <td><b>{o.title}</b>{o.repeat && <div className="small muted">🔁 Day {o.repeat.day} of {o.repeat.days}</div>}{o.photos ? <div className="small muted">📷 {o.photos} photo{o.photos > 1 ? "s" : ""}</div> : null}</td>
+              <td>{o.business.name}{o.business.callsOff && <div className="small muted">📵 Calls off</div>}</td>
+              <td>{[o.business.area, o.business.city].filter(Boolean).join(", ")}<div className="small muted">{o.business.state} {o.business.pincode}</div></td>
+              <td>{categoryOf(o.category)?.label || o.category}</td>
+              <td>{o.state === "live" ? <span className="pill p-ok">Live</span> : o.state === "upcoming" ? <span className="pill">Starts again</span> : <span className="pill p-mute">Hidden (busy)</span>}</td>
+              <td className="small">{o.state === "upcoming" ? <>From {t(o.startsAt)}</> : o.state === "hidden" ? <>Back {t(o.business.hiddenUntil)}</> : <>Ends {t(o.endsAt)}</>}</td>
+              <td className="small">👁 {o.views} · 🙋 {o.leads}</td>
+              <td><a className="link small" href={SITE + o.id} target="_blank" rel="noopener noreferrer">View</a></td>
+            </tr>))}</tbody>
+        </table></div>)}
+    </>
+  );
+}
 
 function Partners({ f, toast, isAdmin }) {
   const [list, setList] = useState(null);

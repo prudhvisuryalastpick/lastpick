@@ -5,7 +5,7 @@ import { many, one, q, rmany, rone } from "../db.js";
 import { freeMode, planActive } from "../plans.js";
 import { limit } from "../ratelimit.js";
 import { offerPhotoUrl } from "../storage.js";
-import { audit, mapOffer, needConsent, offerSelect, offerSummary, visibleSql } from "../shared.js";
+import { audit, listedSql, mapOffer, needConsent, offerSelect, offerSummary, visibleSql } from "../shared.js";
 import { ALWAYS_OPEN, BUSINESS_HOURS, runs24x7, bad, denied, isNight, needUuid, notFound, precondition, str } from "../util.js";
 
 const isStaff = (u) => u && ["admin", "moderator"].includes(u.role);
@@ -21,7 +21,7 @@ export async function loadOffer(id) {
 // The offer as this user may see it: visible to everyone, or their own, or staff.
 async function offerFor(ctx, id) {
   const o = await loadOffer(id);
-  if (!o || !(o.visible || o.ownerId === ctx.user?.id || isStaff(ctx.user))) throw notFound("Offer not found");
+  if (!o || !(o.visible || o.listed || o.ownerId === ctx.user?.id || isStaff(ctx.user))) throw notFound("Offer not found");
   return o;
 }
 
@@ -29,7 +29,17 @@ async function offerFor(ctx, id) {
 // An empty list must not become "IN ()", which is invalid SQL and broke the night feed.
 const hoursSql = () => (!isNight() ? "true"
   : ALWAYS_OPEN.length ? `o.category IN (${ALWAYS_OPEN.map((c) => `'${c}'`).join(", ")})` : "false");
+// a repeat offer between its days can be seen, not contacted: "Starts again at 9 AM"
+function needLive(o) {
+  if (o.upcoming && !o.visible) {
+    const at = new Date(o.startsAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }).toUpperCase();
+    const e = precondition(`This offer starts again at ${at}. You can contact the shop then.`);
+    e.code = "starts_later";
+    throw e;
+  }
+}
 function needOpen(o) {
+  needLive(o);
   if (isNight() && !runs24x7(o.category)) {
     const e = precondition(`This business is closed for the night. Offers open again at ${BUSINESS_HOURS.open} AM.`);
     e.code = "closed_for_night";
@@ -43,7 +53,8 @@ async function feed(where, params, cacheKey) {
   return cached(`feed2:${free}:${night}:${cacheKey}`, 30000, async () => {
     const rows = await rmany(
       `SELECT ${offerSelect(free)} FROM offers o JOIN businesses b ON b.id = o.owner_id
-       WHERE ${visibleSql(free)} AND ${hoursSql()} AND o.category <> 'jobs' AND ${where} ORDER BY o.ends_at LIMIT 300`, params);
+       WHERE ${listedSql(free)} AND (${hoursSql()} OR o.status = 'scheduled') AND o.category <> 'jobs' AND ${where}
+       ORDER BY (o.status = 'scheduled'), o.ends_at LIMIT 300`, params);
     return rows.map(mapOffer);
   });
 }
@@ -100,7 +111,7 @@ export function offerRoutes(r) {
 
   // Logged out: only the numbers, no offer details. { total, byCategory: { food: 3, … } }
   r.get("/api/live-count", async ({ query }) => {
-    const list = (await areaFeed(query)).filter((o) => o.category !== "jobs");
+    const list = (await areaFeed(query)).filter((o) => o.category !== "jobs" && !o.upcoming); // live now only
     const byCategory = {};
     for (const o of list) byCategory[o.category] = (byCategory[o.category] || 0) + 1;
     return { total: list.length, byCategory };
@@ -138,6 +149,11 @@ export function offerRoutes(r) {
       const h = await one("SELECT hide_phone, instagram, youtube FROM businesses WHERE id = $1", [o.ownerId]);
       if (h?.hide_phone && (h.instagram || h.youtube)) return { phone: null, hidden: true, instagram: h.instagram || "", youtube: h.youtube || "" };
     }
+    // Dec 2026: the partner switched calls off ("Customers can call me" on partner Home): no number, visit or message
+    if (!own) {
+      const off = await one("SELECT calls_off, address, city FROM businesses WHERE id = $1", [o.ownerId]);
+      if (off?.calls_off) return { phone: null, noCalls: true };
+    }
     const customer = await planActive(u.id, "customer");
     if (!customer && !own && !isStaff(u)) throw denied("Subscribe to the Customer Pass to see this number");
     const c = await one("SELECT phone FROM business_contacts WHERE business_id = $1", [o.ownerId]);
@@ -172,6 +188,7 @@ export function offerRoutes(r) {
     needConsent(u);
     if (!(await planActive(u.id, "customer"))) throw denied("Subscribe to the Customer Pass first");
     const o = await offerFor(ctx, ctx.params.id);
+    needLive(o);
     if (!o.visible) throw precondition("This offer has ended");
     needOpen(o);
     if (o.ownerId === u.id) throw precondition("This is your own offer");

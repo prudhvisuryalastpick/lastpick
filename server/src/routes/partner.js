@@ -9,7 +9,7 @@ import { limit } from "../ratelimit.js";
 import { olderHistoryCsv } from "../history.js";
 import { CHANGE_FIELDS, audit, mapBusiness, mapChangeRequest, mapOffer, mapReview, needConsent, offerSelect, socialLink } from "../shared.js";
 import {
-  POSTING_HOURS, REPEAT_MAX_DAYS, closingTimeIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_MAX, postsPerDay, onePhotoPost, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
+  POSTING_HOURS, REPEAT_MAX_DAYS, REPEAT_CHOICES, latestEndIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_MAX, postsPerDay, onePhotoPost, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
 } from "../util.js";
 import { locateShop } from "../geocode.js";
 import { R2_ON, deleteFile, newKey, objectSize, offerPhotoUrl, saveFile, uploadUrl } from "../storage.js";
@@ -138,7 +138,7 @@ async function checkOffer(u, b, d, edit = null) {
       if (f.length < 2 || t.length < 2) throw bad("Give every route a From and To");
       if (dep % HALF_HOUR) throw bad(`${f} to ${t}: pick a departure time on the hour or half hour`);
       if (x?.v === "car" && car.length < 2) throw bad(`${f} to ${t}: which car? (for example Swift Dzire, Innova)`);
-      if (!(dep > Date.now() + 5 * 60000) || dep > closingTimeIST("bus")) throw bad(`${f} to ${t}: the ${car ? "car" : "bus"} must leave today, by 11 PM`);
+      if (!(dep > Date.now() + 5 * 60000) || dep > latestEndIST("bus")) throw bad(`${f} to ${t}: the ${car ? "car" : "bus"} must leave today, by 11 PM`);
       if (!(seats >= 1 && seats <= (car ? 20 : 99))) throw bad(`${f} to ${t}: enter seats left (1 to ${car ? 20 : 99})`);
       const when = new Date(dep).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }).toUpperCase();
       items.push({ n: cleanItemName(`${f} to ${t} ${when}${car ? ` (${car})` : ""}`, 60), a, p: pr, f, t, d: dep, s: seats, ...(car ? { v: "car", cm: car, ...(whole ? { wc: true } : {}) } : {}) });
@@ -233,9 +233,9 @@ async function checkOffer(u, b, d, edit = null) {
   else if (edit && edit.status === "scheduled") endsAt = new Date(edit.ends_at).getTime();
   else {
     // older hotel apps may still ask for up to 24 hours: their offer simply ends at today's closing time (11 PM)
-    if (endsAt > 0) { endsAt = Math.ceil(endsAt / HALF_HOUR) * HALF_HOUR; if (runs24x7(category) || category === "stay") endsAt = Math.min(endsAt, closingTimeIST(category)); }
-    if (!(endsAt > Date.now()) || endsAt > closingTimeIST(category))
-      throw bad(`Offers are for the same day only: they must end by ${allDay ? "12 midnight" : "11 PM"} (India time)`);
+    if (endsAt > 0) { endsAt = Math.ceil(endsAt / HALF_HOUR) * HALF_HOUR; if (allDay || category === "stay") endsAt = Math.min(endsAt, latestEndIST(category)); }
+    if (!(endsAt > Date.now()) || endsAt > latestEndIST(category))
+      throw bad(allDay ? "Pick an end time within the next 24 hours" : "Offers are for the same day only: they must end by 11 PM (India time)");
   }
   // Item photos (Fashion, Home appliances, Local ads): each item may carry the two references from
   // POST /api/owner/offer-photo (or from a past offer, for "Post again"). They must be this partner's own files.
@@ -273,7 +273,9 @@ async function checkOffer(u, b, d, edit = null) {
   // time; default: the time it was posted) to the same end time. Only today uses a post; the partner can end it any time.
   // editing keeps the offer's repeat days and daily start: only today's end time (and so the daily end) can move
   const repeatDays = edit ? Number(edit.repeat_days || 1) : d.repeatDays == null ? 1 : Number(d.repeatDays);
-  if (!Number.isInteger(repeatDays) || repeatDays < 1 || repeatDays > REPEAT_MAX_DAYS) throw bad(`Repeat an offer for 1 to ${REPEAT_MAX_DAYS} days`);
+  // new posts repeat for 7 or 15 days only (Dec 2026); an edit keeps whatever the offer already had
+  if (!Number.isInteger(repeatDays) || repeatDays < 1 || repeatDays > REPEAT_MAX_DAYS || (!edit && repeatDays > 1 && !REPEAT_CHOICES.includes(repeatDays)))
+    throw bad("Repeat an offer for 7 or 15 days");
   // bus seats and hotel rooms change every day: they post fresh each day (20 Dec 2026)
   if (repeatDays > 1 && (adPlan || ["rentals", "bus", "stay"].includes(category))) throw bad("Bus tickets and hotel rooms can't repeat: please post them fresh each day");
   const endMin = Math.round((endsAt - startOfDayIST(endsAt)) / 60000) || 24 * 60;
@@ -282,6 +284,8 @@ async function checkOffer(u, b, d, edit = null) {
     startMin = edit.daily_start_min ?? null;
     if (repeatDays > 1 && startMin != null && edit.status === "live" && startMin > endMin - 30) throw bad("Pick an end time at least 30 minutes after the daily start time of this repeat offer");
   } else if (repeatDays > 1) {
+    // a repeat runs the same hours every day, so it must end by 12 midnight (24×7 offers that run past midnight don't repeat)
+    if (endsAt > startOfDayIST() + 86400000) throw bad("A repeat offer must end by 12 midnight. Pick an earlier end time, or don't repeat it.");
     startMin = d.dailyStart == null ? Math.floor((Date.now() - startOfDayIST()) / 60000 / 30) * 30 : Number(d.dailyStart);
     const open = allDay ? 0 : POSTING_HOURS.from * 60;
     if (!Number.isInteger(startMin) || startMin < open || startMin > endMin - 30) throw bad(`Pick a daily start time from ${allDay ? "12 midnight" : `${POSTING_HOURS.from} AM`}, at least 30 minutes before the offer ends`);
@@ -663,6 +667,61 @@ export function partnerRoutes(r) {
     await q("UPDATE offers SET items = $2 WHERE id = $1", [id, JSON.stringify(items)]);
     clearCache("feed:");
     return { ok: true, items };
+  });
+
+  // ---------- "Busy" switch (Dec 2026) ----------
+  // Hide every offer from customers for 1 hour, 2 hours, the rest of today (till 4 AM) or until turned back on.
+  // Timers keep running (an offer that ends at 9 PM still ends at 9 PM); repeat offers carry on the next day.
+  r.post("/api/owner/visibility", async (ctx) => {
+    const u = needUser(ctx);
+    needConsent(u, "partner");
+    const hide = ctx.body?.hide;
+    const now = Date.now(), H = 3600000;
+    const nextOpen = startOfDayIST(now) + 4 * H + (now >= startOfDayIST(now) + 4 * H ? 86400000 : 0);
+    const until = hide === "1h" ? now + H : hide === "2h" ? now + 2 * H : hide === "today" ? nextOpen
+      : hide === "manual" ? Date.UTC(2100, 0, 1) : hide === false || hide === "off" || hide == null ? null : undefined;
+    if (until === undefined) throw bad("Choose how long to hide your offers");
+    const b = await one("UPDATE businesses SET hidden_until = $2 WHERE id = $1 RETURNING hidden_until", [u.id, until ? new Date(until) : null]);
+    if (!b) throw precondition("Set up your business first");
+    audit(until ? "offers_hidden" : "offers_shown", u.id, { hide: hide || "off" });
+    return { hiddenUntil: until };
+  });
+
+  // ---------- "Customers can call me" switch (Dec 2026) ----------
+  // Off: customers don't see the number (offers stay live; they can still tap "I'm interested" or visit). The app asks
+  // "Are you sure?" before switching it back on, because customers may call any time an offer is live.
+  r.post("/api/owner/calls", async (ctx) => {
+    const u = needUser(ctx);
+    needConsent(u, "partner");
+    if (typeof ctx.body?.on !== "boolean") throw bad("Choose on or off");
+    const b = await one("UPDATE businesses SET calls_off = $2 WHERE id = $1 RETURNING calls_off", [u.id, !ctx.body.on]);
+    if (!b) throw precondition("Set up your business first");
+    audit(ctx.body.on ? "calls_on" : "calls_off", u.id, {});
+    return { callsOff: b.calls_off };
+  });
+
+  // ---------- ask before repeating again (Dec 2026) ----------
+  // A repeat offer that ran all its days: "Repeat for 7 more days?" on partner Home, for 3 days. [Repeat] opens the
+  // post form filled in (the usual checks; it uses one post), [No, stop] hides the question.
+  r.get("/api/owner/renewals", async (ctx) => {
+    const u = needUser(ctx);
+    const rows = await many(`SELECT * FROM offer_archive WHERE owner_id = $1 AND repeat_days > 1 AND repeat_day >= repeat_days
+                               AND renew IS NULL AND status <> 'removed' AND ends_at > now() - interval '3 days'
+                             ORDER BY ends_at DESC LIMIT 5`, [u.id]);
+    return rows.map((a) => ({
+      id: a.id, title: a.title, category: a.category, emoji: a.emoji, origPrice: Number(a.orig_price), price: Number(a.price),
+      views: a.views, leads: a.leads, items: a.items || "", endsAt: ms(a.ends_at), repeatDays: a.repeat_days, dailyStart: a.daily_start_min,
+      photos: (a.item_photos || []).filter((x) => x.c && x.f).map((x) => ({ n: x.n, card: x.c, full: x.f, cardUrl: offerPhotoUrl(x.c) })),
+    }));
+  });
+  r.post("/api/owner/renewals/:id", async (ctx) => {
+    const u = needUser(ctx);
+    needUuid(ctx.params.id, "offer");
+    const answer = ctx.body?.answer;
+    if (!["repeat", "stop"].includes(answer)) throw bad("Choose Repeat or No");
+    const a = await one("UPDATE offer_archive SET renew = $3 WHERE id = $1 AND owner_id = $2 RETURNING id", [ctx.params.id, u.id, answer]);
+    if (!a) throw notFound("Offer not found");
+    return { ok: true };
   });
 
   r.post("/api/owner/offers/:id/end", async (ctx) => {
