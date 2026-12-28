@@ -15,6 +15,10 @@ import { R2_ON, deleteFile, signedUrl } from "./storage.js";
 
 const env = { ...process.env, ...(globalThis.__LP_ENV || {}) };
 export const IG_API_ROOT = (env.IG_API_BASE || "https://graph.instagram.com").replace(/\/+$/, "");
+// Meta gives two kinds of keys: "Instagram login" keys (IG…, graph.instagram.com) and, for apps made from 2026 with
+// "Unified login", Facebook keys (EAA…, graph.facebook.com). Both publish to the same Instagram account the same way.
+export const FB_API_ROOT = (env.IG_FB_API_BASE || "https://graph.facebook.com").replace(/\/+$/, "");
+export const keyKind = (token) => (/^EA/.test(String(token || "")) ? "facebook" : "instagram");
 export const IG_VERSION = env.IG_API_VERSION || "v23.0";
 export const IG_DAILY_MAX = 95; // Meta allows 100 API posts per page in 24 hours; a small margin for retries
 export const IG_SLIDES_MAX = 10; // Instagram carousels hold up to 10 pictures
@@ -47,7 +51,8 @@ export class IgError extends Error {
   constructor(message, { status = 0, code = null, retry = false } = {}) { super(message); this.status = status; this.code = code; this.retry = retry; }
 }
 async function igCall(method, path, params, token, { versioned = true } = {}) {
-  const url = new URL(`${IG_API_ROOT}${versioned ? "/" + IG_VERSION : ""}${path}`);
+  const root = keyKind(token) === "facebook" ? FB_API_ROOT : IG_API_ROOT;
+  const url = new URL(`${root}${versioned ? "/" + IG_VERSION : ""}${path}`);
   const body = new URLSearchParams({ ...params, access_token: token });
   let res;
   try {
@@ -63,7 +68,18 @@ async function igCall(method, path, params, token, { versioned = true } = {}) {
   }
   return data;
 }
-export const igWhoAmI = (token) => igCall("GET", "/me", { fields: "user_id,username" }, token);
+// which Instagram account a key is for: { user_id, username }. A Facebook key names it by the account ID Meta shows
+// next to the account (optional: else the key's own account, or the Instagram account of its Facebook Page)
+export async function igWhoAmI(token, accountId = "") {
+  if (keyKind(token) === "instagram") return igCall("GET", "/me", { fields: "user_id,username" }, token);
+  if (accountId) { const a = await igCall("GET", `/${accountId}`, { fields: "id,username" }, token); return { user_id: a.id, username: a.username || "" }; }
+  const me = await igCall("GET", "/me", { fields: "id,username,name" }, token);
+  if (me.username) return { user_id: me.id, username: me.username };
+  const pages = await igCall("GET", "/me/accounts", { fields: "instagram_business_account{id,username}" }, token).catch(() => ({ data: [] }));
+  const ig = (pages.data || []).map((x) => x.instagram_business_account).find(Boolean);
+  if (ig) return { user_id: ig.id, username: ig.username || "" };
+  throw new IgError("This key doesn't say which Instagram account it is for. Also fill in the Instagram account ID (the number Meta shows under the account name).");
+}
 export const igRefresh = (token) => igCall("GET", "/refresh_access_token", { grant_type: "ig_refresh_token" }, token, { versioned: false });
 
 // A link Instagram can download the file from (it fetches the file itself). Files live in Cloudflare R2.
@@ -218,6 +234,7 @@ export async function refreshTokens() {
   const pages = await many(`SELECT id, token_enc FROM ig_pages WHERE active AND token_enc IS NOT NULL AND token_set_at < now() - interval '7 days'`);
   let refreshed = 0;
   for (const g of pages) {
+    if (keyKind(openToken(g.token_enc)) !== "instagram") continue; // Facebook (Unified login) keys: Meta keeps them, no refresh here
     try {
       const r = await igRefresh(openToken(g.token_enc));
       if (r.access_token) { await q(`UPDATE ig_pages SET token_enc = $2, token_set_at = now() WHERE id = $1`, [g.id, sealToken(r.access_token)]); refreshed++; }

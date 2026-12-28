@@ -36,7 +36,7 @@ const gpKeys = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const GP_ACCOUNT = JSON.stringify({ client_email: "lastpick@test.iam.gserviceaccount.com", private_key: gpKeys.privateKey.export({ type: "pkcs8", format: "pem" }) });
 const gpPurchases = new Map(), gpConsumed = [];
 const WA_ENV = { NO_GEOCODE: "1", RELEASE_TOKEN: "test-release-token", GOOGLE_PLAY_SERVICE_ACCOUNT: Buffer.from(GP_ACCOUNT).toString("base64"), GOOGLE_PLAY_API_BASE: `http://localhost:${GP_PORT}`, GOOGLE_OAUTH_URL: `http://localhost:${GP_PORT}/token`,
-  RAZORPAY_KEY_ID: "rzp_test_key", RAZORPAY_KEY_SECRET: RZ_SECRET, RAZORPAY_API_BASE: `http://localhost:${RZ_PORT}`, WA_LOGIN: "on", WA_PHONE_NUMBER_ID: "123456", WA_ACCESS_TOKEN: "test-token", WA_UPDATE_TEMPLATE: "lastpick_update", WA_API_BASE: `http://localhost:${WA_PORT}`, IG_API_BASE: `http://localhost:${IG_PORT}`, IG_TEST_MEDIA_BASE: "http://media.test" };
+  RAZORPAY_KEY_ID: "rzp_test_key", RAZORPAY_KEY_SECRET: RZ_SECRET, RAZORPAY_API_BASE: `http://localhost:${RZ_PORT}`, WA_LOGIN: "on", WA_PHONE_NUMBER_ID: "123456", WA_ACCESS_TOKEN: "test-token", WA_UPDATE_TEMPLATE: "lastpick_update", WA_API_BASE: `http://localhost:${WA_PORT}`, IG_API_BASE: `http://localhost:${IG_PORT}`, IG_FB_API_BASE: `http://localhost:${IG_PORT}/fb`, IG_TEST_MEDIA_BASE: "http://media.test" };
 
 async function sh(cmd, args, env = {}) {
   return new Promise((resolve, reject) => {
@@ -2227,9 +2227,21 @@ test("Instagram district pages: the partner app sends the pictures, one post a s
     req.on("end", () => {
       const u = new URL(req.url, "http://x");
       const p = Object.fromEntries(req.method === "GET" ? u.searchParams : new URLSearchParams(b));
-      calls.push({ method: req.method, path: u.pathname, p });
+      // /fb/…: graph.facebook.com, for Facebook (EAA…) keys from Meta's "Unified login"
+      const fb = u.pathname.startsWith("/fb/");
+      if (fb) u.pathname = u.pathname.slice(3);
+      calls.push({ method: req.method, path: u.pathname, p, fb });
       res.setHeader("Content-Type", "application/json");
-      if (p.access_token !== "IGAAtestPageKey1234567890") { res.writeHead(400); return res.end('{"error":{"message":"Invalid OAuth access token - Cannot parse access token","type":"OAuthException","code":190}}'); }
+      if (fb && p.access_token === "EAAtestFacebookKey1234567890") {
+        if (u.pathname === "/v23.0/me") return res.end('{"id":"1000001","name":"Test Owner"}');
+        if (u.pathname === "/v23.0/me/accounts") return res.end('{"data":[]}');
+        if (u.pathname === "/v23.0/17841400000000001" && p.fields === "id,username") return res.end('{"id":"17841400000000001","username":"lastpick_bengaluru"}');
+        if (u.pathname === "/v23.0/17841400000000001/media") { containers++; return res.end(`{"id":"cont${containers}"}`); }
+        if (/^\/v23\.0\/cont\d+$/.test(u.pathname)) return res.end('{"status_code":"FINISHED"}');
+        if (u.pathname === "/v23.0/17841400000000001/media_publish") return res.end(`{"id":"media${containers}"}`);
+        if (/^\/v23\.0\/media\d+$/.test(u.pathname)) return res.end(`{"permalink":"https://www.instagram.com/p/F${u.pathname.slice(12)}/"}`);
+        res.writeHead(404); return res.end('{"error":{"message":"unknown"}}');
+      } else if (fb || p.access_token !== "IGAAtestPageKey1234567890") { res.writeHead(400); return res.end('{"error":{"message":"Invalid OAuth access token - Cannot parse access token","type":"OAuthException","code":190}}'); }
       if (u.pathname === "/v23.0/me") return res.end('{"user_id":"17841400000000001","username":"lastpick_bengaluru"}');
       if (u.pathname === "/v23.0/17841400000000001/media") { containers++; return res.end(`{"id":"cont${containers}"}`); }
       if (/^\/v23\.0\/cont\d+$/.test(u.pathname)) return res.end('{"status_code":"FINISHED"}');
@@ -2334,6 +2346,11 @@ test("Instagram district pages: the partner app sends the pictures, one post a s
     assert.ok(calls.some((c) => c.path === "/v23.0/17841400000000001/media_publish" && c.p.creation_id === "cont3"));
     assert.equal((await pool.query("SELECT count(*)::int AS n FROM stored_files WHERE key LIKE 'ig/%'")).rows[0].n, 0, "the pictures are deleted once Instagram has them");
 
+    // a Facebook key (EAA…, Meta's newer "Unified login"): it needs the Instagram account ID, then posts through graph.facebook.com
+    const noId = await a.patch(`/api/admin/ig/pages/${pg.data.id}`, { token: "EAAtestFacebookKey1234567890" });
+    assert.equal(noId.status, 400); assert.match(noId.data.error, /account ID/);
+    const fbKey = await a.patch(`/api/admin/ig/pages/${pg.data.id}`, { token: "EAAtestFacebookKey1234567890", accountId: "17841400000000001" });
+    assert.equal(fbKey.status, 200, JSON.stringify(fbKey.data)); assert.equal(fbKey.data.username, "lastpick_bengaluru"); assert.equal(fbKey.data.connected, true);
     // Approve before posting OFF: a partner's post goes up by itself (next day: one a shop a day)
     assert.equal((await a.patch(`/api/admin/ig/pages/${pg.data.id}`, { approve: false })).data.approve, false);
     await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1");
@@ -2341,7 +2358,7 @@ test("Instagram district pages: the partner app sends the pictures, one post a s
     const d3 = await send(r3.data.id, 1);
     assert.equal(d3.status, 200, JSON.stringify(d3.data)); assert.equal(d3.data.status, "sending");
     await waitFor(async () => (await a.get("/api/admin/ig/posts?status=posted")).data.find((x) => x.title === "Third offer"), "posted by itself");
-    assert.ok(calls.some((c) => c.path === "/v23.0/17841400000000001/media" && c.p.image_url && !c.p.is_carousel_item), "one picture: a single photo post");
+    assert.ok(calls.some((c) => c.fb && c.path === "/v23.0/17841400000000001/media" && c.p.image_url && !c.p.is_carousel_item), "one picture: a single photo post, through graph.facebook.com");
     // an offer that ends before its pictures finish uploading (or before the admin's OK) is dropped
     await a.patch(`/api/admin/ig/pages/${pg.data.id}`, { approve: true });
     await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1");

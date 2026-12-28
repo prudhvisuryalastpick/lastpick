@@ -84,9 +84,10 @@ export function instagramAdminRoutes(r) {
       categories: b.categories === undefined && old ? old.categories : [...new Set((Array.isArray(b.categories) ? b.categories : []).map((c) => str(c, 30)).filter(Boolean))].slice(0, 20) };
     const token = String(b.token || "").trim();
     if (token) {
-      if (!/^[A-Za-z0-9._|-]{20,600}$/.test(token)) throw bad("That doesn't look like an Instagram access key");
+      if (!/^[A-Za-z0-9._|-]{20,1200}$/.test(token)) throw bad("That doesn't look like an access key. Copy it again from Meta, with no spaces.");
+      const accountId = String(b.accountId || "").replace(/\D/g, "").slice(0, 30);
       let me;
-      try { me = await igWhoAmI(token); } catch (e) { throw bad(`Instagram didn't accept this key: ${e instanceof IgError ? e.message : "try again"}`); }
+      try { me = await igWhoAmI(token, accountId); } catch (e) { throw bad(`Instagram didn't accept this key: ${e instanceof IgError ? e.message : "try again"}`); }
       Object.assign(fields, { ig_user_id: String(me.user_id || me.id || ""), username: me.username || "", token_enc: sealToken(token), token_set_at: new Date() });
       if (!fields.ig_user_id) throw bad("Instagram didn't say which account this key is for");
     }

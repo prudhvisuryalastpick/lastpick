@@ -102,7 +102,7 @@ function IgDone({ status, toast }) {
   );
 }
 
-const NEW_PAGE = { id: null, name: "", state: "", towns: [], categories: [], catchAll: false, approve: true, active: true, token: "" };
+const NEW_PAGE = { id: null, name: "", state: "", towns: [], categories: [], catchAll: false, approve: true, active: true, token: "", accountId: "" };
 function IgPages({ toast, onChange }) {
   const [pages, setPages] = useState(null);
   const [towns, setTowns] = useState([]);
@@ -117,8 +117,8 @@ function IgPages({ toast, onChange }) {
         <b>How to connect a page</b>
         <ol style={{ margin: "6px 0 0 18px", padding: 0 }}>
           <li>Create the Instagram page (for example <i>lastpick.guntur</i>) and switch it to a <b>Business</b> account in Instagram's settings.</li>
-          <li>In your LastPick app on <b>developers.facebook.com</b>, open <i>Instagram → API setup with Instagram login</i> and add the page.</li>
-          <li>Tap <i>Generate token</i> for that page, sign in to the page yourself, and copy the access key.</li>
+          <li>In your LastPick app on <b>developers.facebook.com</b>, open <i>Use cases → Customize → API setup with Unified login</i>. Make the page an <i>Instagram tester</i> (Roles), then under <i>Generate access tokens</i> tap <i>Add account</i>.</li>
+          <li>Tap <i>Generate token</i>, sign in to the page yourself, and copy the access key. Note the number under the account name too (the Instagram account ID).</li>
           <li>Paste it here with the towns the page covers. LastPick checks it with Instagram and keeps it locked.</li>
         </ol>
       </div>
@@ -151,7 +151,7 @@ function IgPageForm({ page, towns, toast, onClose, onSaved }) {
   const save = async () => {
     setBusy(true);
     try {
-      const body = { name: f.name, state: f.state, towns: f.towns, categories: f.categories, catchAll: f.catchAll, approve: f.approve, active: f.active, ...(f.token.trim() ? { token: f.token.trim() } : {}) };
+      const body = { name: f.name, state: f.state, towns: f.towns, categories: f.categories, catchAll: f.catchAll, approve: f.approve, active: f.active, ...(f.token.trim() ? { token: f.token.trim(), accountId: (f.accountId || "").trim() } : {}) };
       const g = await api.adminIgSavePage(f.id, body);
       toast(g.connected ? `Saved. Connected to @${g.username}` : "Saved"); onSaved();
     } catch (e) { toast(errText(e)); } finally { setBusy(false); }
@@ -187,6 +187,9 @@ function IgPageForm({ page, towns, toast, onClose, onSaved }) {
       <label className="small" style={{ display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={f.active} onChange={(e) => set("active", e.target.checked)} /> Page is on</label>
       <div className="fld"><label htmlFor="igp-key">Instagram access key{page.connected ? ` (connected to @${page.username}; paste a new key only to change it)` : ""}</label>
         <input id="igp-key" type="password" autoComplete="off" value={f.token} onChange={(e) => set("token", e.target.value)} placeholder={page.connected ? "••••••••  (kept)" : "Paste the key from developers.facebook.com"} /></div>
+      <div className="fld"><label htmlFor="igp-acc">Instagram account ID (for keys starting with EAA)</label>
+        <input id="igp-acc" inputMode="numeric" value={f.accountId || ""} onChange={(e) => set("accountId", e.target.value.replace(/\D/g, ""))} placeholder="The number Meta shows under the account name, e.g. 17841…" />
+        <span className="hint">On developers.facebook.com → your app → Instagram API → Generate access tokens, the number under the account name.</span></div>
       <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
         <button type="button" className="btn main sm" disabled={busy || !f.name.trim()} onClick={save}>Save</button>
         <button type="button" className="btn ghost sm" disabled={busy} onClick={onClose}>Cancel</button>
