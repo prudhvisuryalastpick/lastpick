@@ -299,6 +299,7 @@ export const api = {
   async removeMyItem(id) { return post(`/api/owner/items/${id}/remove`, {}); },
   // Instagram district pages (Dec 2026): after posting, the app sends the pictures it made for LastPick's Instagram page
   async ownerIg(category) { return get("/api/owner/ig" + (category ? `?category=${enc(category)}` : "")); },
+  async ownerIgPosts() { return get("/api/owner/ig/posts"); },
   async ownerIgItem(source, id) { return get(`/api/owner/ig/${enc(source)}/${enc(id)}`); },
   async ownerIgSlide(source, id, index, total, slide) { return call("POST", `/api/owner/ig/${enc(source)}/${enc(id)}/slide`, { index, total, slide }, { quiet: true }); },
   async ownerIgDone(source, id, extra = {}) { return call("POST", `/api/owner/ig/${enc(source)}/${enc(id)}/done`, extra, { quiet: true }); },
@@ -402,6 +403,10 @@ export const api = {
   async adminIgSlides(id) { return get(`/api/admin/ig/posts/${enc(id)}/slides`); },
   async adminIgApprove(id, caption) { return post(`/api/admin/ig/posts/${enc(id)}/approve`, { caption }); },
   async adminIgSkip(id) { return post(`/api/admin/ig/posts/${enc(id)}/skip`); },
+  async adminIgReject(id, reason) { return post(`/api/admin/ig/posts/${enc(id)}/reject`, { reason }); },
+  async adminIgTrust(businessId, trusted) { return post("/api/admin/ig/trust", { businessId, trusted }); },
+  async adminIgRemoval() { return get("/api/admin/ig/removal"); },
+  async adminIgRemoved(id) { return post(`/api/admin/ig/posts/${enc(id)}/removed`); },
   async adminIgCount() { return get("/api/admin/ig/count"); },
   async adminResolveChange(id, status, note = "") { return post(`/api/admin/change-requests/${enc(id)}/resolve`, { status, note }); },
   async adminEditBusiness(businessId, fields, reason) { return post(`/api/admin/businesses/${enc(businessId)}/details`, { ...fields, reason }); },

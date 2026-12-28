@@ -6,7 +6,7 @@ import { api } from "../api/index.js";
 import { categoryOf } from "./config.js";
 import { offerPicture } from "../components.jsx";
 import { quoteForOffer } from "./quotes.js";
-import { saleLineText } from "./offerlists.js";
+import { SALE_TYPES, saleLineText } from "./offerlists.js";
 import { rupee } from "./format.js";
 
 const W = 1080, H = 1350, MAX_LEN = 520000;
@@ -14,6 +14,8 @@ const C = { bg: "#EEF6F4", ink: "#0B2826", muted: "#4B5B58", soft: "#E2EFEC", de
 const TINT = { food: ["#FFF1E6", "#9A3412"], bakery: ["#FCE7F3", "#9D174D"], icecream: ["#FFF7ED", "#C2410C"], stay: ["#E9F0FF", "#1E40AF"], fashion: ["#FEF3C7", "#92400E"],
   beauty: ["#F4ECFF", "#6B21A8"], makeup: ["#FDE7F3", "#9D174D"], photography: ["#E0F2FE", "#075985"], appliances: ["#E0E7FF", "#3730A3"], bus: ["#E8F7F1", "#065F46"],
   rentals: ["#ECFDF5", "#065F46"], ads: ["#FEF9C3", "#854D0E"], pets: ["#F0FDF4", "#166534"] };
+// a "Flat 20% off" style item (shops' sale offers); bus routes also have a "t" (the town they go to), so not those
+const isSale = (o, it) => o.category !== "bus" && !!it?.t && SALE_TYPES.some((x) => x.id === it.t);
 const font = (w, px) => `${w} ${px}px Inter, "Noto Sans Telugu", system-ui, -apple-system, "Segoe UI", sans-serif`;
 const loadImg = (src) => new Promise((ok, no) => { if (!src) return no(new Error("no picture")); const i = new Image(); if (!src.startsWith("data:") && !src.startsWith("/")) i.crossOrigin = "anonymous"; i.onload = () => ok(i); i.onerror = () => no(new Error("picture didn't load")); i.src = src; });
 const tryImg = async (src) => { try { return await loadImg(src); } catch { return null; } };
@@ -43,9 +45,9 @@ function footer(g, text) { g.fillStyle = C.deep; g.fillRect(0, H - 92, W, 92); g
 export function itemLines(o) {
   const items = o.items || [];
   if (o.category === "bus") return items.map((it) => it.k ? `🚗 ${it.cm || it.n} (${it.k === "self" ? "self-drive" : "with driver"}) ${it.u || ""}: ${rupee(it.a)} → ${rupee(it.p)}`
-    : `${it.f} → ${it.t}${it.v === "car" ? ` (🚗 ${it.cm})` : ""}, leaves ${new Date(it.d).toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" })}: ${rupee(it.a)} → ${rupee(it.p)}${it.wc ? " (whole car)" : it.s ? ` · ${it.s} seats` : ""}`);
+    : `${it.f} → ${it.t}${it.v === "car" ? ` (🚗 ${it.cm})` : ""}, leaves ${new Date(it.d).toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" })}: ${rupee(it.a)} → ${rupee(it.p)}${it.s === 0 ? " (sold out)" : it.wc ? " (whole car)" : it.s ? ` · ${it.s} seat${it.s === 1 ? "" : "s"} left` : ""}`);
   if (items.length && items.every((x) => x.po)) return [`📷 ${items.length > 1 ? `${items.length} photos` : "Photo"}: prices are on the photo${items.length > 1 ? "s" : ""} (swipe to see)`];
-  return items.map((it) => (it.t ? saleLineText(it) : it.po ? `${it.n} (price on the photo)` : `${it.n}: ${rupee(it.a)} → ${rupee(it.p)} (${Math.round((1 - it.p / it.a) * 100)}% off)${it.q ? ` · ${it.q} left` : ""}`));
+  return items.map((it) => (isSale(o, it) ? saleLineText(it) : it.po ? `${it.n} (price on the photo)` : `${it.n}: ${rupee(it.a)} → ${rupee(it.p)} (${Math.round((1 - it.p / it.a) * 100)}% off)${it.q ? ` · ${it.q} left` : ""}`));
 }
 
 // picture 1: the offer screen of the customer app
@@ -76,7 +78,7 @@ async function offerSlide(d, config) {
   const rows = photoOnly ? [] : items.slice(0, o.category === "bus" ? 3 : 4);
   if (photoOnly) {
     rr(g, 48, y, W - 96, 78, 22); g.fillStyle = C.list; g.fill();
-    g.fillStyle = C.muted; g.font = font(600, 30); g.textBaseline = "middle"; g.fillText(fit(g, `📷 Prices are on the photos · swipe to see ${items.length > 1 ? "them" : "it"} ➜`, W - 140), 72, y + 40); y += 96;
+    g.fillStyle = C.muted; g.font = font(600, 30); g.textBaseline = "middle"; g.fillText(fit(g, `📷 Prices are on the photo${items.length > 1 ? "s" : ""} in this post`, W - 140), 72, y + 40); y += 96;
   } else if (rows.length) {
     const rh = o.category === "bus" ? 96 : 76, boxH = rows.length * rh + 20 + (items.length > rows.length ? 50 : 0);
     rr(g, 48, y, W - 96, boxH, 24); g.fillStyle = C.list; g.fill();
@@ -85,8 +87,8 @@ async function offerSlide(d, config) {
       const mid = ry + rh / 2;
       g.textBaseline = "middle";
       let right = W - 72;
-      const priced = !it.t && !it.po && it.a > 0;
-      if (it.t) { g.font = font(800, 32); g.fillStyle = C.price; g.textAlign = "right"; g.fillText(saleLineText(it).split(": ").pop(), right, mid); g.textAlign = "left"; right -= g.measureText(saleLineText(it).split(": ").pop()).width + 20; }
+      const priced = !isSale(o, it) && !it.po && it.a > 0;
+      if (isSale(o, it)) { g.font = font(800, 32); g.fillStyle = C.price; g.textAlign = "right"; g.fillText(saleLineText(it).split(": ").pop(), right, mid); g.textAlign = "left"; right -= g.measureText(saleLineText(it).split(": ").pop()).width + 20; }
       else if (priced) {
         const pct = Math.round((1 - it.p / it.a) * 100);
         if (pct > 0) { g.font = font(800, 26); const pt = `${pct}% off`, pw2 = g.measureText(pt).width + 26; rr(g, right - pw2, mid - 20, pw2, 40, 20); g.fillStyle = C.pillBg; g.fill(); g.fillStyle = C.pillInk; g.fillText(pt, right - pw2 + 13, mid + 1); right -= pw2 + 14; }
@@ -95,7 +97,7 @@ async function offerSlide(d, config) {
       }
       const name = o.category === "bus" ? (it.k ? `🚗 ${it.cm || it.n}` : `${it.f} → ${it.t}`) : it.n;
       g.font = font(600, 32); g.fillStyle = C.ink; g.fillText(fit(g, name, right - 72), 72, o.category === "bus" ? mid - 16 : mid);
-      if (o.category === "bus") { g.font = font(500, 26); g.fillStyle = C.muted; g.fillText(fit(g, it.k ? `${it.k === "self" ? "Self-drive" : "With driver"} · ${it.u || ""}` : `Leaves ${new Date(it.d).toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" })} · ${it.wc ? "Whole car" : `${it.s} seats left`}`, right - 72), 72, mid + 22); }
+      if (o.category === "bus") { g.font = font(500, 26); g.fillStyle = C.muted; g.fillText(fit(g, it.k ? `${it.k === "self" ? "Self-drive" : "With driver"} · ${it.u || ""}` : `Leaves ${new Date(it.d).toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" })} · ${it.s === 0 ? (it.wc ? "Booked" : "Sold out") : it.wc ? "Whole car" : `${it.s} seat${it.s === 1 ? "" : "s"} left`}`, right - 72), 72, mid + 22); }
       else if (it.q) { g.font = font(700, 24); g.fillStyle = C.warn; g.fillText(`${it.q} left`, 72, mid + 26); }
       if (i < rows.length - 1) { g.fillStyle = "rgba(0,0,0,.10)"; for (let x = 72; x < W - 72; x += 14) g.fillRect(x, ry + rh, 7, 2); }
       ry += rh;
@@ -122,12 +124,12 @@ async function offerSlide(d, config) {
   if (shop.rating) { g.font = font(800, 28); g.fillStyle = "#B45309"; g.fillText(`★ ${shop.rating.avg}`, 188 + nmW + 18, shopTop + 34); }
   g.fillStyle = C.ok; g.font = font(700, 28); g.fillText(fit(g, `✓ Verified partner${shop.city ? " · " + shop.city : ""}`, W - 300), 188, shopTop + 76);
   g.fillStyle = C.muted; g.font = font(500, 27); g.fillText(fit(g, `📍 ${[shop.area, shop.city].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(", ")}${shop.instagram ? "  ·  📷 Instagram" : ""}`, W - 300), 188, shopTop + 118);
-  footer(g, shop.phoneHidden && shop.instagram ? "💬 Message the shop on Instagram · More offers on LastPick" : "📲 Call this shop from the LastPick app · Play Store");
+  footer(g, shop.phoneHidden && shop.instagram ? "💬 Message the shop on Instagram · customer.lastpick.in" : "📲 Prices, map & the shop's number: customer.lastpick.in");
   return out(c);
 }
 
 // pictures 2…: each item photo, full size, with its name and price as in the app's photo view
-async function photoSlide(src, caption, n, total) {
+export async function photoSlide(src, caption, n, total) {
   const img = await tryImg(src);
   if (!img) return null;
   const [c, g] = canvas();
@@ -140,9 +142,62 @@ async function photoSlide(src, caption, n, total) {
   pill(g, `${n} / ${total}`, W - 36, 50, { bg: "rgba(0,0,0,.55)", ink: "#fff", px: 28, h: 58, right: true });
   g.fillStyle = "rgba(0,0,0,.72)"; g.fillRect(0, H - 200, W, 108);
   g.fillStyle = "#fff"; g.font = font(800, 40); g.textBaseline = "middle"; g.fillText(fit(g, caption, W - 96), 48, H - 146);
-  footer(g, "📲 More local offers on the LastPick app · Play Store");
+  footer(g, "📲 More local offers: customer.lastpick.in");
   return out(c);
 }
+
+// Photo first (Dec 2026): most offers are one photo or video with the prices written on it, so the photo IS the
+// offer. It's shown whole (nothing cut off), inside a slim LastPick frame: date and time on top, the shop below.
+export async function framedSlide(src, d, n, total) {
+  const img = await tryImg(src);
+  if (!img) return null;
+  const o = d.offer, shop = d.shop, [c, g] = canvas();
+  const TOP = 150, BOT = 250, ph = H - TOP - BOT;
+  g.fillStyle = "#111"; g.fillRect(0, 0, W, H);
+  g.save(); g.filter = "blur(30px) brightness(.5)"; cover(g, img, -40, TOP - 40, W + 80, ph + 80); g.restore();
+  const s = Math.min(W / img.width, ph / img.height), iw = img.width * s, ih = img.height * s;
+  g.drawImage(img, (W - iw) / 2, TOP + (ph - ih) / 2, iw, ih);
+  // top strip: LastPick, category, when
+  g.fillStyle = C.deep; g.fillRect(0, 0, W, TOP);
+  await badge(g, 30, 25, 100);
+  const cat = categoryOf(o.category), [tint, tink] = TINT[o.category] || ["#E2EFEC", C.deep];
+  g.font = font(800, 28);
+  const catText = fit(g, `${cat?.icon || ""} ${String(cat?.label || "").split(" & ")[0].split(" (")[0]}`.trim(), 250);
+  const cw = pill(g, catText, 150, 47, { bg: tint, ink: tink, px: 28, h: 56 });
+  // when: one line ("Mon, 28 Dec · till 9 PM"), or two for a repeat ("Every day except Tue" / "28 Dec – 3 Jan · 10 AM – 8 PM")
+  const w = o.when.replace(/^[⏰🔁]\s*/u, ""), maxW = W - 36 - (150 + cw + 24);
+  const two = w.match(/^(Every day[^,]*), (.+)$/);
+  g.fillStyle = "#fff"; g.textAlign = "right"; g.textBaseline = "middle";
+  if (two) { g.font = font(700, 28); g.fillStyle = "#CDEDE6"; g.fillText(fit(g, "🔁 " + two[1], maxW), W - 36, 52); g.font = font(800, 32); g.fillStyle = "#fff"; g.fillText(fit(g, two[2], maxW), W - 36, 100); }
+  else { g.font = font(800, 34); g.fillText(fit(g, w, maxW), W - 36, 75); }
+  g.textAlign = "left";
+  if (total > 1) pill(g, `${n} / ${total} · swipe ➜`, W - 30, TOP + 20, { bg: "rgba(0,0,0,.6)", ink: "#fff", px: 26, h: 52, right: true });
+  // bottom: the offer and the verified shop, then where to see it
+  g.fillStyle = "#fff"; g.fillRect(0, H - BOT, W, BOT - 92);
+  g.fillStyle = C.ink; g.font = font(800, 44); g.textBaseline = "top";
+  g.fillText(fit(g, o.title, W - 80), 40, H - BOT + 22);
+  g.fillStyle = C.ok; g.font = font(700, 30);
+  const place = [shop.area, shop.city].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(", ");
+  g.fillText(fit(g, `✓ ${shop.name} · Verified partner${shop.rating ? ` · ★ ${shop.rating.avg}` : ""}`, W - 80), 40, H - BOT + 82);
+  g.fillStyle = C.muted; g.font = font(600, 28); g.fillText(fit(g, `📍 ${place}`, W - 80), 40, H - BOT + 122);
+  footer(g, shop.phoneHidden && shop.instagram ? "💬 Message the shop on Instagram · customer.lastpick.in" : "📲 Prices, map & the shop's number: customer.lastpick.in");
+  return out(c);
+}
+
+// a small fingerprint of a photo (8 × 8 grey; 64 bits as 16 hex) so the same picture isn't posted twice in a week
+export async function photoHash(src) {
+  const img = await tryImg(src);
+  if (!img) return null;
+  const c = document.createElement("canvas"); c.width = 8; c.height = 8;
+  const g = c.getContext("2d"); g.drawImage(img, 0, 0, 8, 8);
+  const px = g.getImageData(0, 0, 8, 8).data, grey = [];
+  for (let i = 0; i < 64; i++) grey.push(px[i * 4] * 0.299 + px[i * 4 + 1] * 0.587 + px[i * 4 + 2] * 0.114);
+  const avg = grey.reduce((a, b) => a + b, 0) / 64;
+  let hex = "";
+  for (let i = 0; i < 64; i += 4) hex += ((grey[i] > avg) << 3 | (grey[i + 1] > avg) << 2 | (grey[i + 2] > avg) << 1 | (grey[i + 3] > avg)).toString(16);
+  return hex;
+}
+export const isPhotoFirst = (o) => (o.items || []).length > 0 && o.items.every((x) => x.po);
 
 // a rental listing (rooms, PG, shops for rent): its photo, rent and details, then its other photos
 async function rentalSlides(d) {
@@ -160,7 +215,7 @@ async function rentalSlides(d) {
   g.fillStyle = C.price; g.font = font(800, 52); g.fillText(`${rupee(l.rent)}${l.kind === "work" && l.dayPass ? "" : " / month"}`, 48, y + 6); y += 80;
   g.fillStyle = C.muted; g.font = font(600, 30);
   for (const t of rentalFacts(l).slice(0, 3)) { g.fillText(fit(g, "• " + t, W - 96), 48, y); y += 44; }
-  footer(g, `✓ Verified partner · ${shop.name} · Call from the LastPick app`);
+  footer(g, `✓ ${shop.name} · Verified partner · customer.lastpick.in`);
   const slides = [out(c)];
   for (let i = 1; i < d.photos.length && slides.length < 10; i++) { const s = await photoSlide(d.photos[i], rentalTitle(l), i + 1, d.photos.length); if (s) slides.push(s); }
   return slides;
@@ -176,24 +231,42 @@ export async function instagramStatus(category) { try { return await api.ownerIg
 export async function shareToInstagram(source, id, { config } = {}) {
   try {
     const d = await api.ownerIgItem(source, id);
-    let slides, lines, title;
+    let slides, lines, title, hash = null;
     if (source === "rental") { slides = await rentalSlides(d); lines = rentalFacts(d.listing); title = rentalTitle(d.listing); }
     else {
-      slides = [await offerSlide(d, config)];
       const items = d.offer.items || [];
       const photos = d.itemPhotos.map((src, i) => (src ? { src, it: items[i] } : null)).filter(Boolean);
-      for (let i = 0; i < photos.length && slides.length < 10; i++) {
-        const { src, it } = photos[i];
-        const s = await photoSlide(src, it.po || it.t ? it.n + (it.t ? ` · ${saleLineText(it).split(": ").pop()}` : "") : `${it.n} · ${rupee(it.a)} → ${rupee(it.p)}`, i + 2, photos.length + 1);
-        if (s) slides.push(s);
+      if (isPhotoFirst(d.offer) && photos.length) {
+        // photo first: each photo in the LastPick frame, then the shop card
+        slides = [];
+        for (let i = 0; i < photos.length && slides.length < 9; i++) { const f = await framedSlide(photos[i].src, d, i + 1, Math.min(photos.length, 9)); if (f) slides.push(f); }
+        slides.push(await offerSlide(d, config));
+      } else {
+        slides = [await offerSlide(d, config)];
+        for (let i = 0; i < photos.length && slides.length < 10; i++) {
+          const { src, it } = photos[i];
+          const sale = isSale(d.offer, it);
+          const s = await photoSlide(src, it.po || sale ? it.n + (sale ? ` · ${saleLineText(it).split(": ").pop()}` : "") : `${it.n} · ${rupee(it.a)} → ${rupee(it.p)}`, i + 2, photos.length + 1);
+          if (s) slides.push(s);
+        }
       }
       lines = itemLines(d.offer);
+      hash = await photoHash(d.hero || photos[0]?.src);
     }
     for (let i = 0; i < slides.length; i++) await api.ownerIgSlide(source, id, i, slides.length, slides[i]);
-    const r = await api.ownerIgDone(source, id, { lines, title });
-    return { ok: true, status: r.status };
+    const r = await api.ownerIgDone(source, id, { lines, title, photoHash: hash });
+    return { ok: true, status: r.status, reason: r.reason || "" };
   } catch (e) { return { ok: false, error: e?.message || "" }; }
 }
 
 // for the admin preview and tests: the pictures only
-export async function makeSlides(d, config) { return d.listing ? rentalSlides(d) : [await offerSlide(d, config)]; }
+export async function makeSlides(d, config) {
+  if (d.listing) return rentalSlides(d);
+  const photos = (d.itemPhotos || []).filter(Boolean);
+  if (isPhotoFirst(d.offer) && photos.length) {
+    const out = [];
+    for (let i = 0; i < photos.length && out.length < 9; i++) out.push(await framedSlide(photos[i], d, i + 1, Math.min(photos.length, 9)));
+    return [...out.filter(Boolean), await offerSlide(d, config)];
+  }
+  return [await offerSlide(d, config)];
+}

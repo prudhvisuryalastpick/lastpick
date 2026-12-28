@@ -16,7 +16,7 @@ export function AdminInstagram({ toast, isAdmin }) {
   const loadSt = () => api.adminIgSettings().then(setSt).catch((e) => toast(errText(e)));
   useLive(loadSt, []);
   if (!st) return <Spinner />;
-  const views = [["waiting", "Waiting", st.waiting || ""], ["posted", "Posted"], ["failed", "Couldn't post"], ["skipped", "Skipped"], ...(isAdmin ? [["pages", "Pages"]] : [])];
+  const views = [["waiting", "Waiting", st.waiting || ""], ["posted", "Posted"], ["removal", "Needs removal", st.needsRemoval || ""], ["rejected", "Rejected"], ["failed", "Couldn't post"], ["skipped", "Skipped"], ...(isAdmin ? [["pages", "Pages", st.broken ? "!" : ""]] : [])];
   return (
     <>
       <div style={{ ...BOX, display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
@@ -30,7 +30,8 @@ export function AdminInstagram({ toast, isAdmin }) {
       </div>
       <div className="adm-chips">{views.map(([id, l, n]) => (
         <button key={id} type="button" className={"chip small " + (view === id ? "on" : "")} aria-pressed={view === id} onClick={() => setView(id)}>{l}{n ? <> <b>{n}</b></> : null}</button>))}</div>
-      {view === "pages" ? <IgPages toast={toast} onChange={loadSt} /> : view === "waiting" ? <IgWaiting toast={toast} onChange={loadSt} /> : <IgDone status={view} toast={toast} />}
+      {st.broken > 0 && <div className="banner warn" style={{ margin: "0 0 12px" }}>⚠️<span><b>{st.broken} Instagram page{st.broken > 1 ? "s" : ""} need{st.broken > 1 ? "" : "s"} reconnecting.</b> Instagram stopped accepting the key, so posts can't go up. Make a new key on developers.facebook.com and paste it in Pages → Edit.</span></div>}
+      {view === "pages" ? <IgPages toast={toast} onChange={loadSt} /> : view === "waiting" ? <IgWaiting toast={toast} onChange={loadSt} /> : view === "removal" ? <IgRemoval toast={toast} onChange={loadSt} /> : <IgDone status={view} toast={toast} />}
     </>
   );
 }
@@ -55,7 +56,11 @@ function IgPostCard({ p, toast, onDone }) {
     try { await api.adminIgApprove(p.id, caption); toast(`Sending to ${p.page.name}…`); onDone(); }
     catch (e) { toast(errText(e)); } finally { setBusy(false); }
   };
-  const skip = async () => { setBusy(true); try { await api.adminIgSkip(p.id); onDone(); } catch (e) { toast(errText(e)); } finally { setBusy(false); } };
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
+  const [trusted, setTrusted] = useState(!!p.shop.trusted);
+  const reject = async () => { setBusy(true); try { await api.adminIgReject(p.id, reason); toast("Rejected. The partner sees the reason on the offer."); onDone(); } catch (e) { toast(errText(e)); } finally { setBusy(false); } };
+  const trust = async (v) => { try { await api.adminIgTrust(p.shop.id, v); setTrusted(v); toast(v ? `${p.shop.name} is trusted: posts go up by themselves on pages with approval OFF` : `${p.shop.name} is no longer trusted`); } catch (e) { toast(errText(e)); } };
   const n = slides?.length || 0;
   return (
     <div style={{ ...BOX, display: "flex", gap: 18, flexWrap: "wrap" }}>
@@ -73,10 +78,18 @@ function IgPostCard({ p, toast, onDone }) {
         <div style={{ margin: "4px 0 8px" }}><b>{p.title}</b> · {p.shop.name}, {[p.shop.area, p.shop.city].filter(Boolean).join(", ")}</div>
         <label className="small muted" htmlFor={`cap-${p.id}`}>Post text (no phone numbers or e-mails)</label>
         <textarea id={`cap-${p.id}`} rows={8} value={caption} onChange={(e) => setCaption(e.target.value)} style={{ width: "100%", fontSize: 14 }} maxLength={2200} />
-        <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
+        <label className="small" style={{ display: "flex", gap: 8, alignItems: "center", margin: "6px 0" }}><input type="checkbox" checked={trusted} onChange={(e) => trust(e.target.checked)} /> Trusted shop: on pages with "Approve before posting" OFF, its posts go up without checking</label>
+        {rejecting ? <div style={{ marginTop: 8 }}>
+          <div className="adm-chips" style={{ margin: "0 0 6px" }}>{["Prices are not visible on the photo", "The photo is not clear", "The photo isn't of this offer", "Not suitable for Instagram"].map((r) => (
+            <button key={r} type="button" className={"chip small " + (reason === r ? "on" : "")} onClick={() => setReason(r)}>{r}</button>))}</div>
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason the partner will see" maxLength={200} style={{ width: "100%" }} />
+          <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
+            <button type="button" className="btn danger sm" disabled={busy || !reason.trim()} onClick={reject}>Reject</button>
+            <button type="button" className="btn ghost sm" disabled={busy} onClick={() => setRejecting(false)}>Cancel</button></div>
+        </div> : <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
           <button type="button" className="btn main sm" disabled={busy || !n || !caption.trim()} onClick={approve}>✅ Approve and post</button>
-          <button type="button" className="btn ghost sm" disabled={busy} onClick={skip}>Skip</button>
-        </div>
+          <button type="button" className="btn ghost sm" disabled={busy} onClick={() => setRejecting(true)}>Reject…</button>
+        </div>}
       </div>
     </div>
   );
@@ -92,13 +105,39 @@ function IgDone({ status, toast }) {
       <thead><tr><th>Offer</th><th>Shop</th><th>Page</th><th>{status === "posted" ? "Posted" : "When"}</th><th></th></tr></thead>
       <tbody>{list.map((p) => (
         <tr key={p.id}>
-          <td><b>{p.title}</b>{p.kind === "reel" && <div className="small muted">🎬 Reel</div>}{p.error && <div className="small" style={{ color: "#c92a2a" }}>{p.error}</div>}</td>
+          <td><b>{p.title}</b>{p.kind === "reel" && <div className="small muted">🎬 Reel</div>}{p.error && <div className="small" style={{ color: "#c92a2a" }}>{p.error}</div>}
+            {p.rejectReason && <div className="small" style={{ color: "#c92a2a" }}>Rejected: {p.rejectReason}</div>}
+            {p.closing && <div className="small muted">💬 {p.closing === "ended" ? "Ended" : p.closing === "stopped" ? "Stopped early" : p.closing === "removed" ? "Removed" : "No longer available"}: comment added</div>}</td>
           <td>{p.shop.name}<div className="small muted">{[p.shop.area, p.shop.city].filter(Boolean).join(", ")}</div></td>
           <td>{p.page.name}</td>
           <td className="small">{when(p.postedAt || p.approvedAt || p.createdAt)}{p.status === "queued" || p.status === "posting" ? <div className="muted">Sending…</div> : null}</td>
           <td>{p.permalink && <a className="link small" href={p.permalink} target="_blank" rel="noopener noreferrer">Open on Instagram</a>}</td>
         </tr>))}</tbody>
     </table></div>
+  );
+}
+
+// posts whose offer the team removed (or whose shop was suspended): delete them in the Instagram app, then tick here
+function IgRemoval({ toast, onChange }) {
+  const [list, setList] = useState(null);
+  useLive((first) => { if (first) setList(null); api.adminIgRemoval().then(setList).catch((e) => { toast(errText(e)); setList([]); }); }, [], 60000);
+  if (!list) return <Spinner />;
+  if (!list.length) return <Empty icon="✅" title="Nothing to remove">Posts whose offer was removed by the team, or whose shop was suspended, appear here.</Empty>;
+  const done = async (p) => { try { await api.adminIgRemoved(p.id); setList((l) => l.filter((x) => x.id !== p.id)); onChange(); } catch (e) { toast(errText(e)); } };
+  return (
+    <>
+      <div className="small muted" style={{ margin: "0 0 10px" }}>A comment "This offer is no longer available" is already on each post. To remove a post completely: Open on Instagram → ⋯ → Delete, then tap Deleted here.</div>
+      <div className="adm-table"><table>
+        <thead><tr><th>Offer</th><th>Shop</th><th>Page</th><th></th></tr></thead>
+        <tbody>{list.map((p) => (
+          <tr key={p.id}>
+            <td><b>{p.title}</b></td>
+            <td>{p.shop.name}<div className="small muted">{[p.shop.area, p.shop.city].filter(Boolean).join(", ")}</div></td>
+            <td>{p.page.name}</td>
+            <td style={{ whiteSpace: "nowrap" }}>{p.permalink && <a className="link small" href={p.permalink} target="_blank" rel="noopener noreferrer">Open on Instagram</a>} <button type="button" className="btn ghost sm" onClick={() => done(p)}>Deleted ✓</button></td>
+          </tr>))}</tbody>
+      </table></div>
+    </>
   );
 }
 
@@ -130,7 +169,7 @@ function IgPages({ toast, onChange }) {
             <tr key={g.id}>
               <td><b>{g.name}</b><div className="small muted">{g.state}{!g.active && " · switched off"}</div></td>
               <td className="small">{g.towns.length ? g.towns.map((k) => towns.find((t) => t.key === k)?.city || k).join(", ") : "—"}{g.catchAll && <div className="muted">+ towns without their own page</div>}{g.categories.length > 0 && <div className="muted">Only: {g.categories.map((c) => categoryOf(c)?.label || c).join(", ")}</div>}</td>
-              <td>{g.connected ? <span className="pill p-ok">@{g.username}</span> : <span className="pill p-mute">Not connected</span>}</td>
+              <td>{g.keyError ? <span className="pill p-bad" title={g.keyError}>⚠️ Reconnect @{g.username}</span> : g.connected ? <span className="pill p-ok">@{g.username}</span> : <span className="pill p-mute">Not connected</span>}</td>
               <td>{g.approve ? <span className="pill">ON · you approve</span> : <span className="pill p-ok">OFF · automatic</span>}</td>
               <td className="small">{g.postedToday} of 100</td>
               <td><button type="button" className="link small" onClick={() => setEdit({ ...g, token: "" })}>Edit</button></td>

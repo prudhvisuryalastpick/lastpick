@@ -7,13 +7,13 @@
 // None of this changes the offer itself; if any step fails, the offer is live exactly as before.
 import { Buffer } from "node:buffer";
 import { needUser } from "../auth.js";
-import { one, q } from "../db.js";
+import { many, one, q } from "../db.js";
 import { freeMode } from "../plans.js";
 import { enqueue } from "../queue.js";
 import { mapOffer, offerSelect } from "../shared.js";
 import { newKey, readFile, saveFile } from "../storage.js";
 import { bad, notFound, precondition, str } from "../util.js";
-import { IG_SLIDES_MAX, captionFor, dropSlides, igAutopostOn, itemState, pageFor, whenText } from "../instagram.js";
+import { IG_SLIDES_MAX, MIN_LEFT_MIN, OFFER_SIG_SQL, captionFor, dropSlides, hashDistance, igAutopostOn, itemState, pageFor, whenText } from "../instagram.js";
 
 const SOURCES = ["offer", "rental"];
 const SLIDE_MAX = 560000; // one picture as the app sends it (requests are capped at 600 KB)
@@ -56,6 +56,15 @@ export function instagramPartnerRoutes(r) {
     return { available: true, page: { name: g.name, username: g.username || "" }, approve: g.approve, postedToday: today ? today.title : null };
   });
 
+  // the shop's recent Instagram posts (shown on each offer in My offers: on Instagram / waiting / not posted and why)
+  r.get("/api/owner/ig/posts", async (ctx) => {
+    const u = needUser(ctx);
+    const rows = await many(`SELECT source, item_id, status, reject_reason, error, permalink FROM ig_posts WHERE owner_id = $1 AND created_at > now() - interval '20 days' AND status <> 'uploading'
+                             ORDER BY created_at DESC LIMIT 100`, [u.id]);
+    return rows.map((x) => ({ source: x.source, id: x.item_id, status: x.status, permalink: x.permalink || null,
+      reason: x.status === "rejected" ? x.reject_reason || "" : x.status === "skipped" || x.status === "expired" || x.status === "failed" ? x.error || "" : "" }));
+  });
+
   // the offer as customers see it (the same mapping the customer app uses), with its photos as data, to draw
   r.get("/api/owner/ig/:source/:id", async (ctx) => {
     const u = needUser(ctx);
@@ -76,7 +85,7 @@ export function instagramPartnerRoutes(r) {
     for (const x of raw) itemPhotos.push(x?.ph?.f && itemPhotos.filter(Boolean).length < IG_SLIDES_MAX - 1 ? await dataUrl(x.ph.f) : null);
     const vd = raw.find((x) => x?.vd)?.vd;
     return { source: "offer", offer: { ...o, dailyStartMin: it.row.daily_start_min, dailyEndMin: it.row.daily_end_min,
-        when: whenText({ endsAt: o.endsAt, startsAt: o.startsAt, repeatDays: it.row.repeat_days, repeatDay: it.row.repeat_day, dailyStartMin: it.row.daily_start_min, dailyEndMin: it.row.daily_end_min }) },
+        when: whenText({ category: it.category, endsAt: o.endsAt, startsAt: o.startsAt, repeatDays: it.row.repeat_days, repeatDay: it.row.repeat_day, dailyStartMin: it.row.daily_start_min, dailyEndMin: it.row.daily_end_min }) },
       shop: shopOf(it.row), hero, itemPhotos,
       video: vd ? { reel: vd.k === "up" && /\.mp4$/i.test(vd.u || "") && raw.length === 1 } : null };
   });
@@ -90,11 +99,13 @@ export function instagramPartnerRoutes(r) {
     const slide = String(ctx.body?.slide || "");
     if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(slide) || slide.length > SLIDE_MAX) throw bad("That picture couldn't be used");
     if (!(await igAutopostOn())) throw precondition("Instagram posting is off right now");
-    if ((await itemState(it.source, it.row.id)).gone) throw precondition("This offer isn't showing to customers, so it isn't posted");
+    if ((await itemState(it.source, it.row.id)).gone) throw precondition(it.source === "offer" && new Date(it.row.ends_at) < new Date(Date.now() + MIN_LEFT_MIN * 60000)
+      ? `Less than ${MIN_LEFT_MIN} minutes left, so this offer isn't posted on Instagram. It's live in the app as usual.`
+      : "This offer isn't showing to customers, so it isn't posted on Instagram");
     const g = await pageFor(u.id, it.category);
     if (!g) throw precondition("There's no LastPick Instagram page for your town yet");
     let p = await one(`SELECT * FROM ig_posts WHERE source = $1 AND item_id = $2`, [it.source, it.row.id]);
-    if (p && p.status !== "uploading") throw precondition("This offer was already sent to Instagram");
+    if (p && p.status !== "uploading") throw precondition(p.status === "posted" ? "This offer is already on Instagram. Instagram posts can't be changed, so a comment says it was updated." : "This offer was already sent to Instagram");
     if (!p) {
       try {
         p = await one(`INSERT INTO ig_posts (source, item_id, owner_id, page_id, title, slides_expected, slide_refs) VALUES ($1, $2, $3, $4, $5, $6, array_fill(''::text, ARRAY[$6::int])) RETURNING *`,
@@ -124,13 +135,33 @@ export function instagramPartnerRoutes(r) {
     const title = it.source === "rental" ? str(ctx.body?.title, 100).trim() || "To let" : it.row.title;
     if (lines.some((x) => NO_CONTACT.test(x)) || NO_CONTACT.test(title)) throw bad("No phone numbers or e-mail addresses on Instagram");
     const shop = shopOf(it.row);
-    const when = it.source === "rental" ? "" : whenText({ endsAt: it.row.ends_at, startsAt: it.row.starts_at, repeatDays: it.row.repeat_days, repeatDay: it.row.repeat_day, dailyStartMin: it.row.daily_start_min, dailyEndMin: it.row.daily_end_min });
+    const when = it.source === "rental" ? "" : whenText({ category: it.category, endsAt: it.row.ends_at, startsAt: it.row.starts_at, repeatDays: it.row.repeat_days, repeatDay: it.row.repeat_day, dailyStartMin: it.row.daily_start_min, dailyEndMin: it.row.daily_end_min });
     const caption = captionFor({ title, festival: it.row.festival || null, shop, when, lines, categoryLabel: CATEGORY_LABELS[it.category] });
     const vd = it.source === "offer" ? (it.row.items || []).find((x) => x?.vd)?.vd : null;
     const reel = ctx.body?.asReel !== false && vd?.k === "up" && /\.mp4$/i.test(vd.u || "") && (it.row.items || []).length === 1;
     const kind = reel ? "reel" : p.slide_refs.length > 1 ? "carousel" : "photo";
-    const status = p.approve ? "waiting" : "queued";
-    await q(`UPDATE ig_posts SET status = $2, kind = $3, caption = $4, video_ref = $5, title = $6 WHERE id = $1`, [p.id, status, kind, caption, reel ? vd.u : null, str(title, 120)]);
+    // the same photo as one of this shop's Instagram posts in the last 7 days isn't posted again
+    const photoRef = it.source === "offer" ? it.row.photo_ref || (it.row.items || []).find((x) => x?.ph?.f)?.ph?.f || null : null;
+    const photoHash = /^[0-9a-f]{16}$/.test(String(ctx.body?.photoHash || "")) ? ctx.body.photoHash : null;
+    if (photoRef || photoHash) {
+      const recent = await many(`SELECT photo_ref, photo_hash, created_at FROM ig_posts WHERE owner_id = $1 AND id <> $2 AND created_at > now() - interval '7 days'
+                                 AND status IN ('waiting', 'queued', 'posting', 'posted')`, [u.id, p.id]);
+      const same = recent.find((x) => (photoRef && x.photo_ref === photoRef) || (photoHash && x.photo_hash && hashDistance(photoHash, x.photo_hash) <= 6));
+      if (same) {
+        const day = new Date(same.created_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
+        await q(`UPDATE ig_posts SET status = 'skipped', slide_refs = '{}', error = $2, photo_ref = $3, photo_hash = $4 WHERE id = $1`, [p.id, `Same photo as your Instagram post on ${day}`, photoRef, photoHash]);
+        await dropSlides(p.slide_refs);
+        return { status: "skipped", reason: `Same photo as your Instagram post on ${day}. Use a new photo to go on Instagram; your offer is live in the app as usual.` };
+      }
+    }
+    // a page with "Approve before posting" OFF posts trusted shops by themselves; everyone else waits for the team
+    const trusted = (await one(`SELECT ig_trusted FROM businesses WHERE id = $1`, [u.id]))?.ig_trusted === true;
+    const status = p.approve || !trusted ? "waiting" : "queued";
+    const plannedEnd = it.source === "rental" ? it.row.ends_at
+      : new Date(new Date(it.row.ends_at).getTime() + Math.max(0, (it.row.repeat_days || 1) - (it.row.repeat_day || 1)) * 86400000);
+    const sig = it.source === "offer" ? (await one(`SELECT ${OFFER_SIG_SQL} AS s FROM offers o WHERE o.id = $1`, [it.row.id]))?.s || null : null;
+    await q(`UPDATE ig_posts SET status = $2, kind = $3, caption = $4, video_ref = $5, title = $6, category = $7, photo_ref = $8, photo_hash = $9, planned_end = $10, offer_sig = $11 WHERE id = $1`,
+      [p.id, status, kind, caption, reel ? vd.u : null, str(title, 120), it.category, photoRef, photoHash, plannedEnd, sig]);
     if (status === "queued") await enqueue("ig_publish", { postId: p.id }, { maxAttempts: 3 });
     return { status: status === "waiting" ? "waiting" : "sending", page: { id: p.page_id } };
   });

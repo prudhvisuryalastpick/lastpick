@@ -2222,6 +2222,8 @@ test("Instagram district pages: the partner app sends the pictures, one post a s
   const http = await import("node:http");
   const calls = [];
   let containers = 0;
+  let keyBroken = false; // set to true to make Instagram refuse the page's key (code 190)
+  const theirComments = [{ id: "c1", text: "Price please?", username: "someone_ndl" }, { id: "c2", text: "Thanks", username: "lastpick_bengaluru" }];
   const ig = http.createServer((req, res) => {
     let b = ""; req.on("data", (d) => (b += d));
     req.on("end", () => {
@@ -2229,24 +2231,20 @@ test("Instagram district pages: the partner app sends the pictures, one post a s
       const p = Object.fromEntries(req.method === "GET" ? u.searchParams : new URLSearchParams(b));
       // /fb/…: graph.facebook.com, for Facebook (EAA…) keys from Meta's "Unified login"
       const fb = u.pathname.startsWith("/fb/");
-      if (fb) u.pathname = u.pathname.slice(3);
-      calls.push({ method: req.method, path: u.pathname, p, fb });
+      const path = fb ? u.pathname.slice(3) : u.pathname;
+      calls.push({ method: req.method, path, p, fb });
       res.setHeader("Content-Type", "application/json");
-      if (fb && p.access_token === "EAAtestFacebookKey1234567890") {
-        if (u.pathname === "/v23.0/me") return res.end('{"id":"1000001","name":"Test Owner"}');
-        if (u.pathname === "/v23.0/me/accounts") return res.end('{"data":[]}');
-        if (u.pathname === "/v23.0/17841400000000001" && p.fields === "id,username") return res.end('{"id":"17841400000000001","username":"lastpick_bengaluru"}');
-        if (u.pathname === "/v23.0/17841400000000001/media") { containers++; return res.end(`{"id":"cont${containers}"}`); }
-        if (/^\/v23\.0\/cont\d+$/.test(u.pathname)) return res.end('{"status_code":"FINISHED"}');
-        if (u.pathname === "/v23.0/17841400000000001/media_publish") return res.end(`{"id":"media${containers}"}`);
-        if (/^\/v23\.0\/media\d+$/.test(u.pathname)) return res.end(`{"permalink":"https://www.instagram.com/p/F${u.pathname.slice(12)}/"}`);
-        res.writeHead(404); return res.end('{"error":{"message":"unknown"}}');
-      } else if (fb || p.access_token !== "IGAAtestPageKey1234567890") { res.writeHead(400); return res.end('{"error":{"message":"Invalid OAuth access token - Cannot parse access token","type":"OAuthException","code":190}}'); }
-      if (u.pathname === "/v23.0/me") return res.end('{"user_id":"17841400000000001","username":"lastpick_bengaluru"}');
-      if (u.pathname === "/v23.0/17841400000000001/media") { containers++; return res.end(`{"id":"cont${containers}"}`); }
-      if (/^\/v23\.0\/cont\d+$/.test(u.pathname)) return res.end('{"status_code":"FINISHED"}');
-      if (u.pathname === "/v23.0/17841400000000001/media_publish") return res.end(`{"id":"media${containers}"}`);
-      if (/^\/v23\.0\/media\d+$/.test(u.pathname)) return res.end(`{"permalink":"https://www.instagram.com/p/T${u.pathname.slice(12)}/"}`);
+      const ok = fb ? p.access_token === "EAAtestFacebookKey1234567890" : p.access_token === "IGAAtestPageKey1234567890";
+      if (!ok || keyBroken) { res.writeHead(400); return res.end('{"error":{"message":"Error validating access token: The session has been invalidated","type":"OAuthException","code":190}}'); }
+      if (path === "/v23.0/me") return res.end(fb ? '{"id":"1000001","name":"Test Owner"}' : '{"user_id":"17841400000000001","username":"lastpick_bengaluru"}');
+      if (path === "/v23.0/me/accounts") return res.end('{"data":[]}');
+      if (path === "/v23.0/17841400000000001" && p.fields === "id,username") return res.end('{"id":"17841400000000001","username":"lastpick_bengaluru"}');
+      if (path === "/v23.0/17841400000000001/media") { containers++; return res.end(`{"id":"cont${containers}"}`); }
+      if (/^\/v23\.0\/cont\d+$/.test(path)) return res.end('{"status_code":"FINISHED"}');
+      if (path === "/v23.0/17841400000000001/media_publish") return res.end(`{"id":"media${containers}"}`);
+      if (/^\/v23\.0\/media\d+\/comments$/.test(path)) return res.end(req.method === "POST" ? `{"id":"cm${calls.length}"}` : JSON.stringify({ data: theirComments }));
+      if (/^\/v23\.0\/c\d+\/replies$/.test(path)) return res.end('{"id":"reply1"}');
+      if (/^\/v23\.0\/media\d+$/.test(path)) return res.end(`{"permalink":"https://www.instagram.com/p/T${path.slice(12)}/"}`);
       res.writeHead(404); res.end('{"error":{"message":"unknown"}}');
     });
   });
@@ -2254,10 +2252,11 @@ test("Instagram district pages: the partner app sends the pictures, one post a s
   const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
   const pool = new Pool({ connectionString: DB });
   const waitFor = async (fn, what) => { for (let i = 0; i < 60; i++) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 500)); } throw new Error("timed out: " + what); };
-  // the clean-up job, run in its own process (this test process's database pool was closed by an earlier test)
-  const tidy = async () => JSON.parse((await sh(process.execPath, ["--input-type=module", "-e",
-    "import { tidyPosts } from './src/instagram.js'; import { closePools } from './src/db.js'; const r = await tidyPosts(); await closePools(); console.log(JSON.stringify(r));"],
-    { LOG_LEVEL: "error" })).trim().split("\n").pop());
+  // the Instagram jobs, run in their own process (this test process's database pool was closed by an earlier test)
+  const job = async (name) => JSON.parse((await sh(process.execPath, ["--input-type=module", "-e",
+    `import { ${name} } from './src/instagram.js'; import { closePools } from './src/db.js'; const r = await ${name}(); await closePools(); console.log(JSON.stringify(r));`],
+    { LOG_LEVEL: "error", IG_API_BASE: `http://localhost:${IG_PORT}`, IG_FB_API_BASE: `http://localhost:${IG_PORT}/fb`, IG_TEST_MEDIA_BASE: "http://media.test" })).trim().split("\n").pop());
+  const tidy = () => job("tidyPosts");
   try {
     const a = client("admin"); await a.login("admin@test.lastpick.in");
     const mod = client("admin"); await mod.login("moderator@test.lastpick.in");
@@ -2305,7 +2304,7 @@ test("Instagram district pages: the partner app sends the pictures, one post a s
     const item = (await p.get(`/api/owner/ig/offer/${r1.data.id}`)).data;
     assert.equal(item.offer.title, "Silk sarees 30% off"); assert.equal(item.offer.items.length, 2); assert.equal(item.shop.name.length > 0, true);
     assert.match(item.hero, /^data:image\/webp;base64,/); assert.match(item.itemPhotos[0], /^data:image\/webp/); assert.equal(item.itemPhotos[1], null);
-    assert.match(item.offer.when, /^⏰ (Today|Tomorrow)/);
+    assert.match(item.offer.when, /^⏰ [A-Z][a-z]{2}, \d{1,2} [A-Z][a-z]{2} · /, "the date, not \"Today\"");
     // only JPEG pictures; only the shop's own offers
     assert.equal((await p.post(`/api/owner/ig/offer/${r1.data.id}/slide`, { index: 0, total: 2, slide: tiny })).status, 400);
     assert.equal((await p.post(`/api/owner/ig/offer/00000000-0000-0000-0000-000000000000/slide`, { index: 0, total: 2, slide: jpg })).status, 404);
@@ -2326,7 +2325,7 @@ test("Instagram district pages: the partner app sends the pictures, one post a s
     const it = list[0];
     assert.equal(it.status, "waiting"); assert.equal(it.page.name, "LastPick Bengaluru"); assert.equal(it.title, "Silk sarees 30% off"); assert.equal(it.slides, 2);
     assert.match(it.caption, /Silk sarees 30% off/); assert.match(it.caption, /@testshop/); assert.match(it.caption, /Verified partner/); assert.match(it.caption, /₹2,100/); assert.match(it.caption, /⏰/); assert.match(it.caption, /#LastPick/);
-    assert.match(it.caption, /Call this shop from the LastPick app/); assert.doesNotMatch(it.caption, /\+?91\s?9\d{4}/, "no phone number");
+    assert.match(it.caption, /customer\.lastpick\.in/); assert.match(it.caption, /Check it's still on/); assert.doesNotMatch(it.caption, /\+?91\s?9\d{4}/, "no phone number");
     assert.equal((await a.get(`/api/admin/ig/posts/${it.id}/slides`)).data.slides.length, 2);
     assert.equal((await mod.get("/api/admin/ig/posts")).data.length, 1, "the area in-charge of Karnataka sees this Bengaluru post");
     await pool.query("UPDATE users SET regions = '{Kerala}' WHERE email = 'moderator@test.lastpick.in'");
@@ -2337,6 +2336,7 @@ test("Instagram district pages: the partner app sends the pictures, one post a s
     assert.equal(ok.status, 200, JSON.stringify(ok.data)); assert.equal(ok.data.kind, "carousel");
     assert.equal((await a.post(`/api/admin/ig/posts/${it.id}/approve`, {})).status, 409, "approved once");
     const done = await waitFor(async () => (await a.get("/api/admin/ig/posts?status=posted")).data.find((x) => x.id === it.id), "posted");
+    assert.equal((await p.post(`/api/owner/ig/offer/${r1.data.id}/slide`, { index: 0, total: 1, slide: jpg })).status, 409, "sent once");
     assert.match(done.permalink, /^https:\/\/www\.instagram\.com\/p\//);
     // a carousel: two pictures, then the carousel, then publish
     const kids = calls.filter((c) => c.path === "/v23.0/17841400000000001/media" && c.p.is_carousel_item === "true");
@@ -2351,9 +2351,19 @@ test("Instagram district pages: the partner app sends the pictures, one post a s
     assert.equal(noId.status, 400); assert.match(noId.data.error, /account ID/);
     const fbKey = await a.patch(`/api/admin/ig/pages/${pg.data.id}`, { token: "EAAtestFacebookKey1234567890", accountId: "17841400000000001" });
     assert.equal(fbKey.status, 200, JSON.stringify(fbKey.data)); assert.equal(fbKey.data.username, "lastpick_bengaluru"); assert.equal(fbKey.data.connected, true);
-    // Approve before posting OFF: a partner's post goes up by itself (next day: one a shop a day)
+    // Approve before posting OFF: a trusted shop's post goes up by itself; a new shop still waits (next day: one a shop a day)
     assert.equal((await a.patch(`/api/admin/ig/pages/${pg.data.id}`, { approve: false })).data.approve, false);
     await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1");
+    const rU = await post("Untrusted shop offer");
+    assert.equal((await send(rU.data.id, 1)).data.status, "waiting", "not trusted yet: the team checks it first");
+    const wU = (await a.get("/api/admin/ig/posts")).data.find((x) => x.title === "Untrusted shop offer");
+    assert.equal(wU.shop.trusted, false);
+    // reject needs a reason; the partner sees it on the offer
+    assert.equal((await a.post(`/api/admin/ig/posts/${wU.id}/reject`, {})).status, 400);
+    assert.equal((await a.post(`/api/admin/ig/posts/${wU.id}/reject`, { reason: "Prices are not visible on the photo" })).data.status, "rejected");
+    const mine = (await p.get("/api/owner/ig/posts")).data.find((x) => x.id === rU.data.id);
+    assert.equal(mine.status, "rejected"); assert.equal(mine.reason, "Prices are not visible on the photo");
+    assert.equal((await a.post("/api/admin/ig/trust", { businessId: wU.shop.id, trusted: true })).data.trusted, true);
     const r3 = await post("Third offer");
     const d3 = await send(r3.data.id, 1);
     assert.equal(d3.status, 200, JSON.stringify(d3.data)); assert.equal(d3.data.status, "sending");
@@ -2373,6 +2383,57 @@ test("Instagram district pages: the partner app sends the pictures, one post a s
     await send(r5.data.id);
     const w5 = (await a.get("/api/admin/ig/posts")).data.find((x) => x.title === "Fifth offer");
     assert.equal((await a.post(`/api/admin/ig/posts/${w5.id}/skip`)).data.status, "skipped");
+    // the same photo within 7 days isn't posted again (a small fingerprint of the picture)
+    await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1");
+    await a.patch(`/api/admin/ig/pages/${pg.data.id}`, { approve: false }); // a trusted shop: goes up by itself
+    const r6 = await post("Sixth offer");
+    assert.equal((await send(r6.data.id, 1, { photoHash: "ffff0000ffff0000" })).data.status, "sending");
+    await waitFor(async () => (await a.get("/api/admin/ig/posts?status=posted")).data.find((x) => x.title === "Sixth offer"), "sixth posted");
+    await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1");
+    const r7 = await post("Seventh offer");
+    const same = await send(r7.data.id, 1, { photoHash: "ffff0000ffff0001" });
+    assert.equal(same.data.status, "skipped"); assert.match(same.data.reason, /Same photo/);
+    // less than 30 minutes left: not posted on Instagram
+    await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1");
+    await pool.query("UPDATE offers SET ends_at = now() + interval '20 minutes' WHERE id = $1", [r7.data.id]);
+    await pool.query("DELETE FROM ig_posts WHERE item_id = $1", [r7.data.id]);
+    const late = await p.post(`/api/owner/ig/offer/${r7.data.id}/slide`, { index: 0, total: 1, slide: jpg });
+    assert.equal(late.status, 409); assert.match(late.data.error, /30 minutes/);
+
+    // closing comments: stopped early (the first offer), edited then ended by itself (the third), removed by the team (the sixth)
+    await p.post(`/api/owner/offers/${r1.data.id}/end`);
+    await pool.query("UPDATE offers SET items = jsonb_set(items, '{0,p}', '1999') WHERE id = $1", [r3.data.id]);
+    await pool.query("UPDATE offers SET status = 'removed' WHERE id = $1", [r6.data.id]);
+    const c1 = await job("closingComments");
+    assert.equal(c1.commented, 3, JSON.stringify(c1));
+    const said = calls.filter((c) => /\/comments$/.test(c.path) && c.method === "POST").map((c) => c.p.message);
+    assert.ok(said.some((m) => /stopped this offer early/.test(m)), "stopped early"); assert.ok(said.some((m) => /^✏️ Updated on/.test(m)), "edited");
+    assert.ok(said.some((m) => /no longer available/.test(m)), "removed"); assert.ok(said.every((m) => /customer\.lastpick\.in/.test(m)));
+    assert.equal((await a.get("/api/admin/ig/removal")).data.length, 1, "the removed one waits in Needs removal");
+    assert.equal((await job("closingComments")).commented, 0, "each comment once");
+    await pool.query("UPDATE offers SET ends_at = now() - interval '1 minute', status = 'ended' WHERE id = $1", [r3.data.id]);
+    await pool.query("UPDATE ig_posts SET planned_end = now() - interval '1 minute' WHERE item_id = $1", [r3.data.id]);
+    assert.equal((await job("closingComments")).commented, 1);
+    assert.match(calls.filter((c) => /\/comments$/.test(c.path) && c.method === "POST").pop().p.message, /^✅ This offer ended on/);
+    const rm = (await a.get("/api/admin/ig/removal")).data[0];
+    assert.equal((await a.post(`/api/admin/ig/posts/${rm.id}/removed`)).status, 200);
+    assert.equal((await a.get("/api/admin/ig/removal")).data.length, 0);
+    // people's comments get one reply (not our own comments, not twice)
+    const rep = await job("replyToComments");
+    assert.ok(rep.replied >= 1, JSON.stringify(rep));
+    assert.equal((await job("replyToComments")).replied, 0, "replied once");
+    assert.ok(calls.some((c) => c.path === "/v23.0/c1/replies" && /customer\.lastpick\.in/.test(c.p.message)));
+    assert.ok(!calls.some((c) => c.path === "/v23.0/c2/replies"), "not our own comment");
+    // the key stops working: the page shows Reconnect; a new key clears it
+    keyBroken = true;
+    await job("replyToComments");
+    const broken = (await a.get("/api/admin/ig/pages")).data[0];
+    assert.match(broken.keyError || "", /access token/);
+    assert.equal((await a.get("/api/admin/ig/settings")).data.broken, 1);
+    keyBroken = false;
+    const fixed = await a.patch(`/api/admin/ig/pages/${pg.data.id}`, { token: "EAAtestFacebookKey1234567890", accountId: "17841400000000001" });
+    assert.equal(fixed.data.keyError, null);
+
     // switch off again: the post screen hides its switch
     await a.post("/api/admin/ig/settings", { on: false });
     assert.equal((await p.get("/api/owner/ig")).data.available, false);

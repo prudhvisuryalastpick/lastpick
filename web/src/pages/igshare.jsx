@@ -2,6 +2,7 @@
 // Instagram page covers the shop's town. On by default (remembered on the phone). After the offer is posted, the app
 // makes the pictures and sends them; the offer itself is posted exactly as before, whatever happens here.
 import { useEffect, useState } from "react";
+import { api } from "../api/index.js";
 import { Toggle } from "../components.jsx";
 import { instagramStatus, shareToInstagram } from "../lib/igslides.js";
 
@@ -37,6 +38,24 @@ export function IgShareSwitch({ ig }) {
 export function shareAfterPost(ig, source, id, { config, toast }) {
   if (!ig?.available || !ig.on || ig.postedToday || !id) return;
   shareToInstagram(source, id, { config }).then((r) => {
-    if (r.ok) toast?.(r.status === "waiting" ? "📷 Sent to LastPick Instagram. It goes up once the team checks it." : "📷 Your offer is going up on LastPick Instagram");
+    if (r.ok) toast?.(r.status === "skipped" ? `📷 ${r.reason}` : r.status === "waiting" ? "📷 Sent to LastPick Instagram. It goes up once the team checks it." : "📷 Your offer is going up on LastPick Instagram");
   });
 }
+
+// My offers: each offer's LastPick Instagram post (on Instagram / waiting for the team / not posted and why)
+export function useIgPosts() {
+  const [map, setMap] = useState({});
+  useEffect(() => { api.ownerIgPosts().then((l) => setMap(Object.fromEntries(l.map((x) => [x.id, x])))).catch(() => {}); }, []);
+  return map;
+}
+export function IgOfferStatus({ post }) {
+  if (!post) return null;
+  const st = post.status;
+  if (st === "posted") return <div className="small" style={{ margin: "2px 0" }}>📷 On LastPick Instagram{post.permalink && <> · <a className="link" href={post.permalink} target="_blank" rel="noopener noreferrer">Open</a></>}</div>;
+  if (st === "waiting") return <div className="small muted" style={{ margin: "2px 0" }}>📷 Instagram: the LastPick team is checking it</div>;
+  if (st === "queued" || st === "posting") return <div className="small muted" style={{ margin: "2px 0" }}>📷 Going up on LastPick Instagram…</div>;
+  if (st === "rejected") return <div className="small" style={{ margin: "2px 0", color: "var(--bad)" }}>📷 Not posted on Instagram: {post.reason || "the LastPick team didn't approve it"}. Your offer is live in the app as usual.</div>;
+  if ((st === "skipped" || st === "expired" || st === "failed") && post.reason) return <div className="small muted" style={{ margin: "2px 0" }}>📷 Not on Instagram: {post.reason}</div>;
+  return null;
+}
+

@@ -21,12 +21,13 @@ function staffOf(ctx) {
 }
 const superOnly = (ctx) => { const s = staffOf(ctx); if (!s.admin) throw denied("Super admins only"); return s; };
 
-const STATUSES = ["waiting", "queued", "posting", "posted", "failed", "skipped", "expired"];
+const STATUSES = ["waiting", "queued", "posting", "posted", "failed", "skipped", "expired", "rejected"];
 
 const pageOut = (g, used = 0) => ({ id: g.id, name: g.name, state: g.state, towns: g.towns || [], categories: g.categories || [], catchAll: !!g.catch_all, approve: g.approve !== false, active: !!g.active,
-  connected: !!(g.token_enc && g.ig_user_id), username: g.username || "", keySetAt: g.token_set_at ? ms(g.token_set_at) : null, postedToday: used });
+  connected: !!(g.token_enc && g.ig_user_id), username: g.username || "", keySetAt: g.token_set_at ? ms(g.token_set_at) : null, postedToday: used,
+  keyError: g.key_error || null, keyErrorAt: g.key_error_at ? ms(g.key_error_at) : null });
 
-const POST_SQL = `SELECT x.*, g.name AS page_name, g.username AS page_user, b.name AS shop, b.area, b.city, b.state, b.pincode,
+const POST_SQL = `SELECT x.*, g.name AS page_name, g.username AS page_user, b.name AS shop, b.area, b.city, b.state, b.pincode, b.ig_trusted,
        CASE WHEN x.source = 'rental' THEN (SELECT l.status = 'live' FROM rental_listings l WHERE l.id = x.item_id)
             ELSE (SELECT o.status IN ('live', 'scheduled') AND o.ends_at > now() FROM offers o WHERE o.id = x.item_id) END AS showing
      FROM ig_posts x JOIN ig_pages g ON g.id = x.page_id LEFT JOIN businesses b ON b.id = x.owner_id`;
@@ -34,7 +35,8 @@ const postRow = (id) => one(`${POST_SQL} WHERE x.id = $1`, [id]);
 const postOut = (r) => ({
   id: r.id, status: r.status, kind: r.kind, source: r.source, title: r.title || "", slides: (r.slide_refs || []).filter(Boolean).length,
   page: { id: r.page_id, name: r.page_name, username: r.page_user || "" },
-  shop: { name: r.shop || "", area: r.area || "", city: r.city || "", state: r.state || "" }, showing: !!r.showing,
+  shop: { id: r.owner_id, name: r.shop || "", area: r.area || "", city: r.city || "", state: r.state || "", trusted: r.ig_trusted === true }, showing: !!r.showing,
+  rejectReason: r.reject_reason || null, closing: r.closing || null, comments: (r.comments || []).length, needsRemoval: !!r.needs_removal && !r.removal_done_at,
   caption: r.caption || "", error: r.error || null, permalink: r.permalink || null,
   createdAt: ms(r.created_at), approvedAt: r.approved_at ? ms(r.approved_at) : null, postedAt: r.posted_at ? ms(r.posted_at) : null,
 });
@@ -42,9 +44,11 @@ const postOut = (r) => ({
 export function instagramAdminRoutes(r) {
   r.get("/api/admin/ig/settings", async (ctx) => {
     staffOf(ctx);
-    const pages = await one(`SELECT count(*)::int AS n, count(*) FILTER (WHERE active AND token_enc IS NOT NULL)::int AS connected FROM ig_pages`);
+    const pages = await one(`SELECT count(*)::int AS n, count(*) FILTER (WHERE active AND token_enc IS NOT NULL AND key_error IS NULL)::int AS connected,
+                                    count(*) FILTER (WHERE key_error IS NOT NULL)::int AS broken FROM ig_pages`);
+    const removal = await one(`SELECT count(*)::int AS n FROM ig_posts WHERE needs_removal AND removal_done_at IS NULL`);
     const waiting = await one(`SELECT count(*)::int AS n FROM ig_posts WHERE status = 'waiting'`);
-    return { on: await igAutopostOn(), pages: pages.n, connected: pages.connected, waiting: waiting.n };
+    return { on: await igAutopostOn(), pages: pages.n, connected: pages.connected, broken: pages.broken, waiting: waiting.n, needsRemoval: removal.n };
   });
   r.post("/api/admin/ig/settings", async (ctx) => {
     const me = superOnly(ctx);
@@ -88,7 +92,7 @@ export function instagramAdminRoutes(r) {
       const accountId = String(b.accountId || "").replace(/\D/g, "").slice(0, 30);
       let me;
       try { me = await igWhoAmI(token, accountId); } catch (e) { throw bad(`Instagram didn't accept this key: ${e instanceof IgError ? e.message : "try again"}`); }
-      Object.assign(fields, { ig_user_id: String(me.user_id || me.id || ""), username: me.username || "", token_enc: sealToken(token), token_set_at: new Date() });
+      Object.assign(fields, { ig_user_id: String(me.user_id || me.id || ""), username: me.username || "", token_enc: sealToken(token), token_set_at: new Date(), key_error: null, key_error_at: null, key_alerted_at: null });
       if (!fields.ig_user_id) throw bad("Instagram didn't say which account this key is for");
     }
     return fields;
@@ -167,6 +171,47 @@ export function instagramAdminRoutes(r) {
     await dropSlides(x.slide_refs);
     audit("ig_post_skip", me.id, { post: x.id, item: x.item_id });
     return postOut(await postRow(x.id));
+  });
+
+  // reject a waiting post with a reason the partner sees on the offer ("Not posted on Instagram: …")
+  r.post("/api/admin/ig/posts/:id/reject", async (ctx) => {
+    const me = staffOf(ctx);
+    const x = await postRow(needUuid(ctx.params.id, "post"));
+    if (!x || !me.canSee(x)) throw notFound("Post not found");
+    if (!["waiting", "failed"].includes(x.status)) throw precondition(`This post is already ${x.status}`);
+    const reason = str(ctx.body?.reason, 200).trim();
+    if (!reason) throw bad("Write the reason the partner will see");
+    await q(`UPDATE ig_posts SET status = 'rejected', reject_reason = $3, slide_refs = '{}', approved_by = $2, approved_at = now() WHERE id = $1`, [x.id, me.id, reason]);
+    await dropSlides(x.slide_refs);
+    audit("ig_post_reject", me.id, { post: x.id, item: x.item_id, reason });
+    return postOut(await postRow(x.id));
+  });
+
+  // a trusted shop posts by itself on pages with "Approve before posting" OFF (new shops always wait for the team)
+  r.post("/api/admin/ig/trust", async (ctx) => {
+    const me = staffOf(ctx);
+    const id = needUuid(ctx.body?.businessId, "shop");
+    const b = await one(`SELECT id, state, city, pincode FROM businesses WHERE id = $1`, [id]);
+    if (!b || !me.canSee(b)) throw notFound("Shop not found");
+    const trusted = ctx.body?.trusted === true;
+    await q(`UPDATE businesses SET ig_trusted = $2 WHERE id = $1`, [id, trusted]);
+    audit("ig_trust", me.id, { business: id, trusted });
+    return { trusted };
+  });
+
+  // posts whose offer was removed by the team (or the shop was suspended): delete them in the Instagram app, then tick
+  r.get("/api/admin/ig/removal", async (ctx) => {
+    const me = staffOf(ctx);
+    const rows = await many(`${POST_SQL} WHERE x.needs_removal AND x.removal_done_at IS NULL ORDER BY x.posted_at DESC LIMIT 200`);
+    return rows.filter((x) => me.canSee({ state: x.state, city: x.city, pincode: x.pincode })).map(postOut);
+  });
+  r.post("/api/admin/ig/posts/:id/removed", async (ctx) => {
+    const me = staffOf(ctx);
+    const x = await postRow(needUuid(ctx.params.id, "post"));
+    if (!x || !me.canSee(x)) throw notFound("Post not found");
+    await q(`UPDATE ig_posts SET removal_done_at = now() WHERE id = $1`, [x.id]);
+    audit("ig_post_removed", me.id, { post: x.id });
+    return { ok: true };
   });
 
   // how many posts are waiting (for the badge in the side menu)

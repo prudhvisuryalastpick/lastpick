@@ -12,6 +12,7 @@ import { many, one, q } from "./db.js";
 import { log } from "./log.js";
 import { enqueue, onJob, schedule } from "./queue.js";
 import { getSetting } from "./settings.js";
+import { sendEmail } from "./mail.js";
 import { R2_ON, deleteFile, signedUrl } from "./storage.js";
 
 const env = { ...process.env, ...(globalThis.__LP_ENV || {}) };
@@ -103,13 +104,15 @@ export async function pageFor(ownerId, category) {
 }
 
 // Is the offer / listing still showing to customers? (live now, or a repeat or scheduled offer that starts later)
+// (not yet posted: it must still have 30 minutes left, or the post would be out of date by the time people see it)
+export const MIN_LEFT_MIN = 30;
 export async function itemState(source, id) {
   if (source === "rental") {
     const l = await one(`SELECT status, ends_at FROM rental_listings WHERE id = $1`, [id]);
     return !l || l.status !== "live" || (l.ends_at && new Date(l.ends_at) <= new Date()) ? { gone: true } : { live: true };
   }
   const o = await one(`SELECT o.status, o.starts_at, o.ends_at, b.status AS b_status, b.hidden_until FROM offers o JOIN businesses b ON b.id = o.owner_id WHERE o.id = $1`, [id]);
-  if (!o || !["live", "scheduled"].includes(o.status) || new Date(o.ends_at) <= new Date(Date.now() + 5 * 60000) || o.b_status !== "verified") return { gone: true };
+  if (!o || !["live", "scheduled"].includes(o.status) || new Date(o.ends_at) <= new Date(Date.now() + MIN_LEFT_MIN * 60000) || o.b_status !== "verified") return { gone: true };
   if (o.hidden_until && new Date(o.hidden_until) > new Date()) return { gone: true }; // the shop's busy switch is on
   if (o.status === "scheduled" && o.starts_at && new Date(o.starts_at) > new Date()) return { startsAt: new Date(o.starts_at) };
   return { live: true };
@@ -117,28 +120,31 @@ export async function itemState(source, id) {
 
 // ---- the post text: what the customer app shows, in words (never a phone number or e-mail) ----
 const IST = { timeZone: "Asia/Kolkata" };
-const clock = (d) => new Date(d).toLocaleTimeString("en-US", { ...IST, hour: "numeric", minute: "2-digit", hour12: true });
-const dayKey = (d) => new Date(d).toLocaleDateString("en-CA", IST);
+// "9 PM", "9:30 PM" (short, so the time fits on the picture)
+const clock = (d) => new Date(d).toLocaleTimeString("en-US", { ...IST, hour: "numeric", minute: "2-digit", hour12: true }).replace(":00 ", " ");
 const dateText = (d) => new Date(d).toLocaleDateString("en-IN", { ...IST, day: "numeric", month: "short" });
 const minClock = (m) => clock(new Date(Date.UTC(2020, 0, 1, 0, m) - 5.5 * 3600000));
 const tag = (s) => String(s || "").replace(/[^A-Za-z0-9]+/g, "");
 export const handleOf = (instagram) => String(instagram || "").match(/instagram\.com\/([A-Za-z0-9._]{1,30})/i)?.[1] || String(instagram || "").match(/^@?([A-Za-z0-9._]{1,30})$/)?.[1] || "";
-// "⏰ Today till 9:00 PM" · "⏰ Today from 5:00 PM till 9:00 PM" · "🔁 Every day till 4 Jan · 5:00 PM – 9:00 PM"
+// with the date, so a post seen days later still makes sense:
+// "⏰ Mon, 28 Dec · till 9:00 PM" · "⏰ Mon, 28 Dec · 5:00 PM – 9:00 PM" · "🔁 Every day, 28 Dec – 4 Jan · 5:00 PM – 9:00 PM"
+const dayDate = (d) => new Date(d).toLocaleDateString("en-IN", { ...IST, weekday: "short", day: "numeric", month: "short" });
 export function whenText(o, now = Date.now()) {
   if (o.repeatDays > 1 && o.dailyStartMin != null && o.dailyEndMin != null) {
+    const first = new Date(new Date(o.endsAt).getTime() - ((o.repeatDay || 1) - 1) * 86400000);
     const last = new Date(new Date(o.endsAt).getTime() + (o.repeatDays - (o.repeatDay || 1)) * 86400000);
-    return `🔁 Every day till ${dateText(last)} · ${minClock(o.dailyStartMin)} – ${minClock(o.dailyEndMin)}`;
+    // salons are closed on Tuesday: their repeat offers skip it
+    return `🔁 Every day${o.category === "beauty" ? " except Tue" : ""}, ${dateText(first)} – ${dateText(last)} · ${minClock(o.dailyStartMin)} – ${minClock(o.dailyEndMin)}`;
   }
-  const start = o.startsAt && new Date(o.startsAt).getTime() > now ? `from ${clock(o.startsAt)} ` : "";
-  const today = dayKey(now), end = dayKey(o.endsAt), tomorrow = dayKey(now + 86400000);
-  return `⏰ ${end === today ? "Today" : end === tomorrow ? "Tomorrow" : dateText(o.endsAt)} ${start}till ${clock(o.endsAt)}`;
+  const starts = o.startsAt && new Date(o.startsAt).getTime() > now;
+  return `⏰ ${dayDate(o.endsAt)} · ${starts ? `${clock(o.startsAt)} – ${clock(o.endsAt)}` : `till ${clock(o.endsAt)}`}`;
 }
 export function captionFor(d) {
   const handle = handleOf(d.shop.instagram);
   const place = [d.shop.area, d.shop.city].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(", ");
   const items = (d.lines || []).slice(0, 8).map((x) => `• ${x}`);
   if ((d.lines || []).length > 8) items.push(`• +${d.lines.length - 8} more in the LastPick app`);
-  const contact = d.shop.phoneHidden && handle ? `💬 Message @${handle} on Instagram` : "📲 Call this shop from the LastPick app (Play Store: LastPick)";
+  const contact = d.shop.phoneHidden && handle ? `💬 Message @${handle} on Instagram · more offers at customer.lastpick.in` : "📲 Prices, map and the shop's number: customer.lastpick.in";
   const out = [
     `✨ ${d.title}${d.festival ? ` · ${d.festival} offer` : ""}`,
     `🏪 ${d.shop.name}${handle ? ` (@${handle})` : ""} · Verified partner${d.shop.rating ? ` · ★ ${d.shop.rating.avg}` : ""}`,
@@ -146,6 +152,7 @@ export function captionFor(d) {
     ...(d.when ? [d.when] : []),
     ...(items.length ? ["", ...items] : []),
     "", contact,
+    "ℹ️ Check it's still on in the LastPick app before you go.",
     "", ["#LastPick", d.shop.city ? `#${tag(d.shop.city)}` : "", d.categoryLabel ? `#${tag(d.categoryLabel)}Offers` : "", "#LocalOffers", "#SupportLocal"].filter(Boolean).join(" "),
   ];
   return out.join("\n").slice(0, 2200);
@@ -204,6 +211,7 @@ export async function publishPost(postId) {
     await dropSlides(p.slide_refs);
     return { posted: true };
   } catch (e) {
+    if (e instanceof IgError && isKeyError(e)) await keyBroken(p.page_id, e.message);
     if (e instanceof IgError && e.retry && p.tries < 6) {
       await setPost(p.id, { tries: p.tries + 1, error: e.message });
       await enqueue("ig_publish", { postId }, { delaySec: 120 * (p.tries + 1) });
@@ -244,8 +252,130 @@ export async function refreshTokens() {
   return { refreshed };
 }
 
+// ---- the page's key stopped working (expired, password changed, Meta security check) ----
+// 190 = the key is invalid or expired; 10 / 200 = a permission was taken away
+const isKeyError = (e) => [190, 10, 200].includes(e.code) || /access token/i.test(e.message || "");
+export async function keyBroken(pageId, message) {
+  const g = await one(`UPDATE ig_pages SET key_error = $2, key_error_at = now() WHERE id = $1 RETURNING name, username, key_alerted_at`, [pageId, String(message || "").slice(0, 300)]);
+  if (!g || (g.key_alerted_at && new Date(g.key_alerted_at) > new Date(Date.now() - 86400000))) return;
+  await q(`UPDATE ig_pages SET key_alerted_at = now() WHERE id = $1`, [pageId]);
+  const to = (await getSetting("ops_alert_email", null)) || env.OPS_ALERT_EMAIL;
+  if (to) await sendEmail(to, `LastPick: reconnect the Instagram page ${g.name}`,
+    `Instagram stopped accepting the key for ${g.name}${g.username ? ` (@${g.username})` : ""}, so its posts can't go up.\n\n` +
+    `Instagram said: ${message}\n\nMake a new key on developers.facebook.com (your LastPick app → Instagram → Generate token) and paste it in Admin → Instagram → Pages → Edit.`).catch(() => {});
+}
+
+// ---- comments on our own posts ----
+const when = (d) => `${new Date(d).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", day: "numeric", month: "short" })} at ${new Date(d).toLocaleTimeString("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" })}`;
+export const CLOSING_TEXT = {
+  ended: (at) => `✅ This offer ended on ${when(at)}. See today's offers at customer.lastpick.in`,
+  stopped: (at) => `⏹️ The shop stopped this offer early, on ${when(at)}. See today's offers at customer.lastpick.in`,
+  removed: () => `❌ This offer is no longer available. See today's offers at customer.lastpick.in`,
+  closed: () => `✅ This place is no longer available. See more at customer.lastpick.in`,
+  updated: (at) => `✏️ Updated on ${when(at)}: see the latest prices and times at customer.lastpick.in`,
+};
+const REPLY_TEXT = "🙏 Thanks! See this offer, prices and the shop's number at customer.lastpick.in";
+async function postComment(p, text) {
+  const token = openToken(p.token_enc);
+  try {
+    const c = await igCall("POST", `/${p.media_id}/comments`, { message: text }, token);
+    await q(`UPDATE ig_posts SET comments = comments || $2::jsonb WHERE id = $1`, [p.id, JSON.stringify([{ id: c.id || null, text, at: new Date().toISOString() }])]);
+    return true;
+  } catch (e) {
+    if (e instanceof IgError && isKeyError(e)) await keyBroken(p.page_id, e.message);
+    log.warn("instagram comment failed", { post: p.id, error: e.message });
+    return false;
+  }
+}
+
+// how the offer looks now, to spot an edit after posting (a repeat offer's daily move doesn't count)
+export const OFFER_SIG_SQL = `md5(coalesce(o.title, '') || coalesce(o.items::text, '') || coalesce(o.daily_end_min::text, '') || CASE WHEN o.repeat_days > 1 THEN '' ELSE coalesce(o.ends_at::text, '') END)`;
+
+// Every 5 minutes: each posted offer that has ended gets its closing comment (ended / stopped early / removed);
+// a live one that was edited gets "Updated on …". Removed ones also go to the admin's "Needs removal" list.
+export async function closingComments() {
+  const rows = await many(
+    `SELECT x.*, g.token_enc, g.active AS page_active,
+            o.status AS o_status, o.ends_at AS o_ends, ${OFFER_SIG_SQL} AS o_sig,
+            a.status AS a_status, a.ends_at AS a_ends,
+            l.status AS l_status, l.closed_reason AS l_reason, l.ends_at AS l_ends,
+            b.status AS b_status
+     FROM ig_posts x JOIN ig_pages g ON g.id = x.page_id
+     LEFT JOIN offers o ON x.source = 'offer' AND o.id = x.item_id
+     LEFT JOIN offer_archive a ON x.source = 'offer' AND a.id = x.item_id
+     LEFT JOIN rental_listings l ON x.source = 'rental' AND l.id = x.item_id
+     LEFT JOIN businesses b ON b.id = x.owner_id
+     WHERE x.status = 'posted' AND x.media_id IS NOT NULL AND x.closing IS NULL AND x.posted_at > now() - interval '45 days'
+       AND g.active AND g.token_enc IS NOT NULL AND g.key_error IS NULL
+     ORDER BY x.posted_at LIMIT 60`);
+  let commented = 0;
+  for (const p of rows) {
+    let closing = null, at = null;
+    const shopGone = p.b_status && p.b_status !== "verified";
+    if (p.source === "rental") {
+      if (p.l_status === "removed" || !p.l_status || shopGone) closing = "removed";
+      else if (p.l_status === "closed") closing = "closed";
+      else if (p.l_status === "expired" || (p.l_ends && new Date(p.l_ends) <= new Date())) { closing = "ended"; at = p.l_ends; }
+    } else if (p.o_status && ["live", "scheduled"].includes(p.o_status) && new Date(p.o_ends) > new Date() && !shopGone) {
+      // still on: an edit after posting gets one "Updated" comment
+      if (p.offer_sig && p.o_sig && p.o_sig !== p.offer_sig) {
+        if (await postComment(p, CLOSING_TEXT.updated(new Date()))) { await q(`UPDATE ig_posts SET offer_sig = $2 WHERE id = $1`, [p.id, p.o_sig]); commented++; }
+      }
+      continue;
+    } else if (p.o_status === "removed" || p.a_status === "removed" || shopGone) {
+      closing = "removed";
+    } else {
+      // "End now" only marks the offer ended (its end time stays); once archived, its end is when it really stopped
+      const now = Date.now(), planned = p.planned_end ? new Date(p.planned_end).getTime() : null;
+      const endAt = p.o_status ? Math.min(new Date(p.o_ends).getTime(), now) : p.a_ends ? new Date(p.a_ends).getTime() : (planned || now);
+      if (planned && endAt < planned - 15 * 60000) { closing = "stopped"; at = new Date(endAt); }
+      else { closing = "ended"; at = new Date(planned && planned < now ? planned : endAt); }
+    }
+    if (!closing) continue;
+    if (await postComment(p, CLOSING_TEXT[closing](at || new Date()))) {
+      await q(`UPDATE ig_posts SET closing = $2, needs_removal = $3 WHERE id = $1`, [p.id, closing, closing === "removed"]);
+      commented++;
+    }
+  }
+  return { commented };
+}
+
+// Every 10 minutes: people's comments on our recent posts get one reply pointing to customer.lastpick.in
+export async function replyToComments() {
+  const posts = await many(
+    `SELECT x.id, x.media_id, x.page_id, g.token_enc, g.username FROM ig_posts x JOIN ig_pages g ON g.id = x.page_id
+     WHERE x.status = 'posted' AND x.media_id IS NOT NULL AND x.posted_at > now() - interval '14 days'
+       AND g.active AND g.token_enc IS NOT NULL AND g.key_error IS NULL ORDER BY x.posted_at DESC LIMIT 100`);
+  let replied = 0;
+  for (const p of posts) {
+    if (replied >= 50) break;
+    const token = openToken(p.token_enc);
+    let list;
+    try { list = (await igCall("GET", `/${p.media_id}/comments`, { fields: "id,text,username" }, token)).data || []; }
+    catch (e) { if (e instanceof IgError && isKeyError(e)) await keyBroken(p.page_id, e.message); continue; }
+    for (const c of list) {
+      if (!c?.id || (p.username && c.username === p.username)) continue; // our own comments
+      const fresh = await one(`INSERT INTO ig_replies (comment_id, post_id) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING comment_id`, [String(c.id), p.id]);
+      if (!fresh) continue;
+      try { await igCall("POST", `/${c.id}/replies`, { message: REPLY_TEXT }, token); replied++; }
+      catch (e) { await q(`DELETE FROM ig_replies WHERE comment_id = $1`, [String(c.id)]); log.warn("instagram reply failed", { comment: c.id, error: e.message }); }
+    }
+  }
+  return { replied };
+}
+
+// ---- same photo within 7 days: a small fingerprint of the picture (8 × 8 grey, 64 bits as 16 hex) ----
+export function hashDistance(a, b) {
+  if (!/^[0-9a-f]{16}$/.test(a || "") || !/^[0-9a-f]{16}$/.test(b || "")) return 64;
+  let x = BigInt("0x" + a) ^ BigInt("0x" + b), n = 0;
+  while (x) { n += Number(x & 1n); x >>= 1n; }
+  return n;
+}
+
 export function registerInstagramJobs() {
   schedule("ig-tidy", { every: 300000 }, async () => tidyPosts());
   schedule("ig-refresh-keys", { dailyIST: "03:40" }, async () => refreshTokens());
+  schedule("ig-closing", { every: 300000 }, async () => closingComments());
+  schedule("ig-replies", { every: 600000 }, async () => replyToComments());
   onJob("ig_publish", async ({ postId }) => publishPost(postId));
 }
