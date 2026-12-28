@@ -1066,7 +1066,7 @@ export function PostOffer() {
         {againRef.current && !editing && <div className="banner ok" style={{ margin: "0 0 12px" }}>🔁<span>Copied from a past offer. Check today's prices{f.category === "bus" ? ", times and seats" : " and the end time"}, then post.</span></div>}
         {!postingOpen && !editing && <div className="banner warn" style={{ margin: "0 0 12px" }}>{salonTuesday ? <>💇<span>Salons are closed on Tuesday. Please post again tomorrow.</span></> : <>🌙<span>Posting is closed now. Partners can post from 4 AM to 11 PM (India time). Post again at 4 AM.</span></>}</div>}
         <IgShareSwitch ig={ig} />
-        <button className="btn main" disabled={busy || problems.length > 0 || (editing ? false : (isAds ? !adEnd || !!liveAd : postsLeft === 0) || !postingOpen)} onClick={submit}>{busy ? (editing ? "Saving…" : "Posting…") : editing ? "💾 Save changes" : job ? "📣 Post job opening" : "🚀 Make offer live"}</button>
+        <button className="btn main" disabled={busy || ig.loading || problems.length > 0 || (editing ? false : (isAds ? !adEnd || !!liveAd : postsLeft === 0) || !postingOpen)} onClick={submit}>{busy ? (editing ? "Saving…" : "Posting…") : editing ? "💾 Save changes" : job ? "📣 Post job opening" : "🚀 Make offer live"}</button>
         {problems.length > 0 && <div className="needs" role="status">⚠️ <span>To post, add {problems.join(", ")}.</span></div>}
         <div className="note">By posting, you confirm this offer is genuine and you will honour it. You are responsible for your offer; {APP_NAME} only connects you with customers.</div>
         {wiz && <button type="button" className="btn ghost" onClick={() => setSi(steps.indexOf(cur) - 1)}>◀ Back</button>}

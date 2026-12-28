@@ -14,6 +14,9 @@ const C = { bg: "#EEF6F4", ink: "#0B2826", muted: "#4B5B58", soft: "#E2EFEC", de
 const TINT = { food: ["#FFF1E6", "#9A3412"], bakery: ["#FCE7F3", "#9D174D"], icecream: ["#FFF7ED", "#C2410C"], stay: ["#E9F0FF", "#1E40AF"], fashion: ["#FEF3C7", "#92400E"],
   beauty: ["#F4ECFF", "#6B21A8"], makeup: ["#FDE7F3", "#9D174D"], photography: ["#E0F2FE", "#075985"], appliances: ["#E0E7FF", "#3730A3"], bus: ["#E8F7F1", "#065F46"],
   rentals: ["#ECFDF5", "#065F46"], ads: ["#FEF9C3", "#854D0E"], pets: ["#F0FDF4", "#166534"] };
+// the same coach / car picture the customer app shows (car trips, with driver, self-drive: a car)
+const busPicture = (o) => { const h = [...String(o.id || "")].reduce((x, ch) => (x * 31 + ch.charCodeAt(0)) >>> 0, 7);
+  return (o.items || []).some((x) => x.k || x.v === "car") ? `/bus/car-${(h % 3) + 1}.webp` : `/bus/bus-${(h % 5) + 1}.webp`; };
 // a "Flat 20% off" style item (shops' sale offers); bus routes also have a "t" (the town they go to), so not those
 const isSale = (o, it) => o.category !== "bus" && !!it?.t && SALE_TYPES.some((x) => x.id === it.t);
 const font = (w, px) => `${w} ${px}px Inter, "Noto Sans Telugu", system-ui, -apple-system, "Segoe UI", sans-serif`;
@@ -29,7 +32,7 @@ function wrap(g, text, maxW, maxLines) {
   if (lines.length > maxLines) { const kept = lines.slice(0, maxLines); kept[maxLines - 1] = fit(g, lines.slice(maxLines - 1).join(" "), maxW); return kept; }
   return lines.map((l) => fit(g, l, maxW));
 }
-function cover(g, img, x, y, w, h) { const s = Math.max(w / img.width, h / img.height), iw = img.width * s, ih = img.height * s; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.drawImage(img, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih); g.restore(); }
+function cover(g, img, x, y, w, h, ay = 0.5) { const s = Math.max(w / img.width, h / img.height), iw = img.width * s, ih = img.height * s; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.drawImage(img, x + (w - iw) / 2, y + (h - ih) * ay, iw, ih); g.restore(); }
 function pill(g, text, x, y, { bg, ink, px = 30, w = 800, padX = 22, h = 56, right = false }) {
   g.font = font(w, px); const tw = g.measureText(text).width + padX * 2; const left = right ? x - tw : x;
   rr(g, left, y, tw, h, h / 2); g.fillStyle = bg; g.fill(); g.fillStyle = ink; g.textBaseline = "middle"; g.textAlign = "left"; g.fillText(text, left + padX, y + h / 2 + 1); return tw;
@@ -57,9 +60,10 @@ async function offerSlide(d, config) {
   g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
   // the photo on top: the offer's own photo, else the same category picture the app shows, else the category colour
   const HERO = 470;
-  const pic = d.hero ? await tryImg(d.hero) : o.category === "bus" ? await tryImg(`/bus/bus-${(([...String(o.id)].reduce((x, ch) => (x * 31 + ch.charCodeAt(0)) >>> 0, 7)) % 5) + 1}.webp`)
+  const pic = d.hero ? await tryImg(d.hero) : o.category === "bus" ? await tryImg(busPicture(o))
     : o.category !== "ads" ? await tryImg(offerPicture(config?.offerPhotos?.[o.category], o)) : null;
-  if (pic) cover(g, pic, 0, 0, W, HERO + 40);
+  // the car photos have the car low in the frame: keep the bottom part (Dec 2026)
+  if (pic) cover(g, pic, 0, 0, W, HERO + 40, !d.hero && o.category === "bus" ? ({ "car-1": 1, "car-2": 0.45, "car-3": 0.8 })[busPicture(o).match(/car-\d/)?.[0]] ?? 0.5 : 0.5);
   else { g.fillStyle = tint; g.fillRect(0, 0, W, HERO + 40); g.font = font(400, 200); g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(categoryOf(o.category)?.icon || "🛍️", W / 2, HERO / 2); g.textAlign = "left"; }
   await badge(g, 36, 36, 104);
   pill(g, o.when.replace(/^[⏰🔁]\s*/u, ""), W - 36, 52, { bg: C.deep, ink: "#fff", px: 30, h: 66, right: true });

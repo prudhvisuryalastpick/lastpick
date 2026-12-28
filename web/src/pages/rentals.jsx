@@ -188,7 +188,7 @@ export function RentalForm({ id }) {
         {l.status !== "live" && <IgShareSwitch ig={ig} />}
         <div className="gap">
           {l.id && <button type="button" className="btn ghost" disabled={busy} onClick={saveOnly}>{saving ? "Saving…" : "Save"}</button>}
-          <button type="button" className="btn main" disabled={busy} onClick={post}>{saving ? "Posting…" : freeMode ? (live ? "Renew" : "Post listing") : live ? `Renew · ${rupee(pack.price)}` : `Post listing · ${rupee(pack.price)}`}</button>
+          <button type="button" className="btn main" disabled={busy || (!live && ig.loading)} onClick={post}>{saving ? "Posting…" : freeMode ? (live ? "Renew" : "Post listing") : live ? `Renew · ${rupee(pack.price)}` : `Post listing · ${rupee(pack.price)}`}</button>
         </div>
         </>}
       </div>

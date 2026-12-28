@@ -15,11 +15,14 @@ export function useIgShare(category, editing) {
   useEffect(() => {
     if (editing) return;
     let alive = true;
-    instagramStatus(category).then((s) => alive && setSt(s));
-    return () => { alive = false; };
+    setSt(null);
+    // the post button waits for this answer (a quick tap must not skip Instagram), but never more than 5 seconds
+    const t = setTimeout(() => alive && setSt((x) => x || { available: false }), 5000);
+    instagramStatus(category).then((s) => alive && setSt(s || { available: false }), () => alive && setSt({ available: false }));
+    return () => { alive = false; clearTimeout(t); };
   }, [category, editing]);
   const setOn = (v) => { setOnState(v); try { localStorage.setItem(KEY, v ? "on" : "off"); } catch { /* private mode */ } };
-  return { available: !!st?.available && !editing, page: st?.page || null, approve: !!st?.approve, postedToday: st?.postedToday || null, on, setOn };
+  return { loading: !editing && st === null, available: !!st?.available && !editing, page: st?.page || null, approve: !!st?.approve, postedToday: st?.postedToday || null, on, setOn };
 }
 
 export function IgShareSwitch({ ig }) {
