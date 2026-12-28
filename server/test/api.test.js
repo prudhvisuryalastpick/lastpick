@@ -24,6 +24,8 @@ const PORTS = { all: 18080, customer: 18081, partner: 18082, admin: 18083, night
 const INBOUND_ENV = { WA_VERIFY: "on", WA_BUSINESS_NUMBER: "918985012473", WA_APP_SECRET: "test-app-secret", WA_WEBHOOK_TOKEN: "test-hook-token" };
 // a fake WhatsApp Cloud API: records every message the servers send (login codes, updates)
 const WA_PORT = 18090;
+// a fake Instagram API (district pages, Dec 2026): started by its own test
+const IG_PORT = 18093;
 const waSent = [];
 // a fake Razorpay API: orders, and the payments of an order (rzPaid = orders the "customer" paid)
 const RZ_PORT = 18091, RZ_SECRET = "rz_test_secret";
@@ -34,7 +36,7 @@ const gpKeys = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const GP_ACCOUNT = JSON.stringify({ client_email: "lastpick@test.iam.gserviceaccount.com", private_key: gpKeys.privateKey.export({ type: "pkcs8", format: "pem" }) });
 const gpPurchases = new Map(), gpConsumed = [];
 const WA_ENV = { NO_GEOCODE: "1", RELEASE_TOKEN: "test-release-token", GOOGLE_PLAY_SERVICE_ACCOUNT: Buffer.from(GP_ACCOUNT).toString("base64"), GOOGLE_PLAY_API_BASE: `http://localhost:${GP_PORT}`, GOOGLE_OAUTH_URL: `http://localhost:${GP_PORT}/token`,
-  RAZORPAY_KEY_ID: "rzp_test_key", RAZORPAY_KEY_SECRET: RZ_SECRET, RAZORPAY_API_BASE: `http://localhost:${RZ_PORT}`, WA_LOGIN: "on", WA_PHONE_NUMBER_ID: "123456", WA_ACCESS_TOKEN: "test-token", WA_UPDATE_TEMPLATE: "lastpick_update", WA_API_BASE: `http://localhost:${WA_PORT}` };
+  RAZORPAY_KEY_ID: "rzp_test_key", RAZORPAY_KEY_SECRET: RZ_SECRET, RAZORPAY_API_BASE: `http://localhost:${RZ_PORT}`, WA_LOGIN: "on", WA_PHONE_NUMBER_ID: "123456", WA_ACCESS_TOKEN: "test-token", WA_UPDATE_TEMPLATE: "lastpick_update", WA_API_BASE: `http://localhost:${WA_PORT}`, IG_API_BASE: `http://localhost:${IG_PORT}`, IG_TEST_MEDIA_BASE: "http://media.test" };
 
 async function sh(cmd, args, env = {}) {
   return new Promise((resolve, reject) => {
@@ -2214,4 +2216,148 @@ test("busy switch, calls switch, 'starts again tomorrow' for repeat offers, admi
     await pool.query("UPDATE businesses SET hidden_until = NULL, calls_off = false WHERE id = $1", [me.id]);
     await pool.end();
   }
+});
+
+test("Instagram district pages: the partner app sends the pictures, one post a shop a day, approve switch per page (fake Instagram)", async () => {
+  const http = await import("node:http");
+  const calls = [];
+  let containers = 0;
+  const ig = http.createServer((req, res) => {
+    let b = ""; req.on("data", (d) => (b += d));
+    req.on("end", () => {
+      const u = new URL(req.url, "http://x");
+      const p = Object.fromEntries(req.method === "GET" ? u.searchParams : new URLSearchParams(b));
+      calls.push({ method: req.method, path: u.pathname, p });
+      res.setHeader("Content-Type", "application/json");
+      if (p.access_token !== "IGAAtestPageKey1234567890") { res.writeHead(400); return res.end('{"error":{"message":"Invalid OAuth access token - Cannot parse access token","type":"OAuthException","code":190}}'); }
+      if (u.pathname === "/v23.0/me") return res.end('{"user_id":"17841400000000001","username":"lastpick_bengaluru"}');
+      if (u.pathname === "/v23.0/17841400000000001/media") { containers++; return res.end(`{"id":"cont${containers}"}`); }
+      if (/^\/v23\.0\/cont\d+$/.test(u.pathname)) return res.end('{"status_code":"FINISHED"}');
+      if (u.pathname === "/v23.0/17841400000000001/media_publish") return res.end(`{"id":"media${containers}"}`);
+      if (/^\/v23\.0\/media\d+$/.test(u.pathname)) return res.end(`{"permalink":"https://www.instagram.com/p/T${u.pathname.slice(12)}/"}`);
+      res.writeHead(404); res.end('{"error":{"message":"unknown"}}');
+    });
+  });
+  await new Promise((r) => ig.listen(IG_PORT, r));
+  const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
+  const pool = new Pool({ connectionString: DB });
+  const waitFor = async (fn, what) => { for (let i = 0; i < 60; i++) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 500)); } throw new Error("timed out: " + what); };
+  // the clean-up job, run in its own process (this test process's database pool was closed by an earlier test)
+  const tidy = async () => JSON.parse((await sh(process.execPath, ["--input-type=module", "-e",
+    "import { tidyPosts } from './src/instagram.js'; import { closePools } from './src/db.js'; const r = await tidyPosts(); await closePools(); console.log(JSON.stringify(r));"],
+    { LOG_LEVEL: "error" })).trim().split("\n").pop());
+  try {
+    const a = client("admin"); await a.login("admin@test.lastpick.in");
+    const mod = client("admin"); await mod.login("moderator@test.lastpick.in");
+    const cu = client("admin"); await cu.login("customer@test.lastpick.in");
+    // staff only; pages and the switch are for super admins
+    assert.ok([401, 403].includes((await cu.get("/api/admin/ig/settings")).status));
+    assert.equal((await a.get("/api/admin/ig/settings")).data.on, false, "off by default");
+    assert.equal((await mod.post("/api/admin/ig/settings", { on: true })).status, 403);
+    assert.equal((await mod.post("/api/admin/ig/pages", { name: "X" })).status, 403);
+    // a wrong key is refused (checked with Instagram); the right one fills in the account
+    const town = (await pool.query("SELECT city, city_key, state FROM businesses WHERE id = (SELECT id FROM users WHERE email = 'owner@test.lastpick.in')")).rows[0];
+    const wrong = await a.post("/api/admin/ig/pages", { name: "LastPick Bengaluru", state: town.state, towns: [town.city], token: "IGAAwrongKey000000000000" });
+    assert.equal(wrong.status, 400); assert.match(wrong.data.error, /didn't accept/);
+    const pg = await a.post("/api/admin/ig/pages", { name: "LastPick Bengaluru", state: town.state, towns: [town.city], token: "IGAAtestPageKey1234567890" });
+    assert.equal(pg.status, 200, JSON.stringify(pg.data));
+    assert.equal(pg.data.connected, true); assert.equal(pg.data.username, "lastpick_bengaluru"); assert.deepEqual(pg.data.towns, [town.city_key]);
+    assert.equal(pg.data.approve, true, "a new page starts with Approve before posting ON");
+    assert.equal(JSON.stringify(pg.data).includes("IGAAtestPageKey"), false, "the key is never sent back");
+    const stored = (await pool.query("SELECT token_enc FROM ig_pages WHERE id = $1", [pg.data.id])).rows[0].token_enc;
+    assert.match(stored, /^v1:/); assert.equal(stored.includes("IGAAtestPageKey"), false, "kept encrypted");
+
+    // the partner posts photo offers (as in the photo test)
+    await pool.query("DELETE FROM offers WHERE owner_id = (SELECT id FROM users WHERE email = 'owner@test.lastpick.in')");
+    await pool.query("DELETE FROM offer_archive WHERE owner_id = (SELECT id FROM users WHERE email = 'owner@test.lastpick.in')");
+    await pool.query("UPDATE businesses SET category = 'fashion', categories = '{fashion}', hidden_until = NULL, instagram = 'instagram.com/testshop' WHERE id = (SELECT id FROM users WHERE email = 'owner@test.lastpick.in')");
+    const p = client("partner"); await p.login("owner@test.lastpick.in");
+    const tiny = "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
+    const jpg = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP" + "A".repeat(200) + "/9k=";
+    const post = async (title) => {
+      const up = await p.post("/api/owner/offer-photo", { card: tiny, full: tiny });
+      return p.post("/api/owner/offers", { title, category: "fashion", endsAt: Date.now() + 120 * 60000, items: [{ n: "Silk saree", a: 3000, p: 2100, ph: up.data.photo }, { n: "Cotton saree", a: 1000, p: 700 }] });
+    };
+    const send = async (id, n = 2, extra = {}) => {
+      for (let i = 0; i < n; i++) { const s0 = await p.post(`/api/owner/ig/offer/${id}/slide`, { index: i, total: n, slide: jpg }); if (s0.status !== 200) return s0; }
+      return p.post(`/api/owner/ig/offer/${id}/done`, { lines: ["Silk saree ₹3,000 → ₹2,100 (30% off)", "Cotton saree ₹1,000 → ₹700 (30% off)"], ...extra });
+    };
+    assert.equal((await p.get("/api/owner/ig")).data.available, false, "switch off: the post screen shows no Instagram switch");
+    const r1 = await post("Silk sarees 30% off");
+    if (r1.status !== 200) return; // posting hours / plan rules of other tests: nothing to check here
+    assert.equal((await p.post(`/api/owner/ig/offer/${r1.data.id}/slide`, { index: 0, total: 1, slide: jpg })).status, 409, "switch off: nothing goes to Instagram");
+    assert.equal((await a.post("/api/admin/ig/settings", { on: true })).data.on, true);
+    const st = (await p.get("/api/owner/ig")).data;
+    assert.equal(st.available, true); assert.equal(st.page.username, "lastpick_bengaluru"); assert.equal(st.approve, true); assert.equal(st.postedToday, null);
+    // what the app draws: the offer as customers see it, with its photos
+    const item = (await p.get(`/api/owner/ig/offer/${r1.data.id}`)).data;
+    assert.equal(item.offer.title, "Silk sarees 30% off"); assert.equal(item.offer.items.length, 2); assert.equal(item.shop.name.length > 0, true);
+    assert.match(item.hero, /^data:image\/webp;base64,/); assert.match(item.itemPhotos[0], /^data:image\/webp/); assert.equal(item.itemPhotos[1], null);
+    assert.match(item.offer.when, /^⏰ (Today|Tomorrow)/);
+    // only JPEG pictures; only the shop's own offers
+    assert.equal((await p.post(`/api/owner/ig/offer/${r1.data.id}/slide`, { index: 0, total: 2, slide: tiny })).status, 400);
+    assert.equal((await p.post(`/api/owner/ig/offer/00000000-0000-0000-0000-000000000000/slide`, { index: 0, total: 2, slide: jpg })).status, 404);
+    assert.equal((await p.post(`/api/owner/ig/offer/${r1.data.id}/done`, {})).status, 409, "pictures first");
+    // no phone numbers in the item lines
+    for (let i = 0; i < 2; i++) assert.equal((await p.post(`/api/owner/ig/offer/${r1.data.id}/slide`, { index: i, total: 2, slide: jpg })).status, 200);
+    assert.equal((await p.post(`/api/owner/ig/offer/${r1.data.id}/done`, { lines: ["Call 98765 43210"] })).status, 400);
+    const d1 = await p.post(`/api/owner/ig/offer/${r1.data.id}/done`, { lines: ["Silk saree ₹3,000 → ₹2,100 (30% off)", "Cotton saree ₹1,000 → ₹700 (30% off)"] });
+    assert.equal(d1.status, 200, JSON.stringify(d1.data)); assert.equal(d1.data.status, "waiting", "Approve before posting ON: it waits");
+    assert.equal((await p.get("/api/owner/ig")).data.postedToday, "Silk sarees 30% off");
+    // one post a shop a day: the next offer stays in the app only
+    const r2 = await post("Second offer");
+    const two = await send(r2.data.id);
+    assert.equal(two.status, 409); assert.match(two.data.error, /one post a day/);
+    // the admin sees it with its pictures and the text the server wrote
+    const list = (await a.get("/api/admin/ig/posts")).data;
+    assert.equal(list.length, 1);
+    const it = list[0];
+    assert.equal(it.status, "waiting"); assert.equal(it.page.name, "LastPick Bengaluru"); assert.equal(it.title, "Silk sarees 30% off"); assert.equal(it.slides, 2);
+    assert.match(it.caption, /Silk sarees 30% off/); assert.match(it.caption, /@testshop/); assert.match(it.caption, /Verified partner/); assert.match(it.caption, /₹2,100/); assert.match(it.caption, /⏰/); assert.match(it.caption, /#LastPick/);
+    assert.match(it.caption, /Call this shop from the LastPick app/); assert.doesNotMatch(it.caption, /\+?91\s?9\d{4}/, "no phone number");
+    assert.equal((await a.get(`/api/admin/ig/posts/${it.id}/slides`)).data.slides.length, 2);
+    assert.equal((await mod.get("/api/admin/ig/posts")).data.length, 1, "the area in-charge of Karnataka sees this Bengaluru post");
+    await pool.query("UPDATE users SET regions = '{Kerala}' WHERE email = 'moderator@test.lastpick.in'");
+    assert.equal((await mod.get("/api/admin/ig/posts")).data.length, 0, "another area's in-charge doesn't");
+    await pool.query("UPDATE users SET regions = '{Karnataka}' WHERE email = 'moderator@test.lastpick.in'");
+    assert.equal((await a.post(`/api/admin/ig/posts/${it.id}/approve`, { caption: "Call 98765 43210 now" })).status, 400);
+    const ok = await a.post(`/api/admin/ig/posts/${it.id}/approve`, {});
+    assert.equal(ok.status, 200, JSON.stringify(ok.data)); assert.equal(ok.data.kind, "carousel");
+    assert.equal((await a.post(`/api/admin/ig/posts/${it.id}/approve`, {})).status, 409, "approved once");
+    const done = await waitFor(async () => (await a.get("/api/admin/ig/posts?status=posted")).data.find((x) => x.id === it.id), "posted");
+    assert.match(done.permalink, /^https:\/\/www\.instagram\.com\/p\//);
+    // a carousel: two pictures, then the carousel, then publish
+    const kids = calls.filter((c) => c.path === "/v23.0/17841400000000001/media" && c.p.is_carousel_item === "true");
+    assert.equal(kids.length, 2); assert.match(kids[0].p.image_url, /^http:\/\/media\.test\/.*ig%2F/);
+    const parent = calls.find((c) => c.path === "/v23.0/17841400000000001/media" && c.p.media_type === "CAROUSEL");
+    assert.equal(parent.p.children, "cont1,cont2"); assert.match(parent.p.caption, /Silk sarees 30% off/);
+    assert.ok(calls.some((c) => c.path === "/v23.0/17841400000000001/media_publish" && c.p.creation_id === "cont3"));
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM stored_files WHERE key LIKE 'ig/%'")).rows[0].n, 0, "the pictures are deleted once Instagram has them");
+
+    // Approve before posting OFF: a partner's post goes up by itself (next day: one a shop a day)
+    assert.equal((await a.patch(`/api/admin/ig/pages/${pg.data.id}`, { approve: false })).data.approve, false);
+    await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1");
+    const r3 = await post("Third offer");
+    const d3 = await send(r3.data.id, 1);
+    assert.equal(d3.status, 200, JSON.stringify(d3.data)); assert.equal(d3.data.status, "sending");
+    await waitFor(async () => (await a.get("/api/admin/ig/posts?status=posted")).data.find((x) => x.title === "Third offer"), "posted by itself");
+    assert.ok(calls.some((c) => c.path === "/v23.0/17841400000000001/media" && c.p.image_url && !c.p.is_carousel_item), "one picture: a single photo post");
+    // an offer that ends before its pictures finish uploading (or before the admin's OK) is dropped
+    await a.patch(`/api/admin/ig/pages/${pg.data.id}`, { approve: true });
+    await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1");
+    const r4 = await post("Fourth offer");
+    assert.equal((await send(r4.data.id)).data.status, "waiting");
+    await p.post(`/api/owner/offers/${r4.data.id}/end`);
+    assert.equal((await tidy()).expired, 1);
+    assert.equal((await a.get("/api/admin/ig/posts?status=expired")).data.length, 1);
+    // skip
+    await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1");
+    const r5 = await post("Fifth offer");
+    await send(r5.data.id);
+    const w5 = (await a.get("/api/admin/ig/posts")).data.find((x) => x.title === "Fifth offer");
+    assert.equal((await a.post(`/api/admin/ig/posts/${w5.id}/skip`)).data.status, "skipped");
+    // switch off again: the post screen hides its switch
+    await a.post("/api/admin/ig/settings", { on: false });
+    assert.equal((await p.get("/api/owner/ig")).data.available, false);
+  } finally { await pool.end(); ig.close(); }
 });

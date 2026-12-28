@@ -1,0 +1,42 @@
+// "Also post on LastPick Instagram" (Dec 2026): a switch on the partner's post screen, shown only when a LastPick
+// Instagram page covers the shop's town. On by default (remembered on the phone). After the offer is posted, the app
+// makes the pictures and sends them; the offer itself is posted exactly as before, whatever happens here.
+import { useEffect, useState } from "react";
+import { Toggle } from "../components.jsx";
+import { instagramStatus, shareToInstagram } from "../lib/igslides.js";
+
+const KEY = "lp-ig-share";
+const saved = () => { try { return localStorage.getItem(KEY) !== "off"; } catch { return true; } };
+
+export function useIgShare(category, editing) {
+  const [st, setSt] = useState(null);
+  const [on, setOnState] = useState(saved);
+  useEffect(() => {
+    if (editing) return;
+    let alive = true;
+    instagramStatus(category).then((s) => alive && setSt(s));
+    return () => { alive = false; };
+  }, [category, editing]);
+  const setOn = (v) => { setOnState(v); try { localStorage.setItem(KEY, v ? "on" : "off"); } catch { /* private mode */ } };
+  return { available: !!st?.available && !editing, page: st?.page || null, approve: !!st?.approve, postedToday: st?.postedToday || null, on, setOn };
+}
+
+export function IgShareSwitch({ ig }) {
+  if (!ig.available) return null;
+  const name = ig.page?.username ? `@${ig.page.username}` : ig.page?.name || "LastPick Instagram";
+  return (
+    <div style={{ margin: "0 0 12px" }}>
+      <Toggle on={ig.on && !ig.postedToday} onChange={ig.setOn} title="📷 Also post on LastPick Instagram"
+        sub={ig.postedToday ? `Your shop's Instagram post for today is done ("${ig.postedToday}"). This offer shows in the app as usual.`
+          : `Shown on ${name}, the same way customers see it in the app. One post a day per shop${ig.approve ? "; the LastPick team checks it first" : ""}.`} />
+    </div>
+  );
+}
+
+// after a successful post: quietly make and send the pictures; a short note when it's done
+export function shareAfterPost(ig, source, id, { config, toast }) {
+  if (!ig?.available || !ig.on || ig.postedToday || !id) return;
+  shareToInstagram(source, id, { config }).then((r) => {
+    if (r.ok) toast?.(r.status === "waiting" ? "📷 Sent to LastPick Instagram. It goes up once the team checks it." : "📷 Your offer is going up on LastPick Instagram");
+  });
+}
