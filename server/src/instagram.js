@@ -6,6 +6,7 @@
 // 3. a job publishes it with Meta's Instagram API: one picture, a carousel, or a reel for an uploaded MP4 clip.
 // One post per shop per page per day. Off until the super admin switches on "ig_autopost". Offers never change.
 import crypto from "node:crypto";
+import { Buffer } from "node:buffer";
 import { PRODUCTION } from "./config.js";
 import { many, one, q } from "./db.js";
 import { log } from "./log.js";

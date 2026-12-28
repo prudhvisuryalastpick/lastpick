@@ -5,6 +5,7 @@
 // 3. POST /api/owner/ig/:source/:id/slide    — each picture it made (JPEG, 1080 × 1350), one per request
 // 4. POST /api/owner/ig/:source/:id/done     — all pictures sent: it waits for an admin's OK, or goes up at once.
 // None of this changes the offer itself; if any step fails, the offer is live exactly as before.
+import { Buffer } from "node:buffer";
 import { needUser } from "../auth.js";
 import { one, q } from "../db.js";
 import { freeMode } from "../plans.js";
