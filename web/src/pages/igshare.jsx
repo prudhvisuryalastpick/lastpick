@@ -148,7 +148,7 @@ export function IgPicker({ onSent }) {
                 <div key={i} style={{ position: "relative", flex: "0 0 auto" }}>
                   <img src={e.img} alt={`Picture ${i + 1}`} style={{ width: 150, height: 188, objectFit: "cover", borderRadius: 10, display: "block" }} />
                   {e.video && <span style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", fontSize: 40, color: "#fff", textShadow: "0 2px 8px #000" }}>▶</span>}
-                  <span className="pill p-mute" style={{ position: "absolute", bottom: 6, left: 6, fontSize: 11 }}>{i + 1}/{made.entries.length}</span>
+                  <span style={{ position: "absolute", bottom: 6, left: 6, fontSize: 10, fontWeight: 700, lineHeight: "16px", padding: "0 6px", borderRadius: 8, background: "rgba(0,0,0,.55)", color: "#fff" }}>{i + 1}/{made.entries.length}</span>
                 </div>))}
             </div>
             {picked.length === 1 && offers.find((x) => x.id === picked[0])?.video && <div className="muted small" style={{ marginBottom: 8 }}>🎬 One video alone goes up as a Reel (more people see Reels).</div>}

@@ -36,7 +36,7 @@ const gpKeys = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const GP_ACCOUNT = JSON.stringify({ client_email: "lastpick@test.iam.gserviceaccount.com", private_key: gpKeys.privateKey.export({ type: "pkcs8", format: "pem" }) });
 const gpPurchases = new Map(), gpConsumed = [];
 const WA_ENV = { NO_GEOCODE: "1", RELEASE_TOKEN: "test-release-token", GOOGLE_PLAY_SERVICE_ACCOUNT: Buffer.from(GP_ACCOUNT).toString("base64"), GOOGLE_PLAY_API_BASE: `http://localhost:${GP_PORT}`, GOOGLE_OAUTH_URL: `http://localhost:${GP_PORT}/token`,
-  RAZORPAY_KEY_ID: "rzp_test_key", RAZORPAY_KEY_SECRET: RZ_SECRET, RAZORPAY_API_BASE: `http://localhost:${RZ_PORT}`, WA_LOGIN: "on", WA_PHONE_NUMBER_ID: "123456", WA_ACCESS_TOKEN: "test-token", WA_UPDATE_TEMPLATE: "lastpick_update", WA_API_BASE: `http://localhost:${WA_PORT}`, IG_API_BASE: `http://localhost:${IG_PORT}`, IG_FB_API_BASE: `http://localhost:${IG_PORT}/fb`, IG_TEST_MEDIA_BASE: "http://media.test" };
+  RAZORPAY_KEY_ID: "rzp_test_key", RAZORPAY_KEY_SECRET: RZ_SECRET, RAZORPAY_API_BASE: `http://localhost:${RZ_PORT}`, WA_LOGIN: "on", WA_PHONE_NUMBER_ID: "123456", WA_ACCESS_TOKEN: "test-token", WA_UPDATE_TEMPLATE: "lastpick_update", WA_API_BASE: `http://localhost:${WA_PORT}`, IG_API_BASE: `http://localhost:${IG_PORT}`, IG_FB_API_BASE: `http://localhost:${IG_PORT}/fb`, IG_TEST_MEDIA_BASE: "http://media.test", IG_WAIT_MS: "30" };
 
 async function sh(cmd, args, env = {}) {
   return new Promise((resolve, reject) => {
@@ -2255,7 +2255,7 @@ test("Instagram district pages: the partner app sends the pictures, one post a s
   // the Instagram jobs, run in their own process (this test process's database pool was closed by an earlier test)
   const job = async (name) => JSON.parse((await sh(process.execPath, ["--input-type=module", "-e",
     `import { ${name} } from './src/instagram.js'; import { closePools } from './src/db.js'; const r = await ${name}(); await closePools(); console.log(JSON.stringify(r));`],
-    { LOG_LEVEL: "error", IG_API_BASE: `http://localhost:${IG_PORT}`, IG_FB_API_BASE: `http://localhost:${IG_PORT}/fb`, IG_TEST_MEDIA_BASE: "http://media.test" })).trim().split("\n").pop());
+    { LOG_LEVEL: "error", IG_API_BASE: `http://localhost:${IG_PORT}`, IG_FB_API_BASE: `http://localhost:${IG_PORT}/fb`, IG_TEST_MEDIA_BASE: "http://media.test", IG_WAIT_MS: "30" })).trim().split("\n").pop());
   const tidy = () => job("tidyPosts");
   try {
     const a = client("admin"); await a.login("admin@test.lastpick.in");

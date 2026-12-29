@@ -25,6 +25,19 @@ export const IG_VERSION = env.IG_API_VERSION || "v23.0";
 export const IG_DAILY_MAX = 95; // Meta allows 100 API posts per page in 24 hours; a small margin for retries
 export const IG_SLIDES_MAX = 10; // Instagram carousels hold up to 10 pictures
 const REEL_CHECKS = 40; // a reel is checked every 30 s while Instagram processes it: up to 20 minutes
+// Background jobs run every 5 minutes, so a video used to wait 5 minutes per check. Each run now looks a few
+// times, 10 s apart (30 s in all: the other jobs of the run wait meanwhile), before handing over to the next run (Dec 2026).
+const IN_RUN_LOOKS = 4, IN_RUN_GAP_MS = Number(env.IG_WAIT_MS ?? 10000);
+const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+async function statusOf(id, fields, token, done) {
+  let st;
+  for (let i = 0; i < IN_RUN_LOOKS; i++) {
+    st = await igCall("GET", `/${id}`, { fields }, token);
+    if (done(st) || i === IN_RUN_LOOKS - 1) return st;
+    await pause(IN_RUN_GAP_MS);
+  }
+  return st;
+}
 
 export const igAutopostOn = async () => (await getSetting("ig_autopost", false)) === true;
 
@@ -265,7 +278,7 @@ export async function publishPost(postId) {
         }
         if (p.slide_refs.some((r) => String(r).startsWith("vd:"))) {
           for (const k of kids) {
-            const ks = await igCall("GET", `/${k}`, { fields: "status_code" }, token);
+            const ks = await statusOf(k, "status_code", token, (x) => !x.status_code || x.status_code !== "IN_PROGRESS");
             if (ks.status_code === "ERROR" || ks.status_code === "EXPIRED") { await setPost(p.id, { status: "failed", error: "Instagram couldn't use one of the videos" }); return { failed: true }; }
             if (ks.status_code && ks.status_code !== "FINISHED") {
               if (p.tries + 1 >= REEL_CHECKS) { await setPost(p.id, { status: "failed", error: "Instagram took too long to process the video" }); return { failed: true }; }
@@ -283,7 +296,7 @@ export async function publishPost(postId) {
       p.container_id = c.id; p.tries = 0;
     }
     // pictures are usually ready at once; reels take a while to process
-    const st = await igCall("GET", `/${p.container_id}`, { fields: "status_code,status" }, token);
+    const st = await statusOf(p.container_id, "status_code,status", token, (x) => x.status_code !== "IN_PROGRESS" && (x.status_code || p.kind !== "reel"));
     if (st.status_code === "IN_PROGRESS" || (!st.status_code && p.kind === "reel")) {
       if (p.tries + 1 >= REEL_CHECKS) { await setPost(p.id, { status: "failed", error: "Instagram took too long to process the video" }); return { failed: true }; }
       await setPost(p.id, { tries: p.tries + 1 });

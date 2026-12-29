@@ -304,7 +304,8 @@ export async function groupSlides(list, config) {
   const many = list.length > 1;
   for (const d of list) {
     const o = d.offer, id = o.id, items = o.items || [];
-    lines[id] = itemLines(o).map((l) => (many ? l.replace(" (swipe to see)", "") : l));
+    // a video offer says so (its line was "📷 Photo: prices are on the photo")
+    lines[id] = d.video?.reel ? ["🎬 Video: prices are in the video"] : itemLines(o).map((l) => (many ? l.replace(" (swipe to see)", "") : l));
     const photos = (d.itemPhotos || []).map((src, i) => (src ? { src, it: items[i] } : null)).filter(Boolean);
     const poster = photos[0]?.src || d.hero;
     if (d.video?.reel) {
