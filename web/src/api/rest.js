@@ -302,6 +302,11 @@ export const api = {
   async ownerIgPosts() { return get("/api/owner/ig/posts"); },
   async ownerIgItem(source, id) { return get(`/api/owner/ig/${enc(source)}/${enc(id)}`); },
   async ownerIgSlide(source, id, index, total, slide) { return call("POST", `/api/owner/ig/${enc(source)}/${enc(id)}/slide`, { index, total, slide }, { quiet: true }); },
+  async ownerIgPicker() { return get("/api/owner/ig/picker"); },
+  async ownerIgGroup(ids, total) { return call("POST", "/api/owner/ig/group", { ids, total }); },
+  async ownerIgGroupSlide(id, index, body) { return call("POST", `/api/owner/ig/group/${enc(id)}/slide`, { index, ...body }, { quiet: true }); },
+  async ownerIgGroupDone(id, offers) { return call("POST", `/api/owner/ig/group/${enc(id)}/done`, { offers }, { quiet: true }); },
+  async adminIgDrop(id, itemId, reason) { return call("POST", `/api/admin/ig/posts/${enc(id)}/drop`, { itemId, reason }); },
   async ownerIgDone(source, id, extra = {}) { return call("POST", `/api/owner/ig/${enc(source)}/${enc(id)}/done`, extra, { quiet: true }); },
   async createOffer(o) { const r = await post("/api/owner/offers", o); clearCache(); return r; },
   // edit a live offer (or a repeat offer waiting for its next day): same fields as posting; doesn't use a post

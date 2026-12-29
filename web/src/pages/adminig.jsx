@@ -47,10 +47,27 @@ function IgWaiting({ toast, onChange }) {
 
 function IgPostCard({ p, toast, onDone }) {
   const [slides, setSlides] = useState(null);
+  const [videos, setVideos] = useState([]);
   const [i, setI] = useState(0);
   const [caption, setCaption] = useState(p.caption);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { let alive = true; api.adminIgSlides(p.id).then((r) => alive && setSlides(r.slides)).catch(() => alive && setSlides([])); return () => { alive = false; }; }, [p.id]);
+  const [items, setItems] = useState(p.items || []);
+  const [kind, setKind] = useState(p.kind);
+  const [title, setTitle] = useState(p.title);
+  const [round, setRound] = useState(0);
+  useEffect(() => { let alive = true; api.adminIgSlides(p.id).then((r) => { if (alive) { setSlides(r.slides); setVideos(r.videos || []); } }).catch(() => alive && setSlides([])); return () => { alive = false; }; }, [p.id, round]);
+  // a several-offers post: leave one offer out (the partner sees why on that offer); the post text is written again
+  const [dropping, setDropping] = useState(null);
+  const [dropReason, setDropReason] = useState("");
+  const drop = async () => {
+    setBusy(true);
+    try {
+      const r = await api.adminIgDrop(p.id, dropping.id, dropReason);
+      if (r.empty || r.status === "rejected") { toast("Nothing left in this post: rejected. The partner sees the reason."); onDone(); return; }
+      setItems(r.items); setCaption(r.caption); setKind(r.kind); setTitle(r.title); setI(0); setSlides(null); setRound((x) => x + 1); setDropping(null); setDropReason("");
+      toast(`"${dropping.title}" left out. The partner sees the reason on that offer.`);
+    } catch (e) { toast(errText(e)); } finally { setBusy(false); }
+  };
   const approve = async () => {
     setBusy(true);
     try { await api.adminIgApprove(p.id, caption); toast(`Sending to ${p.page.name}…`); onDone(); }
@@ -66,7 +83,8 @@ function IgPostCard({ p, toast, onDone }) {
     <div style={{ ...BOX, display: "flex", gap: 18, flexWrap: "wrap" }}>
       <div style={{ width: 240, flex: "none" }}>
         {!slides ? <div style={{ width: 240, height: 300, display: "grid", placeItems: "center" }}><Spinner /></div>
-          : n ? <img src={slides[Math.min(i, n - 1)]} alt={`Instagram picture ${i + 1} of ${n}`} style={{ width: 240, height: 300, borderRadius: 12, display: "block", objectFit: "cover" }} />
+          : n ? (videos.includes(Math.min(i, n - 1)) ? <video src={slides[Math.min(i, n - 1)]} controls muted playsInline style={{ width: 240, height: 300, borderRadius: 12, display: "block", objectFit: "cover", background: "#000" }} />
+            : <img src={slides[Math.min(i, n - 1)]} alt={`Instagram picture ${i + 1} of ${n}`} style={{ width: 240, height: 300, borderRadius: 12, display: "block", objectFit: "cover" }} />)
           : <div className="small muted" style={{ width: 240, height: 300, display: "grid", placeItems: "center", background: "#F1F4F4", borderRadius: 12 }}>No pictures</div>}
         {n > 1 && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 6 }}>
           <button type="button" className="btn ghost sm" disabled={i === 0} onClick={() => setI(i - 1)} aria-label="Previous picture">◀</button>
@@ -74,8 +92,26 @@ function IgPostCard({ p, toast, onDone }) {
           <button type="button" className="btn ghost sm" disabled={i >= n - 1} onClick={() => setI(i + 1)} aria-label="Next picture">▶</button></div>}
       </div>
       <div style={{ flex: 1, minWidth: 260 }}>
-        <div className="small muted">To <b>{p.page.name}</b>{p.page.username ? ` (@${p.page.username})` : ""} · {when(p.createdAt)} · {p.kind === "reel" ? "🎬 Reel" : p.kind === "carousel" ? `🖼️ ${n} pictures` : "🖼️ Photo"}</div>
-        <div style={{ margin: "4px 0 8px" }}><b>{p.title}</b> · {p.shop.name}, {[p.shop.area, p.shop.city].filter(Boolean).join(", ")}</div>
+        <div className="small muted">To <b>{p.page.name}</b>{p.page.username ? ` (@${p.page.username})` : ""} · {when(p.createdAt)} · {kind === "reel" ? "🎬 Reel" : kind === "carousel" ? `🖼️ ${n} pictures` : "🖼️ Photo"}</div>
+        <div style={{ margin: "4px 0 8px" }}><b>{title}</b> · {p.shop.name}, {[p.shop.area, p.shop.city].filter(Boolean).join(", ")}</div>
+        {items.length > 1 && <div style={{ margin: "0 0 10px" }}>
+          <div className="small muted" style={{ marginBottom: 4 }}>{items.filter((x) => !x.dropped).length} offers in this post (same date and time). Leave out any that isn't right:</div>
+          {items.map((x) => (
+            <div key={x.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "4px 0", opacity: x.dropped ? 0.5 : 1 }}>
+              <button type="button" className="chip small" disabled={!x.slides.length} onClick={() => setI(x.slides[0] ?? 0)} title="Show its picture">{x.video ? "🎬" : "🖼️"} {x.slides.length ? x.slides.map((k) => k + 1).join(", ") : "–"}</button>
+              <span className="small" style={{ flex: 1 }}>{x.title}{x.dropped && <span style={{ color: "#c92a2a" }}> · left out: {x.dropped}</span>}</span>
+              {!x.dropped && items.filter((y) => !y.dropped).length > 1 && <button type="button" className="btn ghost sm" disabled={busy} onClick={() => { setDropping(x); setDropReason(""); }}>Leave out…</button>}
+            </div>))}
+          {dropping && <div style={{ marginTop: 6, padding: 10, background: "#FFF5F5", borderRadius: 10 }}>
+            <div className="small" style={{ marginBottom: 6 }}>Leave out <b>{dropping.title}</b>. The rest still go up.</div>
+            <div className="adm-chips" style={{ margin: "0 0 6px" }}>{["Prices are not visible on the photo", "The photo is not clear", "The photo isn't of this offer", "Not suitable for Instagram"].map((r) => (
+              <button key={r} type="button" className={"chip small " + (dropReason === r ? "on" : "")} onClick={() => setDropReason(r)}>{r}</button>))}</div>
+            <input value={dropReason} onChange={(e) => setDropReason(e.target.value)} placeholder="Reason the partner will see" maxLength={200} style={{ width: "100%" }} />
+            <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
+              <button type="button" className="btn danger sm" disabled={busy || !dropReason.trim()} onClick={drop}>Leave it out</button>
+              <button type="button" className="btn ghost sm" disabled={busy} onClick={() => setDropping(null)}>Cancel</button></div>
+          </div>}
+        </div>}
         <label className="small muted" htmlFor={`cap-${p.id}`}>Post text (no phone numbers or e-mails)</label>
         <textarea id={`cap-${p.id}`} rows={8} value={caption} onChange={(e) => setCaption(e.target.value)} style={{ width: "100%", fontSize: 14 }} maxLength={2200} />
         <label className="small" style={{ display: "flex", gap: 8, alignItems: "center", margin: "6px 0" }}><input type="checkbox" checked={trusted} onChange={(e) => trust(e.target.checked)} /> Trusted shop: on pages with "Approve before posting" OFF, its posts go up without checking</label>

@@ -8,7 +8,7 @@ import { getSetting, setSetting } from "../settings.js";
 import { audit } from "../shared.js";
 import { fileUrl } from "../storage.js";
 import { bad, cityKey, denied, ms, needUuid, notFound, precondition, str } from "../util.js";
-import { IgError, dropSlides, igAutopostOn, igWhoAmI, sealToken } from "../instagram.js";
+import { IgError, dropItems, dropSlides, igAutopostOn, igWhoAmI, sealToken } from "../instagram.js";
 
 function staffOf(ctx) {
   const u = needUser(ctx);
@@ -38,6 +38,8 @@ const postOut = (r) => ({
   shop: { id: r.owner_id, name: r.shop || "", area: r.area || "", city: r.city || "", state: r.state || "", trusted: r.ig_trusted === true }, showing: !!r.showing,
   rejectReason: r.reject_reason || null, closing: r.closing || null, comments: (r.comments || []).length, needsRemoval: !!r.needs_removal && !r.removal_done_at,
   caption: r.caption || "", error: r.error || null, permalink: r.permalink || null,
+  // a several-offers post: each offer and its pictures (the team can leave one out before approving)
+  items: (r.items || []).map((x) => ({ id: x.id, title: x.title || "", category: x.category || "", video: !!x.video, slides: x.at || [], dropped: x.dropped || null, closing: x.closing || null })),
   createdAt: ms(r.created_at), approvedAt: r.approved_at ? ms(r.approved_at) : null, postedAt: r.posted_at ? ms(r.posted_at) : null,
 });
 
@@ -140,9 +142,16 @@ export function instagramAdminRoutes(r) {
     const me = staffOf(ctx);
     const x = await postRow(needUuid(ctx.params.id, "post"));
     if (!x || !me.canSee(x)) throw notFound("Post not found");
-    const out = [];
-    for (const ref of (x.slide_refs || []).filter(Boolean)) out.push(await fileUrl(ref, 3600));
-    return { slides: out.filter(Boolean) };
+    // a several-offers post can hold a partner's own video ("vd:…"): shown as a video
+    const out = [], videos = [];
+    for (const ref of (x.slide_refs || []).filter(Boolean)) {
+      const video = String(ref).startsWith("vd:");
+      const u0 = await fileUrl(video ? ref.slice(3) : ref, 3600);
+      if (!u0) continue;
+      if (video) videos.push(out.length);
+      out.push(u0);
+    }
+    return { slides: out, videos };
   });
 
   // approve a waiting post (the text can be corrected); a failed one can be sent again while its pictures are kept
@@ -185,6 +194,21 @@ export function instagramAdminRoutes(r) {
     await dropSlides(x.slide_refs);
     audit("ig_post_reject", me.id, { post: x.id, item: x.item_id, reason });
     return postOut(await postRow(x.id));
+  });
+
+  // leave one offer out of a waiting several-offers post, with the reason the partner sees on that offer
+  r.post("/api/admin/ig/posts/:id/drop", async (ctx) => {
+    const me = staffOf(ctx);
+    const x = await postRow(needUuid(ctx.params.id, "post"));
+    if (!x || !me.canSee(x)) throw notFound("Post not found");
+    if (x.status !== "waiting") throw precondition(`This post is already ${x.status}`);
+    const item = (x.items || []).find((i) => i.id === String(ctx.body?.itemId || ""));
+    if (!item || item.dropped) throw notFound("That offer isn't in this post");
+    const reason = str(ctx.body?.reason, 200).trim();
+    if (!reason) throw bad("Write the reason the partner will see");
+    const left = await dropItems(x, [item.id], reason);
+    audit("ig_post_drop", me.id, { post: x.id, item: item.id, reason });
+    return { ...postOut(await postRow(x.id)), empty: !left };
   });
 
   // a trusted shop posts by itself on pages with "Approve before posting" OFF (new shops always wait for the team)

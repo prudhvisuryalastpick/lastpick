@@ -44,6 +44,9 @@ const logo = () => (logoP ||= tryImg(`${import.meta.env?.BASE_URL || "/"}icon-cu
 async function badge(g, x, y, size) { const l = await logo(); g.save(); rr(g, x, y, size, size, size * 0.26); g.shadowColor = "rgba(0,0,0,.3)"; g.shadowBlur = 18; g.fillStyle = "#fff"; g.fill(); g.shadowBlur = 0; g.clip(); if (l) g.drawImage(l, x, y, size, size); g.restore(); }
 function footer(g, text) { g.fillStyle = C.deep; g.fillRect(0, H - 92, W, 92); g.fillStyle = "#fff"; g.font = font(800, 34); g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(fit(g, text, W - 60), W / 2, H - 45); g.textAlign = "left"; }
 
+// where to see more (Dec 2026): the app on Android, the website on iPhone
+const APP_LINE = "📲 LastPick app on Android · customer.lastpick.in on iPhone";
+
 // the item lines, as the customer app lists them (also sent to the server for the post text)
 export function itemLines(o) {
   const items = o.items || [];
@@ -128,7 +131,7 @@ async function offerSlide(d, config) {
   if (shop.rating) { g.font = font(800, 28); g.fillStyle = "#B45309"; g.fillText(`★ ${shop.rating.avg}`, 188 + nmW + 18, shopTop + 34); }
   g.fillStyle = C.ok; g.font = font(700, 28); g.fillText(fit(g, `✓ Verified partner${shop.city ? " · " + shop.city : ""}`, W - 300), 188, shopTop + 76);
   g.fillStyle = C.muted; g.font = font(500, 27); g.fillText(fit(g, `📍 ${[shop.area, shop.city].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(", ")}${shop.instagram ? "  ·  📷 Instagram" : ""}`, W - 300), 188, shopTop + 118);
-  footer(g, shop.phoneHidden && shop.instagram ? "💬 Message the shop on Instagram · customer.lastpick.in" : "📲 Prices, map & the shop's number: customer.lastpick.in");
+  footer(g, shop.phoneHidden && shop.instagram ? "💬 Message the shop on Instagram · customer.lastpick.in" : APP_LINE);
   return out(c);
 }
 
@@ -146,7 +149,7 @@ export async function photoSlide(src, caption, n, total) {
   pill(g, `${n} / ${total}`, W - 36, 50, { bg: "rgba(0,0,0,.55)", ink: "#fff", px: 28, h: 58, right: true });
   g.fillStyle = "rgba(0,0,0,.72)"; g.fillRect(0, H - 200, W, 108);
   g.fillStyle = "#fff"; g.font = font(800, 40); g.textBaseline = "middle"; g.fillText(fit(g, caption, W - 96), 48, H - 146);
-  footer(g, "📲 More local offers: customer.lastpick.in");
+  footer(g, APP_LINE);
   return out(c);
 }
 
@@ -184,7 +187,7 @@ export async function framedSlide(src, d, n, total) {
   const place = [shop.area, shop.city].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(", ");
   g.fillText(fit(g, `✓ ${shop.name} · Verified partner${shop.rating ? ` · ★ ${shop.rating.avg}` : ""}`, W - 80), 40, H - BOT + 82);
   g.fillStyle = C.muted; g.font = font(600, 28); g.fillText(fit(g, `📍 ${place}`, W - 80), 40, H - BOT + 122);
-  footer(g, shop.phoneHidden && shop.instagram ? "💬 Message the shop on Instagram · customer.lastpick.in" : "📲 Prices, map & the shop's number: customer.lastpick.in");
+  footer(g, shop.phoneHidden && shop.instagram ? "💬 Message the shop on Instagram · customer.lastpick.in" : APP_LINE);
   return out(c);
 }
 
@@ -261,6 +264,80 @@ export async function shareToInstagram(source, id, { config } = {}) {
     const r = await api.ownerIgDone(source, id, { lines, title, photoHash: hash });
     return { ok: true, status: r.status, reason: r.reason || "" };
   } catch (e) { return { ok: false, error: e?.message || "" }; }
+}
+
+// the last picture of a several-offers post: the shop, the time, and where to see more
+export async function shopSlide(shop, when, n) {
+  const [c, g] = canvas();
+  g.fillStyle = C.deep; g.fillRect(0, 0, W, H);
+  await badge(g, W / 2 - 90, 90, 180);
+  g.fillStyle = "#CDEDE6"; g.font = font(700, 40); g.textAlign = "center"; g.textBaseline = "top";
+  g.fillText(n > 1 ? `${n} offers today at` : "Today at", W / 2, 320);
+  g.fillStyle = "#fff"; g.font = font(800, 72);
+  let y = 380; for (const l of wrap(g, shop.name, W - 140, 2)) { g.fillText(l, W / 2, y); y += 84; }
+  g.fillStyle = "#7FE0B8"; g.font = font(700, 34);
+  const place = [shop.area, shop.city].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(", ");
+  g.fillText(fit(g, `✓ Verified partner${shop.rating ? ` · ★ ${shop.rating.avg}` : ""}${place ? ` · 📍 ${place}` : ""}`, W - 120), W / 2, y + 10); y += 80;
+  if (when) {
+    g.font = font(800, 36); const t = fit(g, when.replace(/^[⏰🔁]\s*/u, ""), W - 200), tw = g.measureText(t).width + 64;
+    rr(g, (W - tw) / 2, y, tw, 76, 38); g.fillStyle = "rgba(255,255,255,.14)"; g.fill(); g.fillStyle = "#fff"; g.textBaseline = "middle"; g.fillText(t, W / 2, y + 39); y += 120;
+  }
+  // where to see more: the box people read
+  const top = Math.max(y, 760);
+  rr(g, 60, top, W - 120, 420, 40); g.fillStyle = "#fff"; g.fill();
+  g.textBaseline = "top"; g.fillStyle = C.ink; g.font = font(800, 46); g.fillText("For more details", W / 2, top + 44);
+  g.textAlign = "left";
+  g.font = font(700, 36); g.fillStyle = C.ink; g.fillText("📱 Android", 120, top + 140);
+  g.font = font(600, 34); g.fillStyle = C.muted; g.fillText(fit(g, "Download the LastPick app on Google Play", W - 240), 120, top + 190);
+  g.font = font(700, 36); g.fillStyle = C.ink; g.fillText("🍏 iPhone", 120, top + 270);
+  g.font = font(800, 38); g.fillStyle = C.brand; g.fillText("customer.lastpick.in", 120, top + 320);
+  g.textAlign = "left";
+  return out(c);
+}
+
+// "Post on Instagram" in My offers (Dec 2026): the offers the partner picked (same timing) as one post.
+// One offer: its usual pictures (one video alone: a reel). Several: one picture (or the video) per offer, then the shop.
+// Returns the pictures in order: { img } or { video: offer id, img: its cover for the preview }.
+export async function groupSlides(list, config) {
+  const entries = [], at = {}, lines = {}, hashes = {};
+  const add = (id, e) => { (at[id] ||= []).push(entries.length); entries.push(e); };
+  const many = list.length > 1;
+  for (const d of list) {
+    const o = d.offer, id = o.id, items = o.items || [];
+    lines[id] = itemLines(o).map((l) => (many ? l.replace(" (swipe to see)", "") : l));
+    const photos = (d.itemPhotos || []).map((src, i) => (src ? { src, it: items[i] } : null)).filter(Boolean);
+    const poster = photos[0]?.src || d.hero;
+    if (d.video?.reel) {
+      const cover = poster ? await framedSlide(poster, d, 1, 1) : await offerSlide(d, config);
+      if (!many) add(id, { img: cover, cover: true });
+      add(id, { video: id, img: cover });
+      continue;
+    }
+    hashes[id] = await photoHash(d.hero || photos[0]?.src);
+    if (!many) { // one offer: as when it's sent right after posting
+      const one = isPhotoFirst(o) && photos.length;
+      if (one) for (let i = 0; i < photos.length && entries.length < 9; i++) { const f = await framedSlide(photos[i].src, d, i + 1, Math.min(photos.length, 9)); if (f) add(id, { img: f }); }
+      else add(id, { img: await offerSlide(d, config) });
+      continue;
+    }
+    const f = isPhotoFirst(o) && photos.length ? await framedSlide(photos[0].src, d, 1, 1) : null; // no "1 / 3" counter: Instagram shows its own dots
+    add(id, { img: f || await offerSlide(d, config) });
+  }
+  // last: one offer → its card (prices, time, shop); several → the shop and where to see more
+  entries.push({ img: many ? await shopSlide(list[0].shop, list[0].offer.when, list.length) : await offerSlide(list[0], config) });
+  return { entries, at, lines, hashes };
+}
+export async function loadForGroup(ids) { const out = []; for (const id of ids) out.push(await api.ownerIgItem("offer", id)); return out; }
+// send the pictures made by groupSlides; returns { status, reason }
+export async function sendGroup(ids, made) {
+  const g = await api.ownerIgGroup(ids, made.entries.length);
+  for (let i = 0; i < made.entries.length; i++) {
+    const e = made.entries[i];
+    await api.ownerIgGroupSlide(g.id, i, e.video ? { video: e.video } : { slide: e.img });
+  }
+  const offers = {};
+  for (const id of ids) offers[id] = { lines: made.lines[id] || [], at: made.at[id] || [], photoHash: made.hashes[id] || null };
+  return api.ownerIgGroupDone(g.id, offers);
 }
 
 // for the admin preview and tests: the pictures only

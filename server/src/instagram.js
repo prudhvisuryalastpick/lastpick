@@ -139,12 +139,14 @@ export function whenText(o, now = Date.now()) {
   const starts = o.startsAt && new Date(o.startsAt).getTime() > now;
   return `⏰ ${dayDate(o.endsAt)} · ${starts ? `${clock(o.startsAt)} – ${clock(o.endsAt)}` : `till ${clock(o.endsAt)}`}`;
 }
+// on every post (Dec 2026): where to see more. Android has the app; iPhone users use the website.
+export const DOWNLOAD_LINE = "📲 For more details, download the LastPick app on Android (Google Play) or open customer.lastpick.in on iPhone";
 export function captionFor(d) {
   const handle = handleOf(d.shop.instagram);
   const place = [d.shop.area, d.shop.city].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(", ");
   const items = (d.lines || []).slice(0, 8).map((x) => `• ${x}`);
   if ((d.lines || []).length > 8) items.push(`• +${d.lines.length - 8} more in the LastPick app`);
-  const contact = d.shop.phoneHidden && handle ? `💬 Message @${handle} on Instagram · more offers at customer.lastpick.in` : "📲 Prices, map and the shop's number: customer.lastpick.in";
+  const contact = d.shop.phoneHidden && handle ? `💬 Message @${handle} on Instagram\n${DOWNLOAD_LINE}` : DOWNLOAD_LINE;
   const out = [
     `✨ ${d.title}${d.festival ? ` · ${d.festival} offer` : ""}`,
     `🏪 ${d.shop.name}${handle ? ` (@${handle})` : ""} · Verified partner${d.shop.rating ? ` · ★ ${d.shop.rating.avg}` : ""}`,
@@ -157,13 +159,75 @@ export function captionFor(d) {
   ];
   return out.join("\n").slice(0, 2200);
 }
+// several offers of one shop with the same timing, in one post (one date and time, then each offer)
+const NUM = ["1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟"];
+export function captionGroup(meta, items) {
+  if (items.length === 1) return captionFor({ title: items[0].title, festival: null, shop: meta.shop, when: meta.when, lines: items[0].lines || [], categoryLabel: items[0].categoryLabel || meta.categoryLabel });
+  const handle = handleOf(meta.shop.instagram);
+  const place = [meta.shop.area, meta.shop.city].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(", ");
+  const list = [];
+  items.forEach((it, i) => {
+    list.push(`${NUM[i] || "•"} ${it.title}`);
+    for (const l of (it.lines || []).slice(0, 3)) list.push(`   • ${l}`);
+  });
+  const tags = [...new Set(items.map((x) => x.categoryLabel).filter(Boolean))].slice(0, 3).map((x) => `#${tag(x)}Offers`);
+  const out = [
+    `✨ ${items.length} offers at ${meta.shop.name}`,
+    `🏪 ${meta.shop.name}${handle ? ` (@${handle})` : ""} · Verified partner${meta.shop.rating ? ` · ★ ${meta.shop.rating.avg}` : ""}`,
+    ...(place ? [`📍 ${place}`] : []),
+    ...(meta.when ? [meta.when] : []),
+    "", ...list,
+    "", ...(meta.shop.phoneHidden && handle ? [`💬 Message @${handle} on Instagram`] : []), DOWNLOAD_LINE,
+    "ℹ️ Check it's still on in the LastPick app before you go.",
+    "", ["#LastPick", meta.shop.city ? `#${tag(meta.shop.city)}` : "", ...tags, "#LocalOffers", "#SupportLocal"].filter(Boolean).join(" "),
+  ];
+  return out.join("\n").slice(0, 2200);
+}
 
 // ---- publishing ----
 async function setPost(id, fields) {
   const keys = Object.keys(fields);
   await q(`UPDATE ig_posts SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(", ")} WHERE id = $1`, [id, ...keys.map((k) => fields[k])]);
 }
-export const dropSlides = async (refs) => { for (const r of refs || []) if (r) await deleteFile(r).catch(() => {}); };
+// (a "vd:" entry is the partner's own video inside a several-offers post: it stays theirs)
+export const dropSlides = async (refs) => { for (const r of refs || []) if (r && !String(r).startsWith("vd:")) await deleteFile(r).catch(() => {}); };
+export const liveItems = (p) => (p.items || []).filter((x) => !x.dropped);
+
+// take offers out of a several-offers post before it goes up (the team dropped one, or it ended / was stopped first):
+// their pictures go, the post text is written again. Returns the post's new state (or null when nothing is left).
+export async function dropItems(p, ids, reason) {
+  const items = (p.items || []).map((x) => (ids.includes(x.id) && !x.dropped ? { ...x, dropped: reason } : x));
+  const keep = new Set(), gone = [];
+  for (const x of items) for (const i of x.at || []) { if (x.dropped) gone.push(i); else keep.add(i); }
+  const slides = (p.slide_refs || []).filter((r, i) => !gone.includes(i) || keep.has(i));
+  const dropped = (p.slide_refs || []).filter((r, i) => gone.includes(i) && !keep.has(i));
+  // slide numbers move up
+  let n = 0; const map = {};
+  (p.slide_refs || []).forEach((r, i) => { if (!gone.includes(i) || keep.has(i)) map[i] = n++; });
+  const fixed = items.map((x) => (x.dropped ? x : { ...x, at: (x.at || []).map((i) => map[i]).filter((i) => i != null) }));
+  const left = fixed.filter((x) => !x.dropped);
+  await dropSlides(dropped);
+  if (!left.length) {
+    await q(`UPDATE ig_posts SET items = $2, slide_refs = '{}', status = 'rejected', reject_reason = $3 WHERE id = $1`, [p.id, JSON.stringify(fixed), reason]);
+    return null;
+  }
+  const caption = p.meta ? captionGroup(p.meta, left) : p.caption;
+  const kind = slides.length > 1 ? "carousel" : "photo";
+  const r = await one(`UPDATE ig_posts SET items = $2, slide_refs = $3, caption = $4, kind = $5, title = $6, item_id = $7, slides_expected = $8 WHERE id = $1 RETURNING *`,
+    [p.id, JSON.stringify(fixed), slides, caption, kind, left.length > 1 ? `${left.length} offers` : left[0].title, left[0].id, slides.length]);
+  return r;
+}
+// a several-offers post: is each offer still on? (all must have the same timing, so they normally end together)
+async function groupState(p) {
+  const left = liveItems(p), gone = [];
+  let startsAt = null;
+  for (const x of left) {
+    const st = await itemState("offer", x.id);
+    if (st.gone) gone.push(x.id);
+    else if (st.startsAt) startsAt = st.startsAt;
+  }
+  return { gone, all: gone.length === left.length, startsAt };
+}
 
 export async function publishPost(postId) {
   const p = await one(`SELECT x.*, g.ig_user_id, g.token_enc, g.active AS page_active FROM ig_posts x JOIN ig_pages g ON g.id = x.page_id WHERE x.id = $1`, [postId]);
@@ -173,8 +237,13 @@ export async function publishPost(postId) {
   try {
     if (!p.container_id) {
       // the offer must still be showing; a repeat or scheduled offer is posted when it goes live
-      const st = await itemState(p.source, p.item_id);
-      if (st.gone) { await setPost(p.id, { status: "expired", slide_refs: [], error: "The offer ended or was hidden before it was posted" }); await dropSlides(p.slide_refs); return { expired: true }; }
+      const st = (p.items || []).length ? await groupState(p) : await itemState(p.source, p.item_id);
+      if (st.gone === true || st.all) { await setPost(p.id, { status: "expired", slide_refs: [], error: "The offer ended or was hidden before it was posted" }); await dropSlides(p.slide_refs); return { expired: true }; }
+      if (st.gone?.length && !p.children) { // some offers of the post ended or were stopped before it went up: they're left out
+        const np = await dropItems(p, st.gone, "It ended before the post went up");
+        if (!np) return { expired: true };
+        Object.assign(p, np);
+      }
       if (st.startsAt) { await enqueue("ig_publish", { postId }, { delaySec: Math.ceil((st.startsAt - Date.now()) / 1000) + 60 }); return { waiting: "starts later" }; }
       const used = await one(`SELECT count(*)::int AS n FROM ig_posts WHERE page_id = $1 AND posted_at > now() - interval '24 hours'`, [p.page_id]);
       if (used.n >= IG_DAILY_MAX) { await setPost(p.id, { status: "failed", slide_refs: [], error: "This page reached Instagram's limit of 100 posts in 24 hours" }); await dropSlides(p.slide_refs); return { failed: true }; }
@@ -182,8 +251,30 @@ export async function publishPost(postId) {
       if (p.kind === "reel") {
         c = await igCall("POST", `/${p.ig_user_id}/media`, { media_type: "REELS", video_url: mediaLink(p.video_ref), cover_url: mediaLink(p.slide_refs[0]), caption: p.caption, share_to_feed: "true" }, token);
       } else if (p.slide_refs.length > 1) {
-        const kids = [];
-        for (const ref of p.slide_refs.slice(0, IG_SLIDES_MAX)) kids.push((await igCall("POST", `/${p.ig_user_id}/media`, { image_url: mediaLink(ref), is_carousel_item: "true" }, token)).id);
+        // a carousel: pictures, and in a several-offers post the partners' videos too (Instagram processes those first)
+        let kids = p.children;
+        if (!kids?.length) {
+          kids = [];
+          for (const ref of p.slide_refs.slice(0, IG_SLIDES_MAX)) {
+            const video = String(ref).startsWith("vd:");
+            kids.push((await igCall("POST", `/${p.ig_user_id}/media`, video ? { media_type: "VIDEO", video_url: mediaLink(ref.slice(3)), is_carousel_item: "true" }
+              : { image_url: mediaLink(ref), is_carousel_item: "true" }, token)).id);
+          }
+          await setPost(p.id, { children: kids, tries: 0 });
+          p.tries = 0;
+        }
+        if (p.slide_refs.some((r) => String(r).startsWith("vd:"))) {
+          for (const k of kids) {
+            const ks = await igCall("GET", `/${k}`, { fields: "status_code" }, token);
+            if (ks.status_code === "ERROR" || ks.status_code === "EXPIRED") { await setPost(p.id, { status: "failed", error: "Instagram couldn't use one of the videos" }); return { failed: true }; }
+            if (ks.status_code && ks.status_code !== "FINISHED") {
+              if (p.tries + 1 >= REEL_CHECKS) { await setPost(p.id, { status: "failed", error: "Instagram took too long to process the video" }); return { failed: true }; }
+              await setPost(p.id, { tries: p.tries + 1 });
+              await enqueue("ig_publish", { postId }, { delaySec: 30 });
+              return { processing: true };
+            }
+          }
+        }
         c = await igCall("POST", `/${p.ig_user_id}/media`, { media_type: "CAROUSEL", children: kids.join(","), caption: p.caption }, token);
       } else {
         c = await igCall("POST", `/${p.ig_user_id}/media`, { image_url: mediaLink(p.slide_refs[0]), caption: p.caption }, token);
@@ -226,11 +317,11 @@ export async function publishPost(postId) {
 // Every 5 minutes: posts whose offer ended (or was hidden) before they went up are dropped; uploads the Partner app
 // never finished (phone closed, no internet) are dropped after 2 hours. Their pictures are deleted.
 export async function tidyPosts() {
-  const rows = await many(`SELECT id, source, item_id, status, slide_refs, created_at FROM ig_posts WHERE status IN ('uploading', 'waiting')`);
+  const rows = await many(`SELECT id, source, item_id, status, slide_refs, items, created_at FROM ig_posts WHERE status IN ('uploading', 'waiting')`);
   let expired = 0;
   for (const r of rows) {
     const stale = r.status === "uploading" && new Date(r.created_at) < new Date(Date.now() - 2 * 3600000);
-    if (!stale && !(await itemState(r.source, r.item_id)).gone) continue;
+    if (!stale && !((r.items || []).length ? (await groupState(r)).all : (await itemState(r.source, r.item_id)).gone)) continue;
     await setPost(r.id, { status: "expired", slide_refs: [], error: stale ? "The pictures didn't finish uploading" : "The offer ended or was hidden before it was posted" });
     await dropSlides(r.slide_refs);
     expired++;
@@ -288,6 +379,14 @@ async function postComment(p, text) {
   }
 }
 
+// a several-offers post: what each offer says when it alone stops (the post gets one "ended" comment at the end)
+export const ITEM_TEXT = {
+  stopped: (t, at) => `⏹️ ${t}: the shop stopped this offer early, on ${when(at)}`,
+  removed: (t) => `❌ ${t} is no longer available`,
+  updated: (t, at) => `✏️ ${t}: updated on ${when(at)}. See the latest prices at customer.lastpick.in`,
+  allEnded: (at) => `✅ These offers ended on ${when(at)}. See today's offers at customer.lastpick.in`,
+};
+
 // how the offer looks now, to spot an edit after posting (a repeat offer's daily move doesn't count)
 export const OFFER_SIG_SQL = `md5(coalesce(o.title, '') || coalesce(o.items::text, '') || coalesce(o.daily_end_min::text, '') || CASE WHEN o.repeat_days > 1 THEN '' ELSE coalesce(o.ends_at::text, '') END)`;
 
@@ -310,6 +409,7 @@ export async function closingComments() {
      ORDER BY x.posted_at LIMIT 60`);
   let commented = 0;
   for (const p of rows) {
+    if ((p.items || []).length) { commented += await groupClosing(p); continue; }
     let closing = null, at = null;
     const shopGone = p.b_status && p.b_status !== "verified";
     if (p.source === "rental") {
@@ -338,6 +438,46 @@ export async function closingComments() {
     }
   }
   return { commented };
+}
+
+// one offer of a several-offers post: still on (maybe edited), or how it ended
+async function offerNow(id, plannedEnd, sig) {
+  const o = await one(`SELECT o.status, o.ends_at, ${OFFER_SIG_SQL} AS sig, b.status AS b_status FROM offers o LEFT JOIN businesses b ON b.id = o.owner_id WHERE o.id = $1`, [id]);
+  const a = o ? null : await one(`SELECT status, ends_at FROM offer_archive WHERE id = $1`, [id]);
+  const shopGone = o?.b_status && o.b_status !== "verified";
+  if (o && ["live", "scheduled"].includes(o.status) && new Date(o.ends_at) > new Date() && !shopGone) return { live: true, edited: !!(sig && o.sig && o.sig !== sig), sig: o.sig };
+  if (o?.status === "removed" || a?.status === "removed" || shopGone) return { closing: "removed" };
+  const now = Date.now(), planned = plannedEnd ? new Date(plannedEnd).getTime() : null;
+  const endAt = o ? Math.min(new Date(o.ends_at).getTime(), now) : a?.ends_at ? new Date(a.ends_at).getTime() : (planned || now);
+  if (planned && endAt < planned - 15 * 60000) return { closing: "stopped", at: new Date(endAt) };
+  return { closing: "ended", at: new Date(planned && planned < now ? planned : endAt) };
+}
+async function groupClosing(p) {
+  const items = p.items.map((x) => ({ ...x }));
+  const left = items.filter((x) => !x.dropped);
+  let n = 0, changed = false;
+  for (const x of left) {
+    if (x.closing) continue;
+    const st = await offerNow(x.id, p.planned_end, x.sig);
+    if (st.live) {
+      if (st.edited && await postComment(p, ITEM_TEXT.updated(x.title, new Date()))) { x.sig = st.sig; changed = true; n++; }
+      continue;
+    }
+    if (st.closing === "ended") { x.closing = "ended"; x.endedAt = st.at; changed = true; continue; } // said once for all, below
+    if (await postComment(p, st.closing === "removed" ? ITEM_TEXT.removed(x.title) : ITEM_TEXT.stopped(x.title, st.at))) { x.closing = st.closing; changed = true; n++; }
+  }
+  const done = left.every((x) => x.closing);
+  let closing = null;
+  if (done) {
+    const ended = left.filter((x) => x.closing === "ended");
+    if (ended.length) {
+      const at = ended.map((x) => new Date(x.endedAt).getTime()).sort((a, b) => b - a)[0];
+      if (await postComment(p, ended.length === left.length && left.length > 1 ? ITEM_TEXT.allEnded(at) : left.length === 1 ? CLOSING_TEXT.ended(at) : ITEM_TEXT.allEnded(at))) { closing = "ended"; n++; }
+    } else closing = left.every((x) => x.closing === "removed") ? "removed" : "stopped";
+  }
+  if (changed || closing) await q(`UPDATE ig_posts SET items = $2, closing = COALESCE($3, closing), needs_removal = needs_removal OR $4 WHERE id = $1`,
+    [p.id, JSON.stringify(items), closing, closing === "removed"]);
+  return n;
 }
 
 // Every 10 minutes: people's comments on our recent posts get one reply pointing to customer.lastpick.in

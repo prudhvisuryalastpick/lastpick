@@ -2353,7 +2353,7 @@ test("Instagram district pages: the partner app sends the pictures, one post a s
     assert.equal(fbKey.status, 200, JSON.stringify(fbKey.data)); assert.equal(fbKey.data.username, "lastpick_bengaluru"); assert.equal(fbKey.data.connected, true);
     // Approve before posting OFF: a trusted shop's post goes up by itself; a new shop still waits (next day: one a shop a day)
     assert.equal((await a.patch(`/api/admin/ig/pages/${pg.data.id}`, { approve: false })).data.approve, false);
-    await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1");
+    await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1000"); await pool.query("UPDATE ig_posts SET ig_day = ig_day + 999");
     const rU = await post("Untrusted shop offer");
     assert.equal((await send(rU.data.id, 1)).data.status, "waiting", "not trusted yet: the team checks it first");
     const wU = (await a.get("/api/admin/ig/posts")).data.find((x) => x.title === "Untrusted shop offer");
@@ -2371,30 +2371,30 @@ test("Instagram district pages: the partner app sends the pictures, one post a s
     assert.ok(calls.some((c) => c.fb && c.path === "/v23.0/17841400000000001/media" && c.p.image_url && !c.p.is_carousel_item), "one picture: a single photo post, through graph.facebook.com");
     // an offer that ends before its pictures finish uploading (or before the admin's OK) is dropped
     await a.patch(`/api/admin/ig/pages/${pg.data.id}`, { approve: true });
-    await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1");
+    await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1000"); await pool.query("UPDATE ig_posts SET ig_day = ig_day + 999");
     const r4 = await post("Fourth offer");
     assert.equal((await send(r4.data.id)).data.status, "waiting");
     await p.post(`/api/owner/offers/${r4.data.id}/end`);
     assert.equal((await tidy()).expired, 1);
     assert.equal((await a.get("/api/admin/ig/posts?status=expired")).data.length, 1);
     // skip
-    await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1");
+    await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1000"); await pool.query("UPDATE ig_posts SET ig_day = ig_day + 999");
     const r5 = await post("Fifth offer");
     await send(r5.data.id);
     const w5 = (await a.get("/api/admin/ig/posts")).data.find((x) => x.title === "Fifth offer");
     assert.equal((await a.post(`/api/admin/ig/posts/${w5.id}/skip`)).data.status, "skipped");
     // the same photo within 7 days isn't posted again (a small fingerprint of the picture)
-    await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1");
+    await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1000"); await pool.query("UPDATE ig_posts SET ig_day = ig_day + 999");
     await a.patch(`/api/admin/ig/pages/${pg.data.id}`, { approve: false }); // a trusted shop: goes up by itself
     const r6 = await post("Sixth offer");
     assert.equal((await send(r6.data.id, 1, { photoHash: "ffff0000ffff0000" })).data.status, "sending");
     await waitFor(async () => (await a.get("/api/admin/ig/posts?status=posted")).data.find((x) => x.title === "Sixth offer"), "sixth posted");
-    await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1");
+    await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1000"); await pool.query("UPDATE ig_posts SET ig_day = ig_day + 999");
     const r7 = await post("Seventh offer");
     const same = await send(r7.data.id, 1, { photoHash: "ffff0000ffff0001" });
     assert.equal(same.data.status, "skipped"); assert.match(same.data.reason, /Same photo/);
     // less than 30 minutes left: not posted on Instagram
-    await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1");
+    await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1000"); await pool.query("UPDATE ig_posts SET ig_day = ig_day + 999");
     await pool.query("UPDATE offers SET ends_at = now() + interval '20 minutes' WHERE id = $1", [r7.data.id]);
     await pool.query("DELETE FROM ig_posts WHERE item_id = $1", [r7.data.id]);
     const late = await p.post(`/api/owner/ig/offer/${r7.data.id}/slide`, { index: 0, total: 1, slide: jpg });
@@ -2433,6 +2433,78 @@ test("Instagram district pages: the partner app sends the pictures, one post a s
     keyBroken = false;
     const fixed = await a.patch(`/api/admin/ig/pages/${pg.data.id}`, { token: "EAAtestFacebookKey1234567890", accountId: "17841400000000001" });
     assert.equal(fixed.data.keyError, null);
+
+    // several offers in one post (Dec 2026): picked in My offers, only with the same timing; one post a shop a day
+    await a.patch(`/api/admin/ig/pages/${pg.data.id}`, { approve: true });
+    await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1000"); await pool.query("UPDATE ig_posts SET ig_day = ig_day + 999");
+    // (the earlier offers of this test count as yesterday's: a shop posts up to 10 a day)
+    await pool.query("UPDATE offers SET created_at = created_at - interval '1 day' WHERE owner_id = (SELECT id FROM users WHERE email = 'owner@test.lastpick.in')");
+    await pool.query("UPDATE offer_archive SET created_at = created_at - interval '1 day' WHERE owner_id = (SELECT id FROM users WHERE email = 'owner@test.lastpick.in')");
+    await pool.query("DELETE FROM rate_limits WHERE action IN ('offer', 'offerPhoto')"); // the whole test run posts as this one shop
+    const g1 = await post("Group sarees"), g2 = await post("Group kurtis"), g3 = await post("Group video"), g4 = await post("Later offer");
+    const sameEnd = new Date(Date.now() + 150 * 60000);
+    await pool.query("UPDATE offers SET ends_at = $2 WHERE id = ANY($1)", [[g1.data.id, g2.data.id, g3.data.id], sameEnd]);
+    await pool.query("UPDATE offers SET ends_at = $2 WHERE id = $1", [g4.data.id, new Date(sameEnd.getTime() + 60 * 60000)]);
+    await pool.query(`UPDATE offers SET items = '[{"n":"Video","po":true,"vd":{"k":"up","u":"r2:test/clip.mp4","s":10}}]' WHERE id = $1`, [g3.data.id]);
+    for (const g of [g1, g2, g3, g4]) assert.equal(g.status, 200, JSON.stringify(g.data));
+    const pick = (await p.get("/api/owner/ig/picker")).data;
+    assert.equal(pick.available, true); assert.equal(pick.postedToday, null); assert.equal(pick.max, 9);
+    const byId = Object.fromEntries(pick.offers.map((x) => [x.id, x]));
+    assert.equal(byId[g1.data.id].when, byId[g2.data.id].when, "same timing"); assert.notEqual(byId[g1.data.id].when, byId[g4.data.id].when);
+    assert.equal(byId[g3.data.id].video, true); assert.equal(byId[r1.data.id]?.why || "Already sent to Instagram", "Already sent to Instagram");
+    const mixed = await p.post("/api/owner/ig/group", { ids: [g1.data.id, g4.data.id], total: 3 });
+    assert.equal(mixed.status, 400); assert.match(mixed.data.error, /same date and time/);
+    const gp = await p.post("/api/owner/ig/group", { ids: [g1.data.id, g2.data.id, g3.data.id], total: 4 });
+    assert.equal(gp.status, 200, JSON.stringify(gp.data));
+    for (const [i, body] of [[0, { slide: jpg }], [1, { slide: jpg }], [2, { video: g3.data.id }], [3, { slide: jpg }]]) {
+      const s0 = await p.post(`/api/owner/ig/group/${gp.data.id}/slide`, { index: i, ...body }); assert.equal(s0.status, 200, JSON.stringify(s0.data));
+    }
+    const gd = await p.post(`/api/owner/ig/group/${gp.data.id}/done`, { offers: {
+      [g1.data.id]: { lines: ["📷 Photo: prices are on the photo"], at: [0], photoHash: "0123456789abcdef" },
+      [g2.data.id]: { lines: ["📷 Photo: prices are on the photo"], at: [1], photoHash: "fedcba9876543210" },
+      [g3.data.id]: { lines: ["🎬 Video: prices in the video"], at: [2] } } });
+    assert.equal(gd.status, 200, JSON.stringify(gd.data)); assert.equal(gd.data.status, "waiting");
+    assert.equal((await p.get("/api/owner/ig/picker")).data.postedToday, "3 offers", "one post a day per shop");
+    assert.equal((await p.post("/api/owner/ig/group", { ids: [g4.data.id], total: 2 })).status, 409, "one post a day per shop");
+    let gw = (await a.get("/api/admin/ig/posts")).data.find((x) => x.id === gp.data.id);
+    assert.equal(gw.items.length, 3); assert.equal(gw.slides, 4); assert.equal(gw.kind, "carousel");
+    assert.match(gw.caption, /^✨ 3 offers at /); assert.match(gw.caption, /1️⃣ Group sarees/); assert.match(gw.caption, /3️⃣ Group video/);
+    assert.match(gw.caption, /download the LastPick app on Android \(Google Play\) or open customer\.lastpick\.in on iPhone/);
+    // the team leaves one offer out (with a reason the partner sees); the post text is written again
+    assert.equal((await a.post(`/api/admin/ig/posts/${gp.data.id}/drop`, { itemId: g2.data.id })).status, 400, "a reason is needed");
+    gw = (await a.post(`/api/admin/ig/posts/${gp.data.id}/drop`, { itemId: g2.data.id, reason: "Prices aren't on the photo" })).data;
+    assert.equal(gw.slides, 3); assert.equal(gw.items.find((x) => x.id === g2.data.id).dropped, "Prices aren't on the photo");
+    assert.doesNotMatch(gw.caption, /Group kurtis/); assert.match(gw.caption, /2 offers at/);
+    const mine2 = (await p.get("/api/owner/ig/posts")).data;
+    assert.equal(mine2.find((x) => x.id === g2.data.id).reason, "Prices aren't on the photo");
+    assert.equal(mine2.find((x) => x.id === g1.data.id).together, 2);
+    assert.equal((await a.post(`/api/admin/ig/posts/${gp.data.id}/approve`, {})).status, 200);
+    await waitFor(async () => (await a.get("/api/admin/ig/posts?status=posted")).data.find((x) => x.id === gp.data.id), "the several-offers post is up");
+    const vkid = calls.find((c) => c.path === "/v23.0/17841400000000001/media" && c.p.media_type === "VIDEO" && c.p.is_carousel_item === "true");
+    assert.ok(vkid, "the video goes in the swipe post as a video"); assert.match(vkid.p.video_url, /clip\.mp4/);
+    const gparent = calls.filter((c) => c.path === "/v23.0/17841400000000001/media" && c.p.media_type === "CAROUSEL").pop();
+    assert.equal(gparent.p.children.split(",").length, 3);
+    assert.equal((await p.get("/api/owner/ig/picker")).data.offers.find((x) => x.id === g1.data.id).why, "Already sent to Instagram");
+    // one offer is stopped early: a comment names it; when the rest end, one comment for the post
+    const before = calls.length;
+    await p.post(`/api/owner/offers/${g1.data.id}/end`);
+    assert.equal((await job("closingComments")).commented, 1);
+    const newSaid = () => calls.slice(before).filter((c) => /\/comments$/.test(c.path) && c.method === "POST").map((c) => c.p.message);
+    assert.match(newSaid()[0], /^⏹️ Group sarees: the shop stopped this offer early/);
+    await pool.query("UPDATE offers SET ends_at = now() - interval '1 minute', status = 'ended' WHERE id = $1", [g3.data.id]);
+    await pool.query("UPDATE ig_posts SET planned_end = now() - interval '1 minute' WHERE id = $1", [gp.data.id]);
+    assert.equal((await job("closingComments")).commented, 1);
+    assert.match(newSaid()[1], /^✅ These offers ended on/);
+    assert.equal((await job("closingComments")).commented, 0, "said once");
+    // one video picked alone: a reel (its cover picture, then the shop card)
+    await pool.query("UPDATE ig_posts SET ig_day = ig_day - 1000"); await pool.query("UPDATE ig_posts SET ig_day = ig_day + 999");
+    const g5 = await post("Video alone");
+    await pool.query(`UPDATE offers SET items = '[{"n":"Video","po":true,"vd":{"k":"up","u":"r2:test/clip2.mp4","s":10}}]' WHERE id = $1`, [g5.data.id]);
+    const gr = await p.post("/api/owner/ig/group", { ids: [g5.data.id], total: 3 });
+    for (const [i, body] of [[0, { slide: jpg }], [1, { video: g5.data.id }], [2, { slide: jpg }]]) await p.post(`/api/owner/ig/group/${gr.data.id}/slide`, { index: i, ...body });
+    assert.equal((await p.post(`/api/owner/ig/group/${gr.data.id}/done`, { offers: { [g5.data.id]: { lines: ["🎬 Video"], at: [0, 1] } } })).data.status, "waiting");
+    const reelPost = (await a.get("/api/admin/ig/posts")).data.find((x) => x.id === gr.data.id);
+    assert.equal(reelPost.kind, "reel"); assert.equal(reelPost.slides, 2); assert.match(reelPost.caption, /^✨ Video alone/);
 
     // switch off again: the post screen hides its switch
     await a.post("/api/admin/ig/settings", { on: false });

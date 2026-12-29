@@ -7,7 +7,7 @@ import { POSTING_RULES, POSTING_RULES_VERSION, partnerTermsSections, partnerTerm
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/index.js";
 import { OwnerRentals } from "./rentals.jsx";
-import { IgOfferStatus, IgShareSwitch, shareAfterPost, useIgPosts, useIgShare } from "./igshare.jsx";
+import { IgOfferStatus, IgPicker, IgShareSwitch, shareAfterPost, useIgPosts, useIgShare } from "./igshare.jsx";
 import { ServedStates, BackButton, ShareCustomerApp, JoinedTicker, useLive, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, daysAfterToday, Spinner, TeamWillContact, Toggle, useNoPayApp, VegMark, isNonVeg } from "../components.jsx";
 import { INDIAN_STATES, SERVED_STATES, servedPincode, onePhotoPost, postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_MAX, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
 import { RatingBadge } from "./reviews.jsx";
@@ -393,7 +393,8 @@ export function OwnerOffers() {
   const [offers, setOffers] = useState(null);
   const [history, setHistory] = useState(null);
   const [tab, setTab] = useState("current");
-  const igPosts = useIgPosts(); // LastPick Instagram: each offer's post (Dec 2026)
+  const [igTick, setIgTick] = useState(0);
+  const igPosts = useIgPosts(igTick); // LastPick Instagram: each offer's post (Dec 2026)
   // "Post again": copy a past offer into today's post form. The partner checks it (prices, end time), sees the usual
   // check before posting, and posts; nothing goes live without that. Offers from the last days have every detail
   // (items with quantity, shop sale lines, bus routes, festival); older one-line records have names and prices.
@@ -440,7 +441,7 @@ export function OwnerOffers() {
           ))}
           
         </>
-      ) : !offers ? <Spinner /> : !offers.some((o) => isCurrent(o, now)) ? <Empty icon="🗂️" title="No live offers" action={<a className="btn main" href="#/owner/post">Post an offer</a>}>Ended offers are in History. Anything you need to move: rooms, seats, halls, slots, stock…</Empty>
+      ) : !offers ? <Spinner /> : <>{offers.some((o) => isCurrent(o, now)) && <IgPicker onSent={() => setIgTick((t) => t + 1)} />}{!offers.some((o) => isCurrent(o, now)) ? <Empty icon="🗂️" title="No live offers" action={<a className="btn main" href="#/owner/post">Post an offer</a>}>Ended offers are in History. Anything you need to move: rooms, seats, halls, slots, stock…</Empty>
         : offers.filter((o) => isCurrent(o, now)).map((o) => {
           const live = isCurrent(o, now);
           const label = o.status === "scheduled" ? "Scheduled" : live ? (o.visible === false ? "Waiting" : "Live") : o.status === "removed" ? "Removed" : "Ended";
@@ -463,7 +464,7 @@ export function OwnerOffers() {
               <span className={"pill " + (label === "Live" ? "p-ok" : label === "Waiting" ? "p-warn" : label === "Removed" ? "p-bad" : "p-mute")}>{label}</span>
             </div>
           );
-        })}
+        })}</>}
       {ending && (
         <Sheet onClose={() => setEnding(null)}>
           <h2 className="title" style={{ fontSize: 19 }}>{ending.category === "ads" ? "End your ad early?" : "End this offer?"}</h2>
