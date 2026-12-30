@@ -7,7 +7,6 @@ import { POSTING_RULES, POSTING_RULES_VERSION, partnerTermsSections, partnerTerm
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api/index.js";
 import { OwnerRentals } from "./rentals.jsx";
-import { IgOfferStatus, IgPicker, IgShareSwitch, shareAfterPost, useIgPosts, useIgShare } from "./igshare.jsx";
 import { ServedStates, BackButton, ShareCustomerApp, JoinedTicker, useLive, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, daysAfterToday, Spinner, TeamWillContact, Toggle, useNoPayApp, VegMark, isNonVeg } from "../components.jsx";
 import { INDIAN_STATES, SERVED_STATES, servedPincode, onePhotoPost, postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_MAX, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
 import { RatingBadge } from "./reviews.jsx";
@@ -393,8 +392,6 @@ export function OwnerOffers() {
   const [offers, setOffers] = useState(null);
   const [history, setHistory] = useState(null);
   const [tab, setTab] = useState("current");
-  const [igTick, setIgTick] = useState(0);
-  const igPosts = useIgPosts(igTick); // LastPick Instagram: each offer's post (Dec 2026)
   // "Post again": copy a past offer into today's post form. The partner checks it (prices, end time), sees the usual
   // check before posting, and posts; nothing goes live without that. Offers from the last days have every detail
   // (items with quantity, shop sale lines, bus routes, festival); older one-line records have names and prices.
@@ -441,7 +438,7 @@ export function OwnerOffers() {
           ))}
           
         </>
-      ) : !offers ? <Spinner /> : <>{offers.some((o) => isCurrent(o, now)) && <IgPicker onSent={() => setIgTick((t) => t + 1)} />}{!offers.some((o) => isCurrent(o, now)) ? <Empty icon="🗂️" title="No live offers" action={<a className="btn main" href="#/owner/post">Post an offer</a>}>Ended offers are in History. Anything you need to move: rooms, seats, halls, slots, stock…</Empty>
+      ) : !offers ? <Spinner /> : !offers.some((o) => isCurrent(o, now)) ? <Empty icon="🗂️" title="No live offers" action={<a className="btn main" href="#/owner/post">Post an offer</a>}>Ended offers are in History. Anything you need to move: rooms, seats, halls, slots, stock…</Empty>
         : offers.filter((o) => isCurrent(o, now)).map((o) => {
           const live = isCurrent(o, now);
           const label = o.status === "scheduled" ? "Scheduled" : live ? (o.visible === false ? "Waiting" : "Live") : o.status === "removed" ? "Removed" : "Ended";
@@ -453,7 +450,6 @@ export function OwnerOffers() {
                 <div className="muted small">{multiItem(o) || allPhoto(o) ? itemsSummary(o) : <>{rupee(o.price)} <s>{rupee(o.origPrice)}</s>{o.origPrice > o.price ? ` · ${Math.round((1 - o.price / o.origPrice) * 100)}% off` : ""}</>}</div>
                 <div className="small" style={{ fontWeight: 700, color: "var(--ink)", margin: "2px 0" }}>👀 Seen by {o.views || 0} customer{o.views === 1 ? "" : "s"}</div>
                 <div className="muted small">{o.repeat ? <span className="rptag">🔁 Day {o.repeat.day} of {o.repeat.days}<span className="rpdots" aria-hidden="true">{Array.from({ length: o.repeat.days }, (_, k) => <i key={k} className={k < o.repeat.day ? "on" : ""} />)}</span></span> : null}{o.status === "scheduled" ? `${o.repeat ? "Next day: goes live" : "Goes live"} at ${clockIST(o.startsAt)}${o.startsAt - Date.now() > 12 * 3600000 || new Date(o.startsAt + 19800000).getUTCDate() !== new Date(Date.now() + 19800000).getUTCDate() ? " tomorrow" : ""} · ends at ${clockIST(o.endsAt)}` : live ? `Offer ends in ${hoursText(o.endsAt - now)} (at ${clockIST(o.endsAt)})` : o.status === "removed" ? "Removed by LastPick for breaking the rules" : "Ended"}</div>
-                <IgOfferStatus post={igPosts[o.id]} />
                 {live && o.category === "bus" && o.items?.some((x) => x.d) && <SeatsEditor offer={o} />}
                 {live && (() => {
                   return <div className="gap" style={{ marginTop: 8, flexWrap: "wrap" }}><a className="chip" href={"#/offer/" + o.id}>View</a>
@@ -464,7 +460,7 @@ export function OwnerOffers() {
               <span className={"pill " + (label === "Live" ? "p-ok" : label === "Waiting" ? "p-warn" : label === "Removed" ? "p-bad" : "p-mute")}>{label}</span>
             </div>
           );
-        })}</>}
+        })}
       {ending && (
         <Sheet onClose={() => setEnding(null)}>
           <h2 className="title" style={{ fontSize: 19 }}>{ending.category === "ads" ? "End your ad early?" : "End this offer?"}</h2>
@@ -851,7 +847,6 @@ export function PostOffer() {
     origPrice: orig || 0, price, quantity: "", endsAt: isBus && !carList ? (lastBus || now + 3600000) : isAds && adEnd ? adEnd : endsAtOf(f.hours) - Date.now() + now, status: "live",
   };
 
-  const ig = useIgShare(f.category, !!editing); // "Also post on LastPick Instagram" (Dec 2026)
   // "Make offer live" first shows the offer to check (Edit or continue), then the posting rules; posting happens after "I understand, post my offer"
   const submit = () => { if (!problems.length) setCheckOpen(true); };
   const post = async () => {
@@ -878,8 +873,7 @@ export function PostOffer() {
         navigate("/owner/offers");
         return;
       }
-      const made = await api.createOffer(offer);
-      shareAfterPost(ig, "offer", made?.id, { config, toast });
+      await api.createOffer(offer);
       toast(isAds ? `Your ad is live till ${dateLabel(adEnd, true)} 🎉` : f.repeat > 1 ? `Your offer is live 🎉 It repeats for ${f.repeat} days` : "Your offer is live 🎉");
       navigate("/owner/offers");
     } catch (e) { setErr(errText(e)); setBusy(false); }
@@ -1066,8 +1060,7 @@ export function PostOffer() {
           : <PostsLeft left={postsLeft} perDay={perDay} allDay={runs24x7(allowed[0])} style={{ margin: "0 0 12px" }} />}
         {againRef.current && !editing && <div className="banner ok" style={{ margin: "0 0 12px" }}>🔁<span>Copied from a past offer. Check today's prices{f.category === "bus" ? ", times and seats" : " and the end time"}, then post.</span></div>}
         {!postingOpen && !editing && <div className="banner warn" style={{ margin: "0 0 12px" }}>{salonTuesday ? <>💇<span>Salons are closed on Tuesday. Please post again tomorrow.</span></> : <>🌙<span>Posting is closed now. Partners can post from 4 AM to 11 PM (India time). Post again at 4 AM.</span></>}</div>}
-        <IgShareSwitch ig={ig} />
-        <button className="btn main" disabled={busy || ig.loading || problems.length > 0 || (editing ? false : (isAds ? !adEnd || !!liveAd : postsLeft === 0) || !postingOpen)} onClick={submit}>{busy ? (editing ? "Saving…" : "Posting…") : editing ? "💾 Save changes" : job ? "📣 Post job opening" : "🚀 Make offer live"}</button>
+        <button className="btn main" disabled={busy || problems.length > 0 || (editing ? false : (isAds ? !adEnd || !!liveAd : postsLeft === 0) || !postingOpen)} onClick={submit}>{busy ? (editing ? "Saving…" : "Posting…") : editing ? "💾 Save changes" : job ? "📣 Post job opening" : "🚀 Make offer live"}</button>
         {problems.length > 0 && <div className="needs" role="status">⚠️ <span>To post, add {problems.join(", ")}.</span></div>}
         <div className="note">By posting, you confirm this offer is genuine and you will honour it. You are responsible for your offer; {APP_NAME} only connects you with customers.</div>
         {wiz && <button type="button" className="btn ghost" onClick={() => setSi(steps.indexOf(cur) - 1)}>◀ Back</button>}

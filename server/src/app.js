@@ -2,8 +2,6 @@
 import { createRouter } from "./http.js";
 import { accountRoutes } from "./routes/account.js";
 import { adminRoutes } from "./routes/admin.js";
-import { instagramAdminRoutes } from "./routes/instagram.js";
-import { instagramPartnerRoutes } from "./routes/igpartner.js";
 import { offerRoutes, offerViewRoutes } from "./routes/offers.js";
 import { partnerRoutes } from "./routes/partner.js";
 import { rentalCustomerRoutes, rentalOwnerRoutes } from "./routes/rentals.js";
@@ -23,8 +21,8 @@ export function buildRouter(service) {
   offerViewRoutes(router);
   reviewReadRoutes(router);
   if (has("customer")) { offerRoutes(router); reviewRoutes(router); bannerRoutes(router); rentalCustomerRoutes(router); }
-  if (has("partner")) { partnerRoutes(router); boostPartnerRoutes(router); rentalOwnerRoutes(router); instagramPartnerRoutes(router); }
-  if (has("admin")) { adminRoutes(router); revenueAdminRoutes(router); instagramAdminRoutes(router); }
+  if (has("partner")) { partnerRoutes(router); boostPartnerRoutes(router); rentalOwnerRoutes(router); }
+  if (has("admin")) { adminRoutes(router); revenueAdminRoutes(router); }
   if (has("customer") || has("partner")) paymentRoutes(router); // Razorpay: Customer Pass / Business Pro
   insightRoutes(router, { customer: has("customer"), partner: has("partner") });
   supportRoutes(router, { admin: has("admin") });

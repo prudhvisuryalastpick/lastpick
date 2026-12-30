@@ -12,7 +12,6 @@ import { cleanOrphanFiles, deleteUserFiles, offerPhotoInUse } from "./userfiles.
 import { deleteFile } from "./storage.js";
 import { sendEmail } from "./mail.js";
 import { getSetting } from "./settings.js";
-import { registerInstagramJobs } from "./instagram.js";
 
 // A repeating offer (up to 7 days, one post) whose day has ended goes on to its next day: scheduled, back live at its
 // daily start time ("start-scheduled" job), ending at the same time. The partner's "End now" ends it for good.
@@ -65,7 +64,6 @@ export async function dropOldOfferPhotos() {
 }
 
 export function registerJobs() {
-  registerInstagramJobs(); // Instagram district pages: off until the super admin switches it on (Dec 2026)
   // Every 5 minutes: database load (CPU, RAM, connections); e-mails the owner at 70% for 30 min or 85% for 10 min.
   schedule("load-watch", { every: 300000 }, async () => watchLoad());
   // Every 5 minutes: scheduled offers whose start time has come go live (those already past their end just end)

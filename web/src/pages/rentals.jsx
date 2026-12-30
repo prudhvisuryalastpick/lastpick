@@ -7,7 +7,6 @@ import { IS_NATIVE, RENTALS, rentUnit } from "../lib/config.js";
 import { errText, rupee } from "../lib/format.js";
 import { Icon } from "../lib/icons.jsx";
 import { navigate, useApp } from "../state.jsx";
-import { IgShareSwitch, shareAfterPost, useIgShare } from "./igshare.jsx";
 
 const day = (t) => (t ? new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }) : "");
 const daysLeft = (t) => Math.max(0, Math.ceil((t - Date.now()) / 86400000));
@@ -67,7 +66,6 @@ export function RentalForm({ id }) {
   const [saving, setSaving] = useState(false);
   const [up, setUp] = useState(""); // upload status text
   const [days, setDays] = useState(30);
-  const ig = useIgShare("rentals", false); // "Also post on LastPick Instagram" (Dec 2026)
   useEffect(() => { if (id) api.myRental(id).then((x) => setL({ ...x, photos: x.photos || [], video: x.video || null }), (e) => setErr(errText(e))); }, [id]);
   if (!l) return err ? <div className="pad"><div className="error">{err}</div></div> : <Spinner />;
   const home = l.kind === "home";
@@ -111,7 +109,6 @@ export function RentalForm({ id }) {
       const lid = await save();
       if (!l.photos.length) throw new Error("Add at least one photo.");
       const pub = await api.publishRental(lid, days);
-      if (pub?.live && l.status !== "live") shareAfterPost(ig, "rental", lid, { toast }); // a new listing (not a renewal)
       toast("Your listing is live");
       navigate("/owner/rentals");
     } catch (e) { setErr(errText(e)); }
@@ -185,10 +182,9 @@ export function RentalForm({ id }) {
           return <div className="fld"><label>Listing live</label><div className="locked-field" aria-label="Listing dates (locked)"><span>📅 {live && l.endsAt > Date.now() ? "Till " + day(l.endsAt) + " → " : day(from) + " → "}{day(to)}, 11:59 PM</span><span aria-hidden="true">🔒</span></div>
             <span className="hint">Ends early if you mark it Rented out.</span></div>;
         })()}
-        {l.status !== "live" && <IgShareSwitch ig={ig} />}
         <div className="gap">
           {l.id && <button type="button" className="btn ghost" disabled={busy} onClick={saveOnly}>{saving ? "Saving…" : "Save"}</button>}
-          <button type="button" className="btn main" disabled={busy || (!live && ig.loading)} onClick={post}>{saving ? "Posting…" : freeMode ? (live ? "Renew" : "Post listing") : live ? `Renew · ${rupee(pack.price)}` : `Post listing · ${rupee(pack.price)}`}</button>
+          <button type="button" className="btn main" disabled={busy} onClick={post}>{saving ? "Posting…" : freeMode ? (live ? "Renew" : "Post listing") : live ? `Renew · ${rupee(pack.price)}` : `Post listing · ${rupee(pack.price)}`}</button>
         </div>
         </>}
       </div>

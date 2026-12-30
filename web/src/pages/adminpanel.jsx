@@ -12,7 +12,6 @@ import { AdminComplaints, AdminReports, AdminUsers, Reveal } from "./account.jsx
 import { AdminSupport } from "./impact.jsx";
 import { AdminRevenue } from "./revenue.jsx";
 import { DEFAULT_OFFER_LISTS, SALE_CATEGORIES, useOfferLists } from "../lib/offerlists.js";
-import { AdminInstagram } from "./adminig.jsx";
 
 const NOFILTER = { state: "", city: "", pincode: "", category: "", q: "" };
 
@@ -26,15 +25,13 @@ function AdminPanel() {
   const [f, setF] = useState(NOFILTER);
   const [pendingCount, setPendingCount] = useState(null);
   const [changeCount, setChangeCount] = useState(null);
-  const [igCount, setIgCount] = useState(null);
   useLive(() => {
     api.adminStats().then((d) => setPendingCount(d.totals?.pending ?? null)).catch(() => {});
     api.adminChangeRequests("open").then((l) => setChangeCount(l.length)).catch(() => {});
-    api.adminIgCount().then((d) => setIgCount(d.waiting || null)).catch(() => {});
   });
   if (!isStaff) return <Empty icon="⛔" title="Admins only">Your account doesn't have admin access.</Empty>;
   const tabs = [
-    ["overview", "Overview"], ["partners", "Partners", pendingCount || ""], ["offers", "Offers"], ["instagram", "Instagram", igCount || ""], ["changes", "Change requests", changeCount || ""], ["areas", "Areas"],
+    ["overview", "Overview"], ["partners", "Partners", pendingCount || ""], ["offers", "Offers"], ["changes", "Change requests", changeCount || ""], ["areas", "Areas"],
     ["reports", "Reports"], ["support", "Support"],
     ...(isAdmin ? [["complaints", "Complaints"], ["customers", "Customers"], ["banners", "Banners and boosts"], ["lists", "Offer lists"], ["plans", "Plans"], ["settings", "Settings"]] : []),
   ];
@@ -56,7 +53,6 @@ function AdminPanel() {
         {tab === "overview" && <Overview f={f} toast={toast} pickPincode={pickPincode} />}
         {tab === "partners" && <Partners f={f} toast={toast} isAdmin={isAdmin} />}
         {tab === "offers" && <AdminOffers f={f} toast={toast} />}
-        {tab === "instagram" && <AdminInstagram toast={toast} isAdmin={isAdmin} />}
         {tab === "changes" && <ChangeRequests toast={toast} isAdmin={isAdmin} onCount={setChangeCount} />}
         {tab === "areas" && <Areas f={f} toast={toast} pickPincode={pickPincode} />}
         {tab === "reports" && <AdminReports toast={toast} />}
