@@ -9,6 +9,7 @@ import { api } from "../api/index.js";
 import { OwnerRentals } from "./rentals.jsx";
 import { ServedStates, BackButton, ShareCustomerApp, JoinedTicker, useLive, useStats, TicketHint, Empty, NeedLogin, OfferCard, OfferImage, AllDayNote, PlanBar, PlanCard, Sheet, daysAfterToday, Spinner, TeamWillContact, Toggle, useNoPayApp, VegMark, isNonVeg } from "../components.jsx";
 import { INDIAN_STATES, SERVED_STATES, servedPincode, onePhotoPost, postsPerDayFor, ADS_POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_MAX, BUS_POSTS_PER_DAY, HOURS, fixTitlePercent, runs24x7, APP_NAME, CATEGORIES, LEGAL, SUPPORT_EMAIL, CONSENT_VERSION, DURATIONS, EMOJIS, IS_NATIVE, IS_OWNER_APP, MAJOR_CITIES, MAX_CATEGORIES, PLANS, POSTS_PER_DAY, RETENTION, categoryOf, itemOptions } from "../lib/config.js";
+import { OTHER_TOWN, TOWNS } from "../lib/districts.js";
 import { RatingBadge } from "./reviews.jsx";
 import { Icon } from "../lib/icons.jsx";
 import { makeOfferPhoto, sizeText } from "../lib/image.js";
@@ -1886,6 +1887,8 @@ function BusinessForm({ first = false }) {
   }));
   const [busy, setBusy] = useState(false);
   const [termsDoc, setTermsDoc] = useState(null); // the agreement text shown (scrolled = read to the end)
+  // 31 Dec 2026: Town / city drop-down; a town not in the list is typed ("Other town")
+  const [otherTown, setOtherTown] = useState(() => !!business?.city && !TOWNS.some((t) => t.city.toLowerCase() === business.city.trim().toLowerCase()));
   // 31 Dec 2026: address in parts (an older one-line address starts in the first box)
   const [addr, setAddr] = useState({ door: business?.address || "", street: "", landmark: "" });
   const setAddrPart = (k, v) => setAddr((x) => {
@@ -1918,7 +1921,7 @@ function BusinessForm({ first = false }) {
       if (!r) { setAreas([]); setPinState("unknown"); return; }
       setAreas(r.areas);
       setPinStateName(r.state || "");
-      setF((p) => ({ ...p, state: p.state || r.state || "", city: keep.city || r.city || p.city,
+      setF((p) => ({ ...p, state: p.state || r.state || "", city: keep.city || p.city || r.city || "",
         area: "" })); // no Area: a pincode's post office names can be far from the shop
       setPinState("found");
     } catch { setPinState("offline"); }
@@ -1978,28 +1981,39 @@ function BusinessForm({ first = false }) {
         <div className="fld"><label>Shop / door no. and building</label><input maxLength={60} value={addr.door} onChange={(e) => setAddrPart("door", e.target.value)} placeholder="e.g. Shop 12, Sai Complex" /></div>
         <div className="fld"><label>Street and area</label><input maxLength={60} value={addr.street} onChange={(e) => setAddrPart("street", e.target.value)} placeholder="e.g. Main Road, Ameerpet" /></div>
         <div className="fld"><label>Landmark <span className="muted">(optional)</span></label><input maxLength={40} value={addr.landmark} onChange={(e) => setAddrPart("landmark", e.target.value)} placeholder="e.g. Opp. Metro station" /></div>
-        {pinEditable && <div className="fld"><label>State</label>
-          <select value={f.state} onChange={(e) => set("state", e.target.value)} aria-label="State">
-            <option value="">Choose your state</option>
-            {[...SERVED_STATES, ...INDIAN_STATES.filter((x) => !SERVED_STATES.includes(x))].map((st) => <option key={st} value={st} disabled={!SERVED_STATES.includes(st)}>{st}{SERVED_STATES.includes(st) ? "" : " (coming soon)"}</option>)}
-          </select>
-          <ServedStates compact /></div>}
+        {/* 31 Dec 2026: Town / city from a drop-down (Andhra Pradesh and Telangana apart), then pincode, then state at the end */}
+        <div className="fld"><label>Town / city</label>
+          {placeLocked
+            ? <input value={f.city} readOnly style={{ background: "var(--soft)" }} />
+            : <>
+              <select value={otherTown ? OTHER_TOWN : (TOWNS.find((t) => t.city.toLowerCase() === f.city.trim().toLowerCase())?.city || "")} aria-label="Town or city"
+                onChange={(e) => { const v = e.target.value; if (v === OTHER_TOWN) { setOtherTown(true); setF((x) => ({ ...x, city: "" })); return; }
+                  setOtherTown(false); const t = TOWNS.find((x) => x.city === v); setF((x) => ({ ...x, city: v, ...(t ? { state: t.state } : {}) })); }}>
+                <option value="">Choose your town</option>
+                {SERVED_STATES.map((st) => <optgroup key={st} label={st}>{TOWNS.filter((t) => t.state === st).map((t) => <option key={t.city} value={t.city}>{t.label}</option>)}</optgroup>)}
+                <option value={OTHER_TOWN}>Other town (type it)</option>
+              </select>
+              {otherTown && <input style={{ marginTop: 8 }} maxLength={60} value={f.city} onChange={(e) => set("city", e.target.value)} placeholder="Type your town, e.g. Adoni" autoFocus />}
+            </>}</div>
         <div className="fld"><label>Shop pincode</label>
           {pinEditable
             ? <input inputMode="numeric" maxLength={6} value={f.pincode} placeholder="6-digit pincode of your shop"
                 onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 6); setF((x) => ({ ...x, pincode: v, lat: null, lng: null, area: "" })); setSpot(null); if (v.length === 6) fillFromPincode(v); else { setAreas([]); setPinState(""); } }} />
             : <input inputMode="numeric" value={f.pincode} readOnly style={{ background: "var(--soft)" }} />}
-          <span className="hint">{pinState === "looking" ? "Finding your area…"
+          <span className="hint">{pinState === "looking" ? "Checking the pincode…"
             : pinEditable && pinState === "unknown" ? "We couldn't find this pincode. Please check the 6 digits."
             : pinEditable && pinState === "found" && !pinMatchesState ? `⚠️ This pincode is in ${pinStateName || "another state"}. Pick a pincode in ${f.state || "Andhra Pradesh or Telangana"}.`
-            : pinEditable && pinState === "found" ? `✓ ${[f.city, pinStateName || f.state].filter(Boolean).join(", ")}`
-            : pinEditable ? "The pincode where your shop is. Customers within 30 km of your shop see your offers."
+            : pinEditable && pinState === "found" ? `✓ Pincode in ${pinStateName || f.state}`
+            : pinEditable ? "Customers within 30 km of your shop see your offers."
             : "Set at registration. To move your shop, contact LastPick support."}</span></div>
-        <div className="two">
-          {!pinEditable && <div className="fld"><label>State</label>
-            <input value={f.state} readOnly style={{ background: "var(--soft)" }} /></div>}
-          <div className="fld"><label>Town / city</label><input maxLength={60} value={f.city} readOnly={placeLocked} style={placeLocked ? { background: "var(--soft)" } : undefined} onChange={(e) => set("city", e.target.value)} placeholder="Filled from pincode" />{!placeLocked && <span className="hint">Filled from the pincode. If it's wrong (for example an old district name), type your town.</span>}</div>
-        </div>
+        <div className="fld"><label>State</label>
+          {pinEditable
+            ? <><select value={f.state} onChange={(e) => set("state", e.target.value)} aria-label="State">
+                <option value="">Choose your state</option>
+                {[...SERVED_STATES, ...INDIAN_STATES.filter((x) => !SERVED_STATES.includes(x))].map((st) => <option key={st} value={st} disabled={!SERVED_STATES.includes(st)}>{st}{SERVED_STATES.includes(st) ? "" : " (coming soon)"}</option>)}
+              </select>{!otherTown && f.state && <span className="hint">Filled from your town.</span>}</>
+            : <input value={f.state} readOnly style={{ background: "var(--soft)" }} />}
+          {pinEditable && <ServedStates compact />}</div>
         {/* 31 Dec 2026: partners don't set the map location; the LastPick team sets it in Admin (Partners → 📍 No map point) */}
         <div className="muted small" style={{ margin: "-4px 0 12px" }}>📍 Our team adds your shop to the map. Nothing to do here.</div>
         {needsConsent && <TermsBox key={f.category} title={partnerTermsTitle(f.category)} sections={partnerTermsSections(f.category)} getText={() => partnerTermsText(f.category)} onRead={(doc) => setTermsDoc({ ...doc, category: f.category })} />}

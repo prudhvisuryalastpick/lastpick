@@ -34,3 +34,19 @@ export function districtOfTown(city) {
   const d = DISTRICTS.find((x) => x.key === k || slug(x.name) === k || x.towns.some((t) => slug(t) === k));
   return d ? d.key : null;
 }
+
+// 31 Dec 2026: the partner's "Town / city" drop-down: each district's main town (A–Z within each state). A district
+// whose name isn't a town shows its main town with the district, e.g. "Vijayawada (NTR district)".
+const MAIN_TOWN = {
+  ntr: "Vijayawada", "east-godavari": "Rajahmundry", "west-godavari": "Bhimavaram", krishna: "Machilipatnam", prakasam: "Ongole",
+  konaseema: "Amalapuram", "alluri-sitharama-raju": "Paderu", "parvathipuram-manyam": "Parvathipuram", "sri-sathya-sai": "Puttaparthi",
+  annamayya: "Rayachoti", palnadu: "Narasaraopet", nellore: "Nellore", kadapa: "Kadapa", "bhadradri-kothagudem": "Kothagudem",
+  "jayashankar-bhupalpally": "Bhupalpally", "jogulamba-gadwal": "Gadwal", "komaram-bheem-asifabad": "Asifabad", "rajanna-sircilla": "Sircilla",
+  "yadadri-bhuvanagiri": "Bhongir", "medchal-malkajgiri": "Medchal",
+};
+export const TOWNS = DISTRICTS.map((d) => {
+  const city = MAIN_TOWN[d.key] || d.name;
+  const named = city.toLowerCase() === d.name.toLowerCase() || ["nellore", "kadapa", "medchal-malkajgiri"].includes(d.key);
+  return { city, state: d.state, district: d.key, label: named ? city : `${city} (${d.name} district)` };
+}).sort((a, b) => a.state.localeCompare(b.state) || a.city.localeCompare(b.city));
+export const OTHER_TOWN = "__other__";
