@@ -4,6 +4,7 @@
 // "Rented out" / "Leased out" or the end date hides it at once; photos and video are deleted 7 days later.
 import { loadPacks, rentalPacks } from "./revenue.js";
 import { needUser } from "../auth.js";
+import { categoriesOff } from "../settings.js";
 import { clearCache } from "../cache.js";
 import { many, one, q, tx } from "../db.js";
 import { freeMode } from "../plans.js";
@@ -107,6 +108,7 @@ export function rentalOwnerRoutes(r) {
   // a new listing (a draft until it's paid for, or published free in free launch mode)
   r.post("/api/owner/rentals", async (ctx) => {
     const u = needUser(ctx);
+    if ((await categoriesOff()).includes("rentals")) throw bad("Rentals are paused right now. Please check again later.");
     const b = await one("SELECT category, categories, status, area, city, state, pincode, lat, lng FROM businesses WHERE id = $1", [u.id]);
     if (!b) throw precondition("Register as a partner first.");
     if (!(b.categories || [b.category]).includes("rentals")) throw precondition("Rentals are for partners registered for Rentals (homes and workspaces).");
@@ -242,6 +244,7 @@ export function rentalCustomerRoutes(r) {
   // live listings within 30 km: ?lat=&lng=&kind=home|work&type=&max=  (logged in only, like offers)
   r.get("/api/rentals", async (ctx) => {
     needUser(ctx);
+    if ((await categoriesOff()).includes("rentals")) return []; // switched off in Admin
     const { query } = ctx;
     const lat = Math.round(Number(query.lat) * 100) / 100, lng = Math.round(Number(query.lng) * 100) / 100;
     if (!(Math.abs(lat) <= 90 && Math.abs(lng) <= 180) || query.lat == null) throw bad("Bad location");

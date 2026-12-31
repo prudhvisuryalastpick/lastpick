@@ -41,9 +41,9 @@ function PlansInner({ plan: initial }) {
   const roomsPartner = plan === "owner" && business?.category === "stay";
   const adsPartner = false; // Other discounts (was Local ads) use the normal Business Pro plan
   const p = busAgency ? { ...PLANS.owner, packs: BUS_PACKS, tagline: "Post 3 bus offers a day", perPost: null, perDay: null,
-    perks: ["Post up to 3 offers a day, 4 AM – 11 PM", "Up to 6 routes per offer, each ends when its bus leaves", "Update seats left any time, free", "Customers call you directly, no commission"] }
+    perks: ["Post up to 3 offers a day, any time", "Up to 6 routes per offer, each ends when its bus leaves", "Update seats left any time, free", "Customers call you directly, no commission"] }
     : roomsPartner ? { ...PLANS.owner, packs: BUS_PACKS, tagline: "Post 3 room offers a day", perPost: null, perDay: null,
-    perks: ["Post up to 3 offers a day, 4 AM – 11 PM", "Up to 6 rooms per offer, each ends by 11 PM", "Show the actual price and your offer price", "Guests call you directly, no commission"] }
+    perks: ["Post up to 3 offers a day, any time", "Up to 6 rooms per offer, a timer or no end time", "Show the actual price and your offer price", "Guests call you directly, no commission"] }
     : PLANS[plan];
   const s = subs?.[plan];
   // one pack at a time: while a plan runs, only its own pack is open (a top-up); the others wait till it ends
@@ -83,7 +83,7 @@ function PlansInner({ plan: initial }) {
         <h1 className="title">No plan needed right now</h1>
         <p className="muted">{business?.status === "verified" ? "You can post your offers. Customers within 30 km see them and contact you directly." : "Once our team verifies your business (KYC), you can post your offers."}</p>
         <ul className="freelist">
-          <li><Icon d="check" size={16} stroke={2.4} />{["stay", "bus"].includes(business?.category) ? "Up to 3 posts a day, 4 AM – 11 PM" : "Up to 10 posts a day, one photo or video each"}</li>
+          <li><Icon d="check" size={16} stroke={2.4} />{["stay", "bus"].includes(business?.category) ? "Up to 3 posts a day, any time" : "Up to 10 posts a day, one photo or video each"}</li>
           <li><Icon d="check" size={16} stroke={2.4} />Shown to customers within 30 km</li>
           <li><Icon d="check" size={16} stroke={2.4} />Views, leads and reviews for every offer</li>
         </ul>
@@ -152,7 +152,7 @@ function PlansInner({ plan: initial }) {
             ? "You already have access. You can buy a plan when your extra days end."
             : IS_NATIVE && !payOn ? "Plans can't be bought in the app right now. Please try again later." : plan === "owner" && business?.status !== "verified" ? "You can pay once we verify your business." : `Online payment is coming soon. Until then, write to ${SUPPORT_EMAIL} and we turn your plan on after you pay.`}</div>}
         <div className="note">{plan === "owner"
-          ? (adsPartner ? "Local ads are for partners we have verified." : busAgency ? "Business Pro for bus agencies we have verified: up to 3 offers a day, 4 AM – 11 PM." : roomsPartner ? "Business Pro for hotels and lodges we have verified: up to 3 offers a day, 4 AM – 11 PM." : "Business Pro is for business partners we have verified: up to 10 offers a day in your own category.")
+          ? (adsPartner ? "Local ads are for partners we have verified." : busAgency ? "Business Pro for bus agencies we have verified: up to 3 offers a day, any time." : roomsPartner ? "Business Pro for hotels and lodges we have verified: up to 3 offers a day, any time." : "Business Pro is for business partners we have verified: up to 10 offers a day in your own category.")
           : "Customer Pass: see businesses' numbers and contact them."} {APP_NAME} only connects customers and businesses; offers are paid to the business directly. <a className="link" href="#/refund">Refund policy</a></div>
       </div>
       {paidSheet && (
@@ -374,6 +374,26 @@ function SingleDeviceSwitch({ toast }) {
   );
 }
 
+// Customer sign-in on/off (Dec 2026). On = the app as before. Off = no sign-up or log-in for customers: offers open
+// to everyone; reviews, reports, saved items and history are hidden.
+function CustomerLoginSwitch({ toast }) {
+  const [on, setOn] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api.adminSettings().then((x) => setOn(x.customerLogin !== false)).catch(() => setOn(true)); }, []);
+  const flip = async (v) => {
+    setBusy(true);
+    try { const r = await api.setAdminSettings({ customerLogin: v }); setOn(r.customerLogin !== false); toast(r.customerLogin !== false ? "Customer sign-in is on" : "Customer sign-in is off: anyone can see offers"); } catch (e) { toast({ fail: errText(e) }); }
+    setBusy(false);
+  };
+  return (
+    <div className="panel switchrow" style={{ margin: "4px 16px 12px" }}>
+      <div><b>Customer sign-in</b> {on ? <span className="pill p-ok">On</span> : <span className="pill p-mute">Off</span>}
+        <div className="muted small">On: customers sign up and log in, as today. Off: no sign-up or log-in; anyone can see offers and call shops. Reviews, reports and saved offers are hidden while it is off.</div></div>
+      {on == null ? <span className="muted small">…</span> : <button type="button" aria-label="Customer sign-in on or off" aria-pressed={on} className={"sw " + (on ? "on" : "")} disabled={busy} onClick={() => flip(!on)} />}
+    </div>
+  );
+}
+
 function AdminOverview({ toast, go }) {
   const { isAdmin } = useApp();
   const [data, setData] = useState(null);
@@ -390,6 +410,7 @@ function AdminOverview({ toast, go }) {
       {isAdmin && <PaymentsNote />}
       {isAdmin && <FreeModeSwitch toast={toast} />}
       {isAdmin && <MaintenanceSwitch toast={toast} />}
+      {isAdmin && <CustomerLoginSwitch toast={toast} />}
       {isAdmin && <SingleDeviceSwitch toast={toast} />}
       {<div className="plan" style={{ padding: 16, marginTop: 4 }}>
         <div style={{ opacity: .75, fontSize: 13 }}>Monthly recurring revenue (active plans)</div>

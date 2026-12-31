@@ -1,4 +1,4 @@
-import { createContext, useRef, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useRef, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { api, finishGooglePurchases } from "./api/index.js";
 import { DEFAULT_LOCATION, IS_ADMIN_APP, IS_OWNER_APP, MAJOR_CITIES, cityKey, applyPackGroups } from "./lib/config.js";
 import { distanceKm } from "./lib/format.js";
@@ -111,7 +111,11 @@ export function AppProvider({ children }) {
   const setCity = (c) => { setCityState(c); try { localStorage.setItem("lastpick-city", JSON.stringify(c)); } catch { /* ignore */ } };
   // Where the customer is looking: ALWAYS their live location, within 30 km. No manual pincode or city:
   // a typed pincode can be wrong (someone in 500090 typing 518501 sees the wrong town's offers).
-  const area = AREA;
+  // Dec 2026: "Near me" (GPS, 30 km) or one of the 59 districts, remembered on this device
+  const [district, setDistrictKey] = useState(() => { try { return localStorage.getItem("lp-district") || ""; } catch { return ""; } });
+  // "" = not picked yet, "near" = Near me (live location), else a district or Hyderabad area
+  const setDistrict = (k) => { setDistrictKey(k || ""); try { if (k) localStorage.setItem("lp-district", k); else localStorage.removeItem("lp-district"); } catch { /* ignore */ } };
+  const area = useMemo(() => (district && district !== "near" ? { mode: "district", district } : AREA), [district]);
   const setArea = () => {};
   useEffect(() => { try { localStorage.removeItem("lastpick-area"); } catch { /* ignore */ } }, []); // old saved pincode/city choices
   const [place, setPlace] = useState(null); // { area, city, pincode } for the live location, shown on Home
@@ -255,8 +259,19 @@ export function AppProvider({ children }) {
   // Live location: asked when the app opens, kept up to date while it's open (watchPosition), and asked again
   // whenever the app comes back to the screen. Offers are always for within 30 km of here.
   const [locTry, setLocTry] = useState(0);
+  // 31 Dec 2026: the customer app doesn't ask for location when it opens. It's used when it was already allowed, when the
+  // customer picks "Near me" or taps "Use my location", and when Explore (the map) opens. Otherwise: the district drop-down.
+  const [locWanted, setLocWanted] = useState(() => IS_ADMIN_APP ? false : (() => { try { return localStorage.getItem("lp-district") === "near"; } catch { return false; } })());
+  const locWantedRef = useRef(locWanted); locWantedRef.current = locWanted;
+  useEffect(() => {
+    if (IS_OWNER_APP || IS_ADMIN_APP || locWanted) return;
+    const nativeGeo = typeof window !== "undefined" && window.Capacitor?.isNativePlatform?.() ? window.Capacitor?.Plugins?.Geolocation : null;
+    if (nativeGeo) nativeGeo.checkPermissions().then((p) => { if (p?.location === "granted" || p?.coarseLocation === "granted") setLocWanted(true); }).catch(() => {});
+    else navigator.permissions?.query?.({ name: "geolocation" }).then((p) => { if (p.state === "granted") setLocWanted(true); }).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const webFix = useRef(null); // set by the effect below: asks the browser for a position (precise first, then approximate)
   const retryLocation = useCallback(() => {
+    setLocWanted(true);
     setLocationStatus((s) => (s === "granted" ? s : "asking"));
     // iPhone Safari shows its "Allow location?" question only when asked straight from a tap, so ask here first
     if (webFix.current) webFix.current();
@@ -267,6 +282,7 @@ export function AppProvider({ children }) {
     // handing back one old stored position. In a browser use navigator.geolocation. Always ask for a fresh fix.
     // the partner app never needs the live location: the shop location is taken once, in Business profile
     if (IS_OWNER_APP) { setLocationStatus("unavailable"); return undefined; }
+    if (!locWanted) { setLocationStatus("off"); return undefined; } // not asked yet (see locWanted)
     const nativeGeo = typeof window !== "undefined" && window.Capacitor?.isNativePlatform?.() ? window.Capacitor?.Plugins?.Geolocation : null;
     if (!nativeGeo && (typeof navigator === "undefined" || !navigator.geolocation)) { setLocationStatus("unavailable"); return undefined; }
     let got = false;
@@ -320,10 +336,10 @@ export function AppProvider({ children }) {
     // keep it fresh while the app is open; a failed update never undoes a position we already have
     const watch = navigator.geolocation.watchPosition(ok, (e) => { if (e?.code === 1) fail(e); }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 60000 });
     return () => navigator.geolocation.clearWatch(watch);
-  }, [locTry]);
+  }, [locTry, locWanted]);
   // back on screen (e.g. after turning location on in settings): try again
   useEffect(() => {
-    const onShow = () => { if (document.visibilityState === "visible") retryLocation(); };
+    const onShow = () => { if (document.visibilityState === "visible" && locWantedRef.current) retryLocation(); };
     document.addEventListener("visibilitychange", onShow);
     return () => document.removeEventListener("visibilitychange", onShow);
   }, [retryLocation]);
@@ -349,7 +365,9 @@ export function AppProvider({ children }) {
   const value = {
     ...state, refresh, mode, setMode, location, locationStatus, retryLocation, place, city, setCity, area, setArea, toast: setToastMsg,
     // There is no free version: access needs an active plan (an admin can still add extra days by hand via trialEndsAt).
-    config, setConfig, freeMode: !!config?.freeMode,
+    config, setConfig, freeMode: !!config?.freeMode, district, setDistrict,
+    // Admin switch (Dec 2026): customer sign-in off = no sign-up or log-in in the customer app; offers open to everyone
+    signInOff: !IS_OWNER_APP && !IS_ADMIN_APP && config?.customerLogin === false,
     // My photos and offer videos: admin switches (Admin → Settings), read from /api/config, so no app build is needed
     myPhotosOn: !!config?.myPhotos, videosOn: !!config?.offerVideos,
     // customers use LastPick free (the server's CUSTOMER_PASS setting brings the pass back; until the config loads, free)

@@ -11,6 +11,7 @@ import { navigate, useApp } from "../state.jsx";
 import { AdminComplaints, AdminReports, AdminUsers, Reveal } from "./account.jsx";
 import { AdminSupport } from "./impact.jsx";
 import { AdminRevenue } from "./revenue.jsx";
+import { AddShops } from "./addshop.jsx";
 import { DEFAULT_OFFER_LISTS, SALE_CATEGORIES, useOfferLists } from "../lib/offerlists.js";
 
 const NOFILTER = { state: "", city: "", pincode: "", category: "", q: "" };
@@ -31,7 +32,7 @@ function AdminPanel() {
   });
   if (!isStaff) return <Empty icon="⛔" title="Admins only">Your account doesn't have admin access.</Empty>;
   const tabs = [
-    ["overview", "Overview"], ["partners", "Partners", pendingCount || ""], ["offers", "Offers"], ["changes", "Change requests", changeCount || ""], ["areas", "Areas"],
+    ["overview", "Overview"], ["addshop", "Add shop"], ["partners", "Partners", pendingCount || ""], ["offers", "Offers"], ["changes", "Change requests", changeCount || ""], ["areas", "Areas"],
     ["reports", "Reports"], ["support", "Support"],
     ...(isAdmin ? [["complaints", "Complaints"], ["customers", "Customers"], ["banners", "Banners and boosts"], ["lists", "Offer lists"], ["plans", "Plans"], ["settings", "Settings"]] : []),
   ];
@@ -51,6 +52,7 @@ function AdminPanel() {
         <h1 className="adm-h1">{tabs.find((t) => t[0] === tab)?.[1]}</h1>
         {filtered && <FilterBar f={f} setF={setF} />}
         {tab === "overview" && <Overview f={f} toast={toast} pickPincode={pickPincode} />}
+        {tab === "addshop" && <AddShops toast={toast} />}
         {tab === "partners" && <Partners f={f} toast={toast} isAdmin={isAdmin} />}
         {tab === "offers" && <AdminOffers f={f} toast={toast} />}
         {tab === "changes" && <ChangeRequests toast={toast} isAdmin={isAdmin} onCount={setChangeCount} />}
@@ -390,6 +392,24 @@ function ManagePartner({ b, isAdmin, toast, onClose, onDone }) {
 const toLocal = (ms) => { if (!ms) return ""; const d = new Date(ms + 5.5 * 3600000); return d.toISOString().slice(0, 16); }; // India time
 const fromLocal = (v) => (v ? new Date(v + ":00+05:30").getTime() : null);
 
+// Sign in with Google (31 Dec 2026): paste the web client ID from Google Cloud (it isn't a secret). Empty = button hidden.
+function GoogleIdBox({ s, save, busy }) {
+  const [v, setV] = useState(s.googleClientId || "");
+  useEffect(() => setV(s.googleClientId || ""), [s.googleClientId]);
+  const on = !!s.googleClientId;
+  return (
+    <div className="panel" style={{ marginTop: 22, maxWidth: 760 }}>
+      <b>Sign in with Google</b> <span className={"pill " + (on ? "p-ok" : "p-mute")}>{on ? "ON · customers see Continue with Google" : "Not set up"}</span>
+      <div className="muted small" style={{ margin: "4px 0 10px" }}>Paste the OAuth client ID (Web application) from Google Cloud. It ends in .apps.googleusercontent.com. Never paste the client secret here.</div>
+      <div className="gap" style={{ flexWrap: "wrap" }}>
+        <input style={{ flex: 1, minWidth: 260 }} value={v} onChange={(e) => setV(e.target.value.trim())} placeholder="1234567890-abc123.apps.googleusercontent.com" aria-label="Google client ID" />
+        <button type="button" className="btn main sm" disabled={busy || v === (s.googleClientId || "")} onClick={() => save({ googleClientId: v }, v ? "Sign in with Google is on" : "Sign in with Google is off")}>Save</button>
+        {on && <button type="button" className="btn ghost sm" disabled={busy} onClick={() => save({ googleClientId: "" }, "Sign in with Google is off")}>Turn off</button>}
+      </div>
+    </div>
+  );
+}
+
 function Settings({ toast }) {
   const { refresh } = useApp();
   const [s, setS] = useState(null);
@@ -436,6 +456,9 @@ function Settings({ toast }) {
     { key: "maps", title: "Maps (OpenStreetMap)", on: s.mapsOn !== false, status: s.mapsOn !== false ? "ON · maps and address lookup working" : "OFF · \"Map is paused now\" shown",
       text: "Maps and the automatic address lookup come from OpenStreetMap's free servers. If they are slow or not working, turn this OFF: Explore shows \"Map is paused now\", partners type their address and use GPS, and nothing is looked up on OpenStreetMap.",
       flip: () => save({ mapsOn: s.mapsOn === false }, s.mapsOn === false ? "Maps are on" : "Maps are off") },
+    { key: "custlogin", title: "Customer sign-in", on: s.customerLogin !== false, status: s.customerLogin !== false ? "ON · customers sign up and log in" : "OFF · anyone sees offers, no sign-in",
+      text: "ON is the app as it works today. OFF removes sign-up and log-in from the customer app: anyone can see offers and call shops. Reviews, reports and saved offers are hidden while it is OFF.",
+      flip: () => save({ customerLogin: s.customerLogin === false }, s.customerLogin === false ? "Customer sign-in is on" : "Customer sign-in is off") },
     { key: "device", title: "One device at a time", on: s.singleDevice !== false, status: s.singleDevice !== false ? "ON · one phone app + one browser per customer" : "OFF · several devices allowed",
       text: "Each customer can be logged in on one phone app and one browser. Logging in on another phone logs out the old phone (another browser: the old browser). Partners always follow this rule.",
       flip: () => save({ singleDevice: s.singleDevice === false }, s.singleDevice === false ? "One device at a time is on" : "Customers can use several devices") },
@@ -449,6 +472,17 @@ function Settings({ toast }) {
           <span className={"pill " + (b.on ? (b.danger ? "p-bad" : "p-ok") : "p-mute")}>{b.status}</span>
           <div className="muted small grow">{b.text}</div>
         </div>))}</div>
+      <GoogleIdBox s={s} save={save} busy={busy} />
+      <div className="panel" style={{ marginTop: 22, maxWidth: 760 }}>
+        <b>Categories</b>
+        <div className="muted small" style={{ margin: "4px 0 12px" }}>Switch a category off to hide it from customers and stop new posts in it. Its offers are kept and show again when you switch it back on.</div>
+        <div className="adm-cats">{CATEGORIES.filter((c) => c.id !== "jobs").map((c) => { const on = !(s.categoriesOff || []).includes(c.id); return (
+          <div key={c.id} className={"adm-cat" + (on ? " on" : "")}>
+            <span>{c.icon} <b>{c.label}</b> <span className={"pill " + (on ? "p-ok" : "p-mute")}>{on ? "ON" : "OFF"}</span></span>
+            <button type="button" role="switch" aria-checked={on} aria-label={`${c.label} on or off`} className={"sw " + (on ? "on" : "")} disabled={busy}
+              onClick={() => save({ categoryOff: { id: c.id, off: on } }, on ? `${c.label} is off: hidden from customers` : `${c.label} is on again`)} />
+          </div>); })}</div>
+      </div>
       <div className="panel" style={{ marginTop: 22, maxWidth: 760 }}>
         <b>Maintenance pauses</b>
         <div className="gap" style={{ flexWrap: "wrap", margin: "8px 0 14px" }}>{[["customer", "Customer app"], ["partner", "Partner app"], ["website", "Website (lastpick.in)"]].map(([a, l]) => (

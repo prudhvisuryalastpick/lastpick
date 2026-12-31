@@ -16,7 +16,8 @@ export async function setFreeMode(on, by) { await setSetting("free_mode", !!on, 
 export const subActive = (s) => !!s && ["active", "cancelled"].includes(s.status) && s.current_period_end && new Date(s.current_period_end) > new Date();
 
 // SQL: is this business's Business Pro (free month or paid plan) active? $free is the freeMode flag.
-export const OWNER_ACTIVE_SQL = (b, free) => `(${free} OR ${b}.trial_ends_at > now() OR EXISTS (
+// (a shop the LastPick team added itself, Admin → Add shop, Dec 2026, needs no plan: added_by is set)
+export const OWNER_ACTIVE_SQL = (b, free) => `(${free} OR ${b}.added_by IS NOT NULL OR ${b}.trial_ends_at > now() OR EXISTS (
   SELECT 1 FROM subscriptions s WHERE s.user_id = ${b}.id AND s.plan = 'owner'
   AND s.status IN ('active', 'cancelled') AND s.current_period_end > now()))`;
 

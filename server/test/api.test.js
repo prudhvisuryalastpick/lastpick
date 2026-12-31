@@ -30,10 +30,11 @@ const RZ_PORT = 18091, RZ_SECRET = "rz_test_secret";
 const rzOrders = [], rzPaid = new Map();
 // a fake Google Play: OAuth token + the purchases API (gpPurchases: token -> purchase as Google would report it)
 const GP_PORT = 18092;
+const gTokens = new Map(); // Sign in with Google tokens the pretend Google accepts
 const gpKeys = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const GP_ACCOUNT = JSON.stringify({ client_email: "lastpick@test.iam.gserviceaccount.com", private_key: gpKeys.privateKey.export({ type: "pkcs8", format: "pem" }) });
 const gpPurchases = new Map(), gpConsumed = [];
-const WA_ENV = { NO_GEOCODE: "1", RELEASE_TOKEN: "test-release-token", GOOGLE_PLAY_SERVICE_ACCOUNT: Buffer.from(GP_ACCOUNT).toString("base64"), GOOGLE_PLAY_API_BASE: `http://localhost:${GP_PORT}`, GOOGLE_OAUTH_URL: `http://localhost:${GP_PORT}/token`,
+const WA_ENV = { NO_GEOCODE: "1", RELEASE_TOKEN: "test-release-token", GOOGLE_PLAY_SERVICE_ACCOUNT: Buffer.from(GP_ACCOUNT).toString("base64"), GOOGLE_PLAY_API_BASE: `http://localhost:${GP_PORT}`, GOOGLE_OAUTH_URL: `http://localhost:${GP_PORT}/token`, GOOGLE_TOKENINFO_URL: `http://localhost:${GP_PORT}/tokeninfo`,
   RAZORPAY_KEY_ID: "rzp_test_key", RAZORPAY_KEY_SECRET: RZ_SECRET, RAZORPAY_API_BASE: `http://localhost:${RZ_PORT}`, WA_LOGIN: "on", WA_PHONE_NUMBER_ID: "123456", WA_ACCESS_TOKEN: "test-token", WA_UPDATE_TEMPLATE: "lastpick_update", WA_API_BASE: `http://localhost:${WA_PORT}` };
 
 async function sh(cmd, args, env = {}) {
@@ -72,7 +73,7 @@ function client(service, ua) {
   };
   return {
     call,
-    get: (p) => call("GET", p), post: (p, b = {}) => call("POST", p, b), put: (p, b) => call("PUT", p, b), patch: (p, b) => call("PATCH", p, b),
+    get: (p) => call("GET", p), post: (p, b = {}) => call("POST", p, b), put: (p, b) => call("PUT", p, b), patch: (p, b) => call("PATCH", p, b), delete: (p) => call("DELETE", p),
     async login(email) { const r = await call("POST", "/api/auth/login", { email, password: PASSWORD }); token = r.data?.token; return r; },
     set token(t) { token = t; },
   };
@@ -135,6 +136,11 @@ before(async () => {
     let b = ""; req.on("data", (d) => (b += d));
     req.on("end", () => {
       res.setHeader("Content-Type", "application/json");
+      // Sign in with Google: a pretend Google that knows the tokens the test made (gTokens)
+      if (req.url.startsWith("/tokeninfo?")) {
+        const t = gTokens.get(new URLSearchParams(req.url.split("?")[1]).get("id_token"));
+        res.writeHead(t ? 200 : 400); return res.end(JSON.stringify(t || { error: "invalid_token" }));
+      }
       if (req.url === "/token") {
         // check the service account's signed JWT like Google does
         const jwt = decodeURIComponent(new URLSearchParams(b).get("assertion") || "").split(".");
@@ -583,20 +589,13 @@ test("own category only, everything ends the same day, no job openings", async (
   assert.equal(room.status, 200, JSON.stringify(room.data));
 });
 
-test("working hours: 4 AM – 11 PM for every category (hotels and bus tickets too)", async () => {
+test("working hours: open 24×7 by default (30 Dec 2026); OPEN_HOUR / CLOSE_HOUR can still set hours", async () => {
   const { isNight, istHour, postingOpen } = await import("../src/util.js");
   const at = (h) => Date.UTC(2026, 10, 20, h, 0) - 5.5 * 3600000; // h o'clock India time
   assert.equal(istHour(at(23)), 23);
-  // defaults when OPEN_HOUR/CLOSE_HOUR aren't set: 4 AM to 11 PM
+  // defaults when OPEN_HOUR/CLOSE_HOUR aren't set: open all day, posting any time
   if (!process.env.OPEN_HOUR) {
-    assert.equal(isNight(at(22)), false);
-    assert.equal(isNight(at(23)), true);
-    assert.equal(isNight(at(3)), true);
-    assert.equal(isNight(at(4)), false);
-    assert.equal(postingOpen(at(3)), false);
-    assert.equal(postingOpen(at(4)), true);
-    assert.equal(postingOpen(at(22) + 59 * 60000), true); // posting till 11 PM
-    assert.equal(postingOpen(at(23)), false);
+    for (const h of [0, 3, 4, 12, 22, 23]) { assert.equal(isNight(at(h)), false); assert.equal(postingOpen(at(h)), true); }
   }
   {
     const { fixTitlePercent, runs24x7 } = await import("../src/util.js");
@@ -662,13 +661,13 @@ test("no combos, automatic % in the title, 24-hour hotel offers", async () => {
   const cut = await p.post("/api/owner/offers", { title: "Chicken 65 plates, 40% off", category: "food", foodType: "nonveg", origPrice: 400, price: 80, endsAt: soon(30) });
   assert.equal(cut.status, 200, JSON.stringify(cut.data));
   assert.equal((await p.get("/api/offers/" + cut.data.id)).data.title, "Chicken 65 plates, 80% off");
-  // hotels end by 11 PM the same day like everyone: an older app asking for 20 hours gets today's closing time
+  // a timer can run up to 24 hours ahead (30 Dec 2026: open 24×7), on the hour or half hour
   const room = await p.post("/api/owner/offers", { title: "Rooms tonight and tomorrow", category: "stay", origPrice: 3000, price: 2000, endsAt: Date.now() + 20 * 3600000 });
   if (room.status !== 409) {
     assert.equal(room.status, 200, JSON.stringify(room.data));
     const { startOfDayIST } = await import("../src/util.js");
     const kept = (await p.get("/api/owner/offers")).data.find((x) => x.id === room.data.id);
-    assert.ok(kept.endsAt <= startOfDayIST(Date.now()) + 86400000, "ends today");
+    assert.ok(kept.endsAt <= Date.now() + 86400000 && startOfDayIST, "within 24 hours");
     assert.equal(kept.endsAt % (30 * 60000), 0, "on the hour or half hour");
   }
 });
@@ -1426,9 +1425,9 @@ test("bus tickets: up to 6 routes, offer ends at the last departure, seats can b
   const midnight = startOfDayIST(now) + 24 * H;
   const at = (h) => Math.ceil((now + h * H) / HALF) * HALF; // departures are on the hour or half hour, today
   const route = (h, to = "Vijayawada") => ({ from: "Hyderabad", to, departs: at(h), seats: 6, a: 1200, p: 750 });
-  // an odd minute or a bus after 12 midnight is refused
+  // an odd minute or a bus more than 24 hours ahead is refused
   assert.equal((await o.post("/api/owner/offers", { title: "Night buses", category: "bus", routes: [{ ...route(1), departs: at(1) + 7 * 60000 }] })).status, 400);
-  assert.equal((await o.post("/api/owner/offers", { title: "Night buses", category: "bus", routes: [{ ...route(1), departs: midnight + HALF }] })).status, 400);
+  assert.equal((await o.post("/api/owner/offers", { title: "Night buses", category: "bus", routes: [{ ...route(1), departs: at(25) }] })).status, 400);
   // 7 routes, a bus in the past, or an empty route list are refused
   assert.equal((await o.post("/api/owner/offers", { title: "Night buses", category: "bus", routes: [1, 2, 3, 4, 5, 6, 7].map((h) => route(h)) })).status, 400);
   assert.equal((await o.post("/api/owner/offers", { title: "Night buses", category: "bus", routes: [{ ...route(1), departs: now - H }] })).status, 400);
@@ -1894,7 +1893,7 @@ test("shop location: a GPS point sent at registration is kept as it is", async (
   assert.equal(b.lat, 15.478912); assert.equal(b.lng, 78.483601);
 });
 
-test("item photos: every category except bus tickets", async () => {
+test("item photos: every category (Travel too since 31 Dec 2026)", async () => {
   const p = client("partner"); await p.login("owner@test.lastpick.in");
   const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
   const pool = new Pool({ connectionString: DB });
@@ -1908,7 +1907,7 @@ test("item photos: every category except bus tickets", async () => {
     }
     await setCat("bus");
     const bus = await p.post("/api/owner/offer-photo", { card: tiny, full: tiny });
-    assert.equal(bus.status, 400); assert.match(bus.data.error, /aren't used/);
+    assert.equal(bus.status, 200, "Travel posts photos too (31 Dec 2026): " + JSON.stringify(bus.data));
   } finally { await setCat("food"); await pool.end(); }
 });
 
@@ -2148,7 +2147,7 @@ test("busy switch, calls switch, 'starts again tomorrow' for repeat offers, admi
     const tiny = "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
     const ph = (await p.post("/api/owner/offer-photo", { card: tiny, full: tiny })).data.photo;
     const r = await p.post("/api/owner/offers", { title: "Week special", category: "fashion", items: [{ n: "Photo 1", po: true, ph: { c: ph.card, f: ph.full } }], endsAt: Date.now() + 60 * 60000, repeatDays: 15, dailyStart: 0 });
-    if (r.status === 409 || (r.status === 400 && /same day only|Posting is open|Salons/.test(r.data?.error || ""))) return;
+    if (r.status === 409 || (r.status === 400 && /same day only|Posting is open|Salons|must end by 12 midnight/.test(r.data?.error || ""))) return;
     assert.equal(r.status, 200, JSON.stringify(r.data));
     const seen = await c.get(`/api/offers/${r.data.id}`); assert.equal(seen.status, 200, JSON.stringify(seen.data));
 
@@ -2212,6 +2211,214 @@ test("busy switch, calls switch, 'starts again tomorrow' for repeat offers, admi
     assert.equal(asks.length, 0, "asked only once");
   } finally {
     await pool.query("UPDATE businesses SET hidden_until = NULL, calls_off = false WHERE id = $1", [me.id]);
+    await pool.end();
+  }
+});
+
+test("30 Dec 2026: offers with no end time, 'still on', 59 districts, customer sign-in switch, Admin → Add shop", async () => {
+  const { Pool } = process.env.LP_PG_SHIM ? await import("./pg-shim.js") : (await import("pg")).default;
+  const pool = new Pool({ connectionString: DB });
+  const p = client("partner"); await p.login("owner@test.lastpick.in");
+  const a = client("admin"); await a.login("admin@test.lastpick.in");
+  const guest = client("customer");
+  const me = (await p.get("/api/me")).data;
+  const tiny = "data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
+  try {
+    await pool.query("DELETE FROM offers WHERE owner_id = $1", [me.id]);
+    await pool.query("DELETE FROM offer_archive WHERE owner_id = $1", [me.id]);
+    await pool.query("DELETE FROM rate_limits");
+    await pool.query("UPDATE businesses SET category = 'fashion', categories = '{fashion,bus}', hidden_until = NULL, calls_off = false WHERE id = $1", [me.id]);
+    // 1. no end time: stays 37 days at a time; not for Travel
+    const ph = (await p.post("/api/owner/offer-photo", { card: tiny, full: tiny })).data.photo;
+    const body = { title: "Sarees always on", category: "fashion", items: [{ n: "Photo 1", po: true, ph: { c: ph.card, f: ph.full } }], alwaysOn: true };
+    const on = await p.post("/api/owner/offers", body);
+    assert.equal(on.status, 200, JSON.stringify(on.data));
+    let mine = (await p.get("/api/owner/offers")).data.find((x) => x.id === on.data.id);
+    assert.equal(mine.alwaysOn, true); assert.ok(mine.endsAt > Date.now() + 36 * 86400000 && mine.endsAt < Date.now() + 38 * 86400000, "kept 37 days");
+    assert.equal((await p.post("/api/owner/offers", { ...body, repeatDays: 7 })).status, 400, "no repeat with no end time");
+    const bus = await p.post("/api/owner/offers", { title: "Bus always", category: "bus", routes: [{ from: "Nandyal", to: "Kurnool", departs: Math.ceil((Date.now() + 2 * 3600000) / 1800000) * 1800000, seats: 4, a: 500, p: 300 }], alwaysOn: true });
+    assert.equal(bus.status, 400); assert.match(bus.data.error, /Bus routes leave at set times/);
+    // a timer can be set up to 24 hours ahead
+    const ph2 = (await p.post("/api/owner/offer-photo", { card: tiny, full: tiny })).data.photo;
+    const timed = await p.post("/api/owner/offers", { ...body, title: "Kurtis 20 hours", alwaysOn: false, items: [{ n: "Photo 1", po: true, ph: { c: ph2.card, f: ph2.full } }], endsAt: Date.now() + 20 * 3600000 });
+    assert.equal(timed.status, 200, JSON.stringify(timed.data));
+    assert.equal((await p.post("/api/owner/offers", { ...body, title: "Too long", alwaysOn: false, endsAt: Date.now() + 26 * 3600000 })).status, 400);
+    // 2. after 30 days: asked once ("still on?"); a yes keeps it 37 more days
+    await pool.query("UPDATE offers SET confirmed_at = now() - interval '31 days', ends_at = now() + interval '6 days' WHERE id = $1", [on.data.id]);
+    assert.equal((await p.get("/api/owner/offers")).data.find((x) => x.id === on.data.id).askStillOn, true);
+    const ran = JSON.parse((await sh(process.execPath, ["--input-type=module", "-e", "const m = await import('./src/jobs.js'); console.log(JSON.stringify(await m.stillOnReminders())); process.exit(0)"], { DATABASE_URL: DB, LOG_LEVEL: "error" })).trim().split("\n").pop());
+    assert.ok(ran.asked >= 1, JSON.stringify(ran));
+    assert.ok((await pool.query("SELECT reminded_at FROM offers WHERE id = $1", [on.data.id])).rows[0].reminded_at, "asked once");
+    assert.equal((await p.post(`/api/owner/offers/${on.data.id}/still-on`)).status, 200);
+    mine = (await p.get("/api/owner/offers")).data.find((x) => x.id === on.data.id);
+    assert.equal(mine.askStillOn, undefined); assert.ok(mine.endsAt > Date.now() + 36 * 86400000);
+    assert.equal((await p.post(`/api/owner/offers/${timed.data.id}/still-on`)).status, 404, "only offers with no end time");
+    // 3. districts: 59 to pick from; the team sets a shop's district
+    const ds = (await guest.get("/api/districts")).data;
+    assert.equal(ds.length, 59); assert.equal(ds.filter((d) => d.state === "Andhra Pradesh").length, 26); assert.equal(ds.filter((d) => d.state === "Telangana").length, 33);
+    assert.equal((await a.post(`/api/admin/shops/${me.id}/district`, { district: "nowhere" })).status, 400);
+    assert.equal((await a.post(`/api/admin/shops/${me.id}/district`, { district: "nandyal" })).status, 200);
+    // 4. customer sign-in: ON (default) offers need a login; OFF anyone sees them and the number
+    assert.equal((await guest.get("/api/config")).data.customerLogin, true);
+    assert.equal((await guest.get("/api/offers?district=nandyal")).status, 401);
+    assert.equal((await a.post("/api/admin/settings", { customerLogin: false })).data.customerLogin, false);
+    assert.equal((await guest.get("/api/config")).data.customerLogin, false);
+    const feed = await guest.get("/api/offers?district=nandyal");
+    assert.equal(feed.status, 200, JSON.stringify(feed.data));
+    const seen = feed.data.find((x) => x.id === on.data.id);
+    assert.ok(seen, "listed in its district"); assert.equal(seen.alwaysOn, true);
+    assert.equal((await guest.get("/api/offers?district=kurnool")).data.some((x) => x.id === on.data.id), false, "not in another district");
+    assert.equal((await guest.get(`/api/offers/${on.data.id}`)).status, 200);
+    const num = await guest.post(`/api/offers/${on.data.id}/reveal`);
+    assert.equal(num.status, 200, JSON.stringify(num.data)); assert.ok(num.data.phone, "the shop's number");
+    assert.equal((await guest.post(`/api/offers/${on.data.id}/report`, { reason: "Fake" })).status, 401, "reports still need an account");
+    // (the live counts per district are kept 2 minutes by each server, so they catch up shortly)
+    // 5. Admin → Add shop: verified at once, no login; its district from the town; the team posts its offers
+    assert.equal((await a.post("/api/admin/shops", { name: "Sri Sai Tiffins", category: "food", phone: "9876501234", city: "Nandyala" })).status, 400, "pincode needed");
+    const shop = await a.post("/api/admin/shops", { name: "Sri Sai Tiffins", category: "food", phone: "9876501234", address: "Main road", area: "Gandhi Chowk", city: "Nandyala", pincode: "518501" });
+    assert.equal(shop.status, 200, JSON.stringify(shop.data));
+    assert.equal(shop.data.district, "nandyal"); assert.equal(shop.data.addedByTeam, true);
+    const acct = (await pool.query("SELECT u.email, u.password_hash, b.status FROM users u JOIN businesses b ON b.id = u.id WHERE u.id = $1", [shop.data.id])).rows[0];
+    assert.equal(acct.email, null); assert.equal(acct.password_hash, null); assert.equal(acct.status, "verified");
+    assert.ok((await a.get("/api/admin/shops?district=nandyal")).data.some((x) => x.id === shop.data.id));
+    const notStaff = client("all"); await notStaff.login("owner@test.lastpick.in");
+    assert.equal((await notStaff.post(`/api/admin/shops/${shop.data.id}/offers`, {})).status, 403, "staff only");
+    assert.equal((await a.post(`/api/admin/shops/${me.id}/offers`, body)).status, 409, "a partner's own shop posts itself");
+    const sph = (await a.post(`/api/admin/shops/${shop.data.id}/offer-photo`, { card: tiny, full: tiny })).data.photo;
+    const so = await a.post(`/api/admin/shops/${shop.data.id}/offers`, { title: "Tiffin combo", category: "food", foodType: "veg", items: [{ n: "Photo 1", po: true, ph: { c: sph.card, f: sph.full } }], alwaysOn: true });
+    assert.equal(so.status, 200, JSON.stringify(so.data));
+    // (each server keeps a list 30 seconds: this pincode's list wasn't asked for yet, so it is fresh)
+    assert.ok((await guest.get("/api/offers?pincode=518501")).data.some((x) => x.id === so.data.id), "the team's offer is listed");
+    assert.equal((await guest.post(`/api/offers/${so.data.id}/reveal`)).data.phone.replace(/\D/g, "").slice(-10), "9876501234");
+    // 30 days on, the team says a team shop's offer is still on (the shop has no e-mail to ask)
+    await pool.query("UPDATE offers SET confirmed_at = now() - interval '31 days' WHERE id = $1", [so.data.id]);
+    const listed = (await a.get("/api/admin/shops")).data.find((x) => x.id === shop.data.id);
+    assert.equal(listed.askStillOn, 1, "the shop list shows the question");
+    assert.equal((await a.post(`/api/admin/shops/${shop.data.id}/still-on`)).data.offers, 1);
+    assert.equal((await a.get("/api/admin/shops")).data.find((x) => x.id === shop.data.id).askStillOn, 0);
+
+    // Greater Hyderabad areas (31 Dec 2026): the area comes from the shop's area text; customers pick all areas or one
+    const areas = (await guest.get("/api/hyd-areas")).data;
+    assert.ok(areas.areas.length >= 113 && areas.zones.length === 8, "the area list");
+    const hs = await a.post("/api/admin/shops", { name: "Kukatpally Biryani", category: "food", phone: "9876501235", address: "Road 1", area: "KPHB Colony", city: "Hyderabad", pincode: "500072" });
+    assert.equal(hs.status, 200, JSON.stringify(hs.data));
+    assert.equal(hs.data.district, "hyderabad"); assert.equal(hs.data.hydArea, "kphb");
+    const ho = await a.post(`/api/admin/shops/${hs.data.id}/offers`, { title: "Biryani combo", category: "food", foodType: "nonveg", items: [{ n: "Chicken biryani", a: 250, p: 199 }], alwaysOn: true });
+    assert.equal(ho.status, 200, JSON.stringify(ho.data));
+    assert.ok((await guest.get("/api/offers?district=hyd:kphb")).data.some((x) => x.id === ho.data.id), "one area");
+    assert.ok((await guest.get("/api/offers?district=greater-hyderabad")).data.some((x) => x.id === ho.data.id), "all of Greater Hyderabad");
+    assert.equal((await guest.get("/api/offers?district=hyd:nowhere")).status, 400);
+    // the team moves it to another area, and adds an area the list doesn't have
+    assert.equal((await a.post(`/api/admin/shops/${hs.data.id}/hyd-area`, { area: "nowhere" })).status, 400);
+    assert.equal((await a.post(`/api/admin/shops/${hs.data.id}/hyd-area`, { area: "kukatpally" })).data.hydArea, "kukatpally");
+    const na = await a.post("/api/admin/hyd-areas", { name: "Bandlaguda Jagir", zone: "South" });
+    assert.equal(na.data.key, "bandlaguda-jagir");
+    assert.equal((await a.post("/api/admin/hyd-areas", { name: "Bandlaguda Jagir", zone: "South" })).status, 400, "no duplicates");
+    assert.equal((await a.post(`/api/admin/shops/${hs.data.id}/hyd-area`, { area: "bandlaguda-jagir" })).data.hydArea, "bandlaguda-jagir");
+    assert.equal((await a.post("/api/admin/shops", { name: "X Shop", category: "food", phone: "9876501236", area: "Somewhere", city: "Hyderabad", pincode: "500001", hydArea: "nowhere" })).status, 400);
+
+    // a category switched off in Admin (31 Dec 2026): hidden from customers, no new posts; back when switched on
+    assert.equal((await notStaff.post("/api/admin/settings", { categoryOff: { id: "food", off: true } })).status, 403);
+    assert.equal((await a.post("/api/admin/settings", { categoryOff: { id: "nope", off: true } })).status, 400);
+    assert.deepEqual((await a.post("/api/admin/settings", { categoryOff: { id: "food", off: true } })).data.categoriesOff, ["food"]);
+    assert.deepEqual((await guest.get("/api/config")).data.categoriesOff, ["food"]);
+    assert.ok(!(await guest.get("/api/offers?district=hyd:bandlaguda-jagir")).data.some((x) => x.id === ho.data.id), "food is hidden");
+    assert.equal((await guest.get(`/api/offers/${ho.data.id}`)).status, 404);
+    assert.equal((await guest.get("/api/live-count?district=greater-hyderabad")).data.byCategory.food || 0, 0);
+    const paused = await a.post(`/api/admin/shops/${hs.data.id}/offers`, { title: "Another combo", category: "food", foodType: "veg", items: [{ n: "Dosa", a: 80, p: 60 }], alwaysOn: true });
+    assert.equal(paused.status, 400); assert.match(paused.data.error, /paused/);
+    assert.deepEqual((await a.post("/api/admin/settings", { categoryOff: { id: "food", off: false } })).data.categoriesOff, []);
+    assert.ok((await guest.get("/api/offers?district=hyd:bandlaguda-jagir")).data.some((x) => x.id === ho.data.id), "food is back");
+
+    // Add shop details, Edit shop, End offer, 45-second videos, Delete shop (31 Dec 2026)
+    const rich = await a.post("/api/admin/shops", { name: "Raju Tiffins", category: "food", phone: "9876501237", address: "Main road", area: "Bus stand", city: "Nandyal", pincode: "518501",
+      instagram: "@rajutiffins", youtube: "https://youtube.com/@rajutiffins", mapsUrl: "https://www.google.com/maps/place/Raju/@15.4786,78.4836,17z", hours: { open: "06:00", close: "22:30", closed: [2] } });
+    assert.equal(rich.status, 200, JSON.stringify(rich.data));
+    assert.equal(rich.data.instagram, "https://instagram.com/rajutiffins");
+    assert.equal(rich.data.lat, 15.4786, "the map point comes from the Google Maps link");
+    assert.deepEqual(rich.data.hours, { open: "06:00", close: "22:30", closed: [2] });
+    assert.equal((await a.post("/api/admin/shops", { name: "Bad", category: "food", phone: "9876501238", city: "Nandyal", pincode: "518501", instagram: "https://evil.example/x" })).status, 400);
+    assert.equal((await a.post("/api/admin/shops", { name: "Bad", category: "food", phone: "9876501238", city: "Nandyal", pincode: "518501", hours: { open: "25:00", close: "10:00" } })).status, 400);
+    const ed = await a.put(`/api/admin/shops/${rich.data.id}`, { ...rich.data, name: "Raju Tiffin Centre", hours: { allDay: true, closed: [] }, mapsUrl: "" });
+    assert.equal(ed.status, 200, JSON.stringify(ed.data)); assert.equal(ed.data.name, "Raju Tiffin Centre"); assert.equal(ed.data.hours.allDay, true);
+    // the team posts more than 10 offers for one shop in a day: no daily limit for team shops
+    const many = [];
+    for (let i = 0; i < 11; i++) many.push((await a.post(`/api/admin/shops/${rich.data.id}/offers`, { title: `Combo ${i + 1}`, category: "food", foodType: "veg", items: [{ n: "Idli", a: 50, p: 30 + i }], alwaysOn: true })).status);
+    assert.deepEqual([...new Set(many)], [200]);
+    const shopOffers = (await a.get(`/api/admin/shops/${rich.data.id}/offers`)).data;
+    assert.equal(shopOffers.filter((o) => o.live).length, 11);
+    assert.equal((await a.post(`/api/admin/shops/${rich.data.id}/offers/${shopOffers[0].id}/end`)).status, 200);
+    assert.equal((await a.post(`/api/admin/shops/${rich.data.id}/offers/${shopOffers[0].id}/end`)).status, 404, "already ended");
+    // videos: up to 45 seconds (about 14 MB) for team shops, when the video switch is on
+    await a.post("/api/admin/settings", { offerVideos: true });
+    const vs = await a.post(`/api/admin/shops/${rich.data.id}/offer-video`, { type: "video/mp4", bytes: 10 * 1024 * 1024 });
+    assert.equal(vs.status, 200, JSON.stringify(vs.data));
+    assert.equal((await a.post(`/api/admin/shops/${rich.data.id}/offer-video`, { type: "video/mp4", bytes: 20 * 1024 * 1024 })).status, 400);
+    const vd = await a.post(`/api/admin/shops/${rich.data.id}/offer-video/data`, { ref: vs.data.ref, data: "data:video/mp4;base64,AAAAIGZ0eXBpc29t" });
+    assert.equal(vd.status, 200, JSON.stringify(vd.data));
+    const vo = await a.post(`/api/admin/shops/${rich.data.id}/offers`, { title: "Video combo", category: "food", foodType: "veg", alwaysOn: true,
+      items: [{ n: "Video 1", po: true, vd: { k: "up", u: vs.data.ref, s: 40 }, ph: (await a.post(`/api/admin/shops/${rich.data.id}/offer-photo`, { card: tiny, full: tiny })).data.photo }] });
+    assert.equal(vo.status, 200, JSON.stringify(vo.data));
+    await a.post("/api/admin/settings", { offerVideos: false });
+    // Travel and Hotels post photos (and videos) like every shop, with a timer or no end time (31 Dec 2026)
+    const tr = await a.post("/api/admin/shops", { name: "Sri Sai Travels", category: "bus", phone: "9876501239", city: "Nandyal", pincode: "518501" });
+    const trp = (await a.post(`/api/admin/shops/${tr.data.id}/offer-photo`, { card: tiny, full: tiny })).data.photo;
+    const tro = await a.post(`/api/admin/shops/${tr.data.id}/offers`, { title: "Today's offer", category: "bus", alwaysOn: true, items: [{ n: "Photo 1", po: true, ph: trp }] });
+    assert.equal(tro.status, 200, JSON.stringify(tro.data));
+    const ho2 = await a.post("/api/admin/shops", { name: "Hotel Raj", category: "stay", phone: "9876501240", city: "Nandyal", pincode: "518501" });
+    const hp = (await a.post(`/api/admin/shops/${ho2.data.id}/offer-photo`, { card: tiny, full: tiny })).data.photo;
+    const hoo = await a.post(`/api/admin/shops/${ho2.data.id}/offers`, { title: "Today's offer", category: "stay", items: [{ n: "Photo 1", po: true, ph: hp }], endsAt: Date.now() + 3 * 3600000 });
+    assert.equal(hoo.status, 200, JSON.stringify(hoo.data));
+    // Delete shop: the shop and its offers go; a partner's own shop can't be deleted here
+    assert.equal((await a.delete(`/api/admin/shops/${me.id}`)).status, 409);
+    const del = await a.delete(`/api/admin/shops/${rich.data.id}`);
+    assert.equal(del.status, 200); assert.ok(del.data.offers >= 12);
+    assert.equal((await pool.query("SELECT count(*)::int AS n FROM offers WHERE owner_id = $1", [rich.data.id])).rows[0].n, 0);
+    assert.equal((await a.get(`/api/admin/shops/${rich.data.id}/offers`)).status, 404);
+
+    // Sign in with Google (31 Dec 2026): free, one tap; Google checks the token; same Google account = same LastPick account
+    const cid = "123456789012-abcdefghijklmnop.apps.googleusercontent.com";
+    const gTok = (sub, email, extra = {}) => { const t = "g-" + sub + "-" + "x".repeat(30); gTokens.set(t, { aud: cid, iss: "https://accounts.google.com", sub, email, email_verified: "true", exp: String(Math.floor(Date.now() / 1000) + 600), name: "Ravi Kumar", ...extra }); return t; };
+    const gc = client("customer");
+    assert.equal((await gc.post("/api/auth/google", { credential: gTok("111", "ravi.google@example.com") })).status, 409, "not set up yet");
+    assert.equal((await a.post("/api/admin/settings", { googleClientId: "not-a-client-id" })).status, 400);
+    assert.equal((await a.post("/api/admin/settings", { googleClientId: cid })).data.googleClientId, cid);
+    assert.equal((await gc.get("/api/config")).data.googleClientId, cid);
+    const g1 = await gc.post("/api/auth/google", { credential: gTok("111", "ravi.google@example.com") });
+    assert.equal(g1.status, 200, JSON.stringify(g1.data)); assert.equal(g1.data.isNew, true); assert.ok(g1.data.token);
+    const g2 = await gc.post("/api/auth/google", { credential: gTok("111", "ravi.google@example.com") });
+    assert.equal(g2.data.user.id, g1.data.user.id); assert.equal(g2.data.isNew, false);
+    // an existing e-mail account is joined to the Google account, not duplicated
+    const known = (await pool.query("SELECT id, email FROM users WHERE email = 'viewer@test.lastpick.in'")).rows[0];
+    const g3 = await gc.post("/api/auth/google", { credential: gTok("222", "Viewer@Test.Lastpick.in") });
+    assert.equal(g3.data.user.id, known.id);
+    // refused: a token for another app, an unverified e-mail, an expired token, a made-up token, the partner app
+    assert.equal((await gc.post("/api/auth/google", { credential: gTok("333", "x1@example.com", { aud: "999-other.apps.googleusercontent.com" }) })).status, 400);
+    assert.equal((await gc.post("/api/auth/google", { credential: gTok("334", "x2@example.com", { email_verified: "false" }) })).status, 400);
+    assert.equal((await gc.post("/api/auth/google", { credential: gTok("335", "x3@example.com", { exp: "1000" }) })).status, 400);
+    assert.equal((await gc.post("/api/auth/google", { credential: "made-up-token-made-up-token-made-up" })).status, 400);
+    // partners can use Google too; the app then asks for the shop's mobile number (one account per number)
+    const gp = client("partner");
+    const pg1 = await gp.post("/api/auth/google", { credential: gTok("336", "x4@example.com") });
+    assert.equal(pg1.status, 200, JSON.stringify(pg1.data));
+    gp.token = pg1.data.token;
+    assert.equal((await pool.query("SELECT phone FROM users WHERE email = $1", ["x4@example.com"])).rows[0].phone, "", "a Google partner has no number yet");
+    assert.equal((await gp.post("/api/me/complete-profile", { name: "Ravi Kumar", phone: "9876501234" })).status, 200);
+    assert.equal((await pool.query("SELECT phone FROM users WHERE email = $1", ["x4@example.com"])).rows[0].phone, "+919876501234");
+    assert.equal((await client("admin").post("/api/auth/google", { credential: gTok("337", "x5@example.com") })).status, 403);
+    await pool.query("UPDATE users SET google_sub = NULL WHERE id = $1", [known.id]);
+    // customers sign up with no mobile number (31 Dec 2026); partners still need one; saving a name keeps an old number
+    const np = await client("customer").post("/api/auth/signup", { email: "nophone@test.lastpick.in", password: "longpassword", name: "No Phone", consent: fullConsent() });
+    assert.equal(np.status, 200, JSON.stringify(np.data));
+    assert.equal((await client("partner").post("/api/auth/signup", { email: "nophone2@test.lastpick.in", password: "longpassword", name: "No Phone", consent: fullConsent() })).status, 400);
+    const vc = client("customer"); await vc.login("viewer@test.lastpick.in");
+    const before = (await pool.query("SELECT phone FROM users WHERE email = 'viewer@test.lastpick.in'")).rows[0].phone;
+    assert.equal((await vc.patch("/api/me", { name: "Offer Viewer" })).status, 200);
+    assert.equal((await pool.query("SELECT phone FROM users WHERE email = 'viewer@test.lastpick.in'")).rows[0].phone, before, "the old number stays");
+  } finally {
+    await pool.query("DELETE FROM app_settings WHERE key IN ('hyd_areas_extra', 'categories_off', 'offer_videos', 'google_client_id')");
+    await a.post("/api/admin/settings", { customerLogin: true });
+    await pool.query("UPDATE businesses SET categories = '{fashion}', district = NULL WHERE id = $1", [me.id]);
     await pool.end();
   }
 });

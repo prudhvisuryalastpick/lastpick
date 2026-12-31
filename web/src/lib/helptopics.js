@@ -7,7 +7,7 @@ const T = (topic, icon, who, answers) => ({ topic, icon, who, answers });
 export const HELP_TOPICS = [
   T("Offer not honoured by the shop", "🏷️", "customer", [
     ["The shop refused the price shown", "Show the offer on your phone at the counter. If they still refuse, open the offer and tap Report. We review every report and can warn, hide or suspend the shop."],
-    ["The offer was already over", "Offers end by 11 PM the same day, and a shop can end an offer early when stock runs out. Call before you go: the number is on the offer."],
+    ["The offer was already over", "Each offer shows its end time (or \"every day\"), and a shop can end an offer early when stock runs out. Call before you go: the number is on the offer."],
     ["I paid but didn't get it", "LastPick doesn't take payments for offers; you pay the shop directly. Ask the shop for a refund, report the offer, and raise a ticket below with a photo of the bill."],
   ]),
   T("Shop not answering calls", "📞", "customer", [
@@ -30,7 +30,7 @@ export const HELP_TOPICS = [
     ["How do I change my category?", "Your category is fixed after registration. Raise a ticket and our team will change it for you."],
   ]),
   T("Posting offers", "📣", "partner", [
-    ["How many offers can I post?", "3 posts a day per business (hotels and bus agencies too), between 4 AM and 11 PM; everything ends by 11 PM. Posts reset at 12 midnight. Hotels: up to 6 rooms an offer; bus agencies: up to 6 routes."],
+    ["How many offers can I post?", "3 posts a day per business (hotels and bus agencies too), any time, day or night; each offer has a timer (up to 24 hours) or no end time. Posts reset at 12 midnight. Hotels: up to 6 rooms an offer; bus agencies: up to 6 routes."],
     ["My offer was removed", "Offers outside your category, with fake prices, or for banned items are removed. Check the reason in your dashboard."],
   ]),
   T("Rentals listing", "🏠", "partner", [

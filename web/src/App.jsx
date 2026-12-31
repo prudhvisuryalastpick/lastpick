@@ -7,7 +7,7 @@ import { CompressHelp } from "./pages/compresshelp.jsx";
 import { BusinessPage, MyItems, MyPhotos, OwnerDashboard, OwnerGate, OwnerLeads, OwnerOffers, PostOffer } from "./pages/owner.jsx";
 import { Help, Login, Plans, Refund, Subscribe } from "./pages/account.jsx";
 import { Admin } from "./pages/adminpanel.jsx";
-import { CompleteProfile, Welcome, welcomed } from "./pages/auth.jsx";
+import { CompleteProfile, ShopNumber, Welcome, welcomed } from "./pages/auth.jsx";
 import { About } from "./pages/about.jsx";
 import { ContactUs } from "./pages/contactus.jsx";
 import { MaintenanceBanner, MaintenancePage } from "./pages/maintenance.jsx";
@@ -41,7 +41,7 @@ const OWNER_NAV = [["/owner", I.home, "Home"], ["/owner/post", I.post, "Post"], 
 const OPEN_PAGES = ["/rentals", "/help/compress", "/about", "/get-help", "/privacy", "/terms", "/contact", "/help", "/refund", "/grievance", "/delete-account", "/account/privacy", "/login", "/plans", "/rules", "/support"];
 
 function Page({ path, query }) {
-  const { session, myPhotosOn } = useApp();
+  const { session, myPhotosOn, signInOff } = useApp();
   let m;
   // the admin server serves only the admin panel, its login and the legal pages
   if (IS_ADMIN_APP && !["/", "/admin", "/login", "/privacy", "/terms", "/contact", "/help", "/rules"].includes(path) && !match("/offer/:id", path)) return <Empty icon="🔒" title="Admin panel" action={<a className="btn main" href="#/">Go to admin</a>}>This site is only for the LastPick team.</Empty>;
@@ -57,6 +57,7 @@ function Page({ path, query }) {
   if ((m = match("/subscribe/:plan", path))) return <Subscribe plan={m.plan} />;
   if (path === "/plans") return <Plans plan={query.plan} />;
   if (path === "/welcome") return <Welcome />;
+  if (path === "/login" && signInOff) return <Home />; // customer sign-in is off (Admin switch)
   if (path === "/login") return <Login next={query.next} start={query.start} />;
   if (path === "/owner") return IS_OWNER_APP && !session ? <PartnerLanding /> : <OwnerGate><OwnerDashboard /></OwnerGate>;
   if (path === "/owner/post") return <OwnerGate><PostOffer /></OwnerGate>;
@@ -109,8 +110,10 @@ function LoadError() {
 
 export default function App() {
   const { path, query, at } = useRoute();
-  const { loading, mode, setMode, session, profile, config } = useApp();
+  const { loading, mode, setMode, session, profile, config, signInOff } = useApp();
   const needsProfile = !!session && !!profile?.needsProfile && !OPEN_PAGES.filter((p) => p !== "/login").includes(path);
+  // a partner who signed up with Google has no number yet (31 Dec 2026): ask for the shop's number first
+  const needsShopNumber = IS_OWNER_APP && !!session && !!profile && !profile.loadError && !profile.needsProfile && !profile.phone && !OPEN_PAGES.includes(path);
   const needsConsent = !IS_ADMIN_APP && !!session && !!profile && !profile.needsProfile && !profile.loadError && profile.consentVersion !== CONSENT_VERSION && !OPEN_PAGES.includes(path);
   // first visit, not logged in: the opening animation (customer app on "/", partner app on its home)
   // (the partner app has no separate opening screen any more: its home page for visitors is the welcome)
@@ -175,12 +178,12 @@ export default function App() {
       {!isLive && <div className="demo-bar">Demo mode · data stays in this browser · no real payments</div>}
       {!IS_ADMIN_APP && biz && !fullScreen && !loading && !(IS_OWNER_APP && !session) && <QuoteStrip partner />}
       {!IS_ADMIN_APP && !loading && <PullToRefresh />}
-      <main className={"main" + (!biz && !IS_ADMIN_APP ? " custmain" : "")} style={fullScreen ? { paddingBottom: 0 } : IS_OWNER_APP && !session ? { paddingBottom: 8 } : null}>{loading ? <Spinner /> : profile?.loadError && !OPEN_PAGES.includes(path) ? <LoadError /> : firstVisit ? <Welcome /> : needsProfile ? <CompleteProfile /> : needsConsent ? <ConsentGate /> : <Page key={path + (at || "") + ":" + (session?.user?.id || "guest")} path={path} query={query} />}</main>
+      <main className={"main" + (!biz && !IS_ADMIN_APP ? " custmain" : "")} style={fullScreen ? { paddingBottom: 0 } : IS_OWNER_APP && !session ? { paddingBottom: 8 } : null}>{loading ? <Spinner /> : profile?.loadError && !OPEN_PAGES.includes(path) ? <LoadError /> : firstVisit ? <Welcome /> : needsProfile ? <CompleteProfile /> : needsShopNumber ? <ShopNumber /> : needsConsent ? <ConsentGate /> : <Page key={path + (at || "") + ":" + (session?.user?.id || "guest")} path={path} query={query} />}</main>
       {!IS_ADMIN_APP && !IS_OWNER_APP && !loading && !fullScreen && <LocationPrompt partner={biz} />}
       {showNav && !needsConsent && !loading && <HelpButton partner={biz} />}
       {showNav && !needsConsent && !biz && (
         <nav className="nav cust" aria-label="Main">
-          {CUSTOMER_NAV.map(([to, icon, label]) => <a key={to} href={"#" + to} className={path === to ? "on" : ""} aria-current={path === to ? "page" : undefined}><LineIcon d={icon} size={22} />{label}</a>)}
+          {CUSTOMER_NAV.filter(([to]) => !(signInOff && !session && (to === "/contacts" || to === "/account"))).map(([to, icon, label]) => <a key={to} href={"#" + to} className={path === to ? "on" : ""} aria-current={path === to ? "page" : undefined}><LineIcon d={icon} size={22} />{label}</a>)}
         </nav>
       )}
       {showNav && !needsConsent && biz && (
@@ -200,9 +203,10 @@ export default function App() {
 // Location is off or blocked: a popup explaining that LastPick works on location, with a button to turn it on.
 // "Not now" hides it for this visit; it comes back next time the app opens.
 function LocationPrompt({ partner }) {
-  const { locationStatus, retryLocation } = useApp();
+  const { locationStatus, retryLocation, district } = useApp();
   const [hidden, setHidden] = useState(() => { try { return sessionStorage.getItem("lastpick-loc-later") === "1"; } catch { return false; } });
   if (hidden || locationStatus === "granted" || locationStatus === "asking") return null;
+  if (!partner) return null; // customers (31 Dec 2026): never a popup; Home has the district drop-down and Explore asks itself
   const later = () => { try { sessionStorage.setItem("lastpick-loc-later", "1"); } catch { /* ignore */ } setHidden(true); };
   const denied = locationStatus === "denied";
   return (
@@ -215,7 +219,7 @@ function LocationPrompt({ partner }) {
           : "We use it to show you offers from businesses within 30 km of where you are."} Without it, the app can't show {partner ? "your shop to customers" : "offers near you"}.</p>
         <LocationHelp denied={denied} />
         <button className="btn main" onClick={retryLocation}>Turn on location</button>
-        <button className="link" style={{ marginTop: 10 }} onClick={later}>Not now</button>
+        <button className="link" style={{ marginTop: 10 }} onClick={() => { later(); if (!partner) setTimeout(() => { const el = document.querySelector(".distpick select"); el?.scrollIntoView({ block: "center" }); el?.focus(); }, 100); }}>{partner ? "Not now" : "Pick a district instead"}</button>
         <div className="muted small" style={{ marginTop: 10 }}>Your location stays on your phone and is never saved.</div>
       </div>
     </div>

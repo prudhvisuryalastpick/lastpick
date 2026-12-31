@@ -75,7 +75,7 @@ export const CUSTOMER_SLIDES = [
     art: [["brush", "#FDE7F3", "#A3245E"], ["spark", "#FFE4E6", "#BE123C"], ["heart", "#FCE7F3", "#BE185D"]] },
   { cat: "fashion", tag: "Last pieces", title: "Last sizes,\nlowest prices", sub: "Clothes and shoe shops clearing today's stock near you.", cta: "See fashion",
     art: [["tag", "#EDE9FE", "#6D28D9"], ["bag", "#FCE7F3", "#BE185D"], ["star", "#FEF3C7", "#92400E"]] },
-  { cat: "appliances", tag: "Today only", title: "Gadgets at\ntoday's price", sub: "Phones, TVs and appliances from stores near you, for today only.", cta: "See gadgets",
+  { cat: "appliances", tag: "Live now", title: "Gadgets at\nbetter prices", sub: "Phones, TVs and appliances from stores near you.", cta: "See gadgets",
     art: [["tv", "#E0F2FE", "#0369A1"], ["phoneDevice", "#DBEAFE", "#1D4ED8"], ["rupeeSave", "#DCFCE7", "#15803D"]] },
   { cat: "photography", tag: "Book today", title: "Photo shoots\nnear you", sub: "Wedding, birthday, baby and studio shoots from photographers near you.", cta: "See photo deals",
     art: [["camera", "#EDE9FE", "#5B21B6"], ["heart", "#FCE7F3", "#BE185D"], ["star", "#FEF3C7", "#92400E"]] },
@@ -88,9 +88,11 @@ const EVERY = 3500;
 
 // counts: [{ icon, n, label }] shown in the bar at the bottom of the banner (exact numbers, counted up from 1)
 // slides: the lines the banner moves through (customer lines by default; the partner app passes its own)
-export function StickerHero({ top, liveCount, onOpen, counts, slides = CUSTOMER_SLIDES, badge = "DEALS · BEFORE · MIDNIGHT · ", badgeIcon = "clock", variant = "", pill, totals }) {
+export function StickerHero({ top, liveCount, onOpen, counts, slides = CUSTOMER_SLIDES, badge = "DEALS · BEFORE · MIDNIGHT · ", badgeIcon = "clock", variant = "", pill, totals, whereText = "near you" }) {
   const night = !!useAppHero().config?.night; // at night: "New offers from 4 AM" in place of "0 live near you"
-  const order = useMemo(() => shuffle(slides.length), [slides]);
+  const off = useAppHero().config?.categoriesOff || []; // categories switched off in Admin aren't advertised
+  if (off.length && slides.some((x) => off.includes(x.cat))) slides = slides.filter((x) => !off.includes(x.cat));
+  const order = useMemo(() => shuffle(slides.length), [slides.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const [k, setK] = useState(0);
   useEffect(() => {
     if (slides.length < 2 || matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
@@ -123,7 +125,7 @@ export function StickerHero({ top, liveCount, onOpen, counts, slides = CUSTOMER_
         </div>
         <div className="row2">
           <button className="pill dark" onClick={() => onOpen(s.cat)}>{s.cta}</button>
-          {pill === false ? null : pill || <span className="pill light">{liveCount === 0 && night ? "New offers from 4 AM" : liveCount != null ? `${liveCount} live near you` : "Live near you"}</span>}
+          {pill === false ? null : pill || <span className="pill light">{liveCount === 0 && night ? "New offers from 4 AM" : liveCount != null ? `${liveCount} live ${whereText}` : `Live ${whereText}`}</span>}
         </div>
       </div>
       {totals && <div className="shero-totals">{totals}</div>}

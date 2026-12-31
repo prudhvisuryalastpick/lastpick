@@ -5,8 +5,8 @@
 export const CUSTOMER_FAQ = [
   ["How LastPick works", [
     ["What is LastPick?", "LastPick shows same-day deals from verified local businesses near you: food, hotels, salons, makeup, photography, fashion, electronics, home appliances and other discounts. LastPick runs in Andhra Pradesh and Telangana for now."],
-    ["Are deals really for today only?", "Yes. Every offer is valid for today only, ends by 11 PM and is removed at 12 midnight."],
-    ["What time are offers shown?", "From 4 AM to 11 PM (India time), every category."],
+    ["How long are deals on?", "Each offer shows how long it is on: a timer (up to 24 hours), or \"Every day\" for offers the shop runs every day until it ends them. Shops added with working hours also show \"Open now · closes 10 PM\"."],
+    ["What time are offers shown?", "Day and night, 24×7, in every category."],
     ["How far away are the deals?", "Within 30 km of your live location. The top of the home screen shows your area and pincode."],
     ["Why does LastPick need my location?", "To show offers near you. If location is off, the app asks you to turn it on. Your location isn't shared with businesses."],
     ["Does LastPick sell the products?", "No. LastPick only connects you with the business. The offer, payment and service are between you and the business."],
@@ -48,8 +48,8 @@ export const PARTNER_FAQ = [
   ]],
   ["Posting offers", [
     ["How many offers can I post?", "Up to 10 posts a day, each with one photo or video, in your own business category. Hotels and travel: up to 3 posts a day."],
-    ["When can I post?", "From 4 AM to 11 PM, every category. Offers go live as soon as you post them; there's no scheduling."],
-    ["How long does an offer stay live?", "You pick the end time, every 30 minutes (for example 7:30 PM). Every offer ends by 11 PM the same day (a bus offer when its last bus leaves). Every business can post 3 times a day; hotels up to 6 rooms an offer and bus agencies up to 6 routes."],
+    ["When can I post?", "Any time, day or night, in every category. Offers go live as soon as you post them; there's no scheduling."],
+    ["How long does an offer stay live?", "Pick an end time (every 30 minutes, up to 24 hours ahead) or no end time. With no end time it stays live until you end it; after 30 days we ask if it's still on. Travel and hotels post the same way, with photos or videos."],
     ["Can I post in another category?", "No, you post only in the category you picked when you joined. To change it, e-mail support@lastpick.in or call our support number (Contact us)."],
     ["Do I add photos?", "Yes. Each post has one photo or video with the old price and the offer price on it. Hotels can add up to 6 room photos. Travel posts list routes or cars instead."],
     ["How is the discount worked out?", "Enter the normal price and the offer price; the % off is calculated for you."],

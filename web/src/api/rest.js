@@ -137,6 +137,8 @@ export const api = {
   },
   onAuthChange(cb) { listeners.add(cb); return () => listeners.delete(cb); },
   // log in with e-mail OR mobile number + password
+  // Sign in with Google (31 Dec 2026): the sign-in token from Google's button; Google checks it on our server
+  async googleSignIn(credential) { const r = await post("/api/auth/google", { credential }); clearCache(); setToken(r.token); return r; },
   async signIn(login, password) { const r = await post("/api/auth/login", { login: String(login || "").trim(), password }); clearCache(); setToken(r.token); },
   // forgot password: a code to the e-mail (for a mobile number: to the e-mail on that account)
   async sendResetCode(login) { return post("/api/auth/otp/send", { login: String(login || "").trim() }); },
@@ -251,10 +253,14 @@ export const api = {
     const key = `near:${lat.toFixed(2)},${lng.toFixed(2)},${radiusKm}`;
     return live(await cached(key, 60000, () => get(`/api/offers?lat=${lat.toFixed(2)}&lng=${lng.toFixed(2)}&radius=${radiusKm}`)));
   },
+  // a whole district (Dec 2026): any of the 59 in Andhra Pradesh and Telangana
+  async listByDistrict(district) { return live(await cached("dist:" + district, 60000, () => get(`/api/offers?district=${enc(district)}`))); },
+  async hydAreas() { return cached("hydareas", 120000, () => publicGet("/api/hyd-areas")); },
+  async districts() { return cached("districts", 120000, () => publicGet("/api/districts")); },
   async listByPincode(pincode) { return live(await cached("pin:" + pincode, 60000, () => get(`/api/offers?pincode=${enc(pincode)}`))); },
   // { total, byCategory } for the area: near a point ({lat, lng, radius}), a pincode or a city
   async liveCount(where) {
-    const qs = where.pincode ? `pincode=${enc(where.pincode)}` : where.city ? `city=${enc(where.city)}`
+    const qs = where.district ? `district=${enc(where.district)}` : where.pincode ? `pincode=${enc(where.pincode)}` : where.city ? `city=${enc(where.city)}`
       : `lat=${where.lat.toFixed(2)}&lng=${where.lng.toFixed(2)}&radius=${where.radius}`;
     return cached("count:" + qs, 60000, () => publicGet(`/api/live-count?${qs}`));
   },
@@ -304,17 +310,24 @@ export const api = {
   async uploadOfferPhoto(p) { return post("/api/owner/offer-photo", { card: p.card, full: p.full }); },
   // offer video (Dec 2026): the shrunk clip (about 1-2 MB) -> { ref, url }
   // too big to pass through the server: the phone uploads it straight to storage with a short-lived link
-  async uploadOfferVideo(blob, onProgress = () => {}) {
+  async uploadOfferVideo(blob, onProgress = () => {}, base = "/api/owner/offer-video") {
     const type = /^video\/webm/.test(blob.type || "") ? "video/webm" : "video/mp4";
-    const start = await post("/api/owner/offer-video", { type, bytes: blob.size });
+    const start = await post(base, { type, bytes: blob.size });
     if (!start.uploadUrl) {
       const b64 = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error("Couldn't read the video")); r.readAsDataURL(blob); });
-      return post("/api/owner/offer-video/data", { ref: start.ref, data: b64 });
+      return post(base + "/data", { ref: start.ref, data: b64 });
     }
     await putWithProgress(start.uploadUrl, blob, type, onProgress);
-    return post("/api/owner/offer-video/done", { ref: start.ref });
+    return post(base + "/done", { ref: start.ref });
   },
+  // Admin → Add shop (31 Dec 2026): a team shop's video (up to 45 seconds), edit, offers, end, delete
+  async adminShopVideo(id, blob, onProgress) { return api.uploadOfferVideo(blob, onProgress, `/api/admin/shops/${enc(id)}/offer-video`); },
+  async adminEditShop(id, v) { const r = await call("PUT", `/api/admin/shops/${enc(id)}`, v); clearCache(); return r; },
+  async adminDeleteShop(id) { const r = await call("DELETE", `/api/admin/shops/${enc(id)}`); clearCache(); return r; },
+  async adminShopOffers(id) { return get(`/api/admin/shops/${enc(id)}/offers`); },
+  async adminEndShopOffer(id, offerId) { const r = await post(`/api/admin/shops/${enc(id)}/offers/${enc(offerId)}/end`); clearCache(); return r; },
   async updateSeats(id, seats) { const r = await post(`/api/owner/offers/${enc(id)}/seats`, { seats }); clearCache(); return r; },
+  async ownerStillOn(id) { await post(`/api/owner/offers/${enc(id)}/still-on`); clearCache(); },
   async endOffer(id) { await post(`/api/owner/offers/${enc(id)}/end`); clearCache(); },
   async addView(id) { try { await post(`/api/offers/${enc(id)}/view`); } catch { /* not critical */ } },
   // a small thumbnail (for lists) and a full photo (opened on the offer page)
@@ -371,6 +384,15 @@ export const api = {
   async resolveReport(id, status, removeOffer = false) { await post(`/api/admin/reports/${enc(id)}/resolve`, { status, removeOffer }); },
   async adminSetPlan(email, plan, months) { await post("/api/admin/plans", { email, plan, months }); },
   async adminSetConfig(cfg) { clearCache(); return post("/api/admin/config", cfg); },
+  // Admin → Add shop (Dec 2026): shops the team adds and posts for
+  async adminShops(district) { return get(`/api/admin/shops${district ? `?district=${enc(district)}` : ""}`); },
+  async adminAddShop(v) { return post("/api/admin/shops", v); },
+  async adminSetDistrict(id, district) { return post(`/api/admin/shops/${enc(id)}/district`, { district }); },
+  async adminShopPhoto(id, photo) { return post(`/api/admin/shops/${enc(id)}/offer-photo`, photo); },
+  async adminSetHydArea(id, area) { return post(`/api/admin/shops/${enc(id)}/hyd-area`, { area }); },
+  async adminAddHydArea(name, zone) { const r = await post("/api/admin/hyd-areas", { name, zone }); clearCache(); return r; },
+  async adminShopStillOn(id) { const r = await post(`/api/admin/shops/${enc(id)}/still-on`); clearCache(); return r; },
+  async adminShopOffer(id, offer) { const r = await post(`/api/admin/shops/${enc(id)}/offers`, offer); clearCache(); return r; },
   async adminSettings() { return get("/api/admin/settings"); },
   async adminPartnerEmailPreview() { return get("/api/admin/partner-email"); },
   async adminPartnerEmail(subject, message, expect) { return post("/api/admin/partner-email", { subject, message, expect }); },

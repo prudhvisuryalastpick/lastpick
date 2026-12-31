@@ -1,5 +1,6 @@
 // Sign-up (customer and partner apps).
-// Customer: one short page (name, e-mail, WhatsApp, password, one consent tick) -> verify (e-mail code + WhatsApp) -> done.
+// Customer: one short page (name, e-mail, password, one consent tick) -> verify (e-mail code) -> done. No mobile number
+// (31 Dec 2026), and "Continue with Google" at the top.
 // Partner: 1 Owner (same fields) -> 2 Verify -> 3 Shop (business type tiles, shop photo, consent) -> done.
 // Before any code is sent, "Are these correct?" shows the mobile and e-mail together.
 // The mobile is checked by the person sending "LastPick code 123456" to our WhatsApp (server "reply" mode);
@@ -11,7 +12,7 @@ import { APP_NAME, CATEGORIES, IS_OWNER_APP } from "../lib/config.js";
 import { CatGlyph } from "../lib/icons.jsx";
 import { errText, indianPhone, mobileProblem, prettyPhone, typePhone } from "../lib/format.js";
 import { navigate, useApp } from "../state.jsx";
-import { BIZ_TYPE_KEY, CodeTimer, markWelcomed } from "./auth.jsx";
+import { BIZ_TYPE_KEY, CodeTimer, GoogleButton, markWelcomed } from "./auth.jsx";
 import { TermsBox, consentPayload } from "./privacy.jsx";
 import { partnerTermsSections, partnerTermsText, partnerTermsTitle } from "../lib/terms.js";
 
@@ -21,7 +22,10 @@ export const Eye = ({ off }) => <svg width="20" height="20" viewBox="0 0 24 24" 
 
 export function SignUp({ onLogin }) {
   const { toast, refresh, config } = useApp();
-  const replyMode = !!config?.phoneCodes && config?.phoneMode === "reply";
+  // 31 Dec 2026: customers sign up without a mobile number (name, e-mail, password, or Google); partners still give
+  // and verify theirs, because customers call them on it
+  const askPhone = IS_OWNER_APP;
+  const replyMode = askPhone && !!config?.phoneCodes && config?.phoneMode === "reply";
   const emailCodes = !!config?.emailCodes;
   const [page, setPage] = useState("form"); // form | verify | shop (partner)
   const [name, setName] = useState("");
@@ -56,7 +60,7 @@ export function SignUp({ onLogin }) {
   const formProblem = () => {
     if (name.trim().length < 2) return IS_OWNER_APP ? "Enter the owner's name" : "Enter your name";
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return "Enter a valid e-mail";
-    if (mobileProblem(mobile)) return mobileProblem(mobile);
+    if (askPhone && mobileProblem(mobile)) return mobileProblem(mobile);
     if (password.length < 8) return "Password must be at least 8 characters";
     if (password2 !== password) return "Passwords don't match. Type the same password in both boxes.";
     if (!IS_OWNER_APP && !consentOk) return consent.read ? "Tick the box to agree to the Terms" : "Open the Terms and read them to the end, then tick the box";
@@ -81,7 +85,7 @@ export function SignUp({ onLogin }) {
     setBusy(true); setErr("");
     try {
       try { if (IS_OWNER_APP) localStorage.setItem(BIZ_TYPE_KEY, bizType); } catch { /* ignore */ }
-      await api.signUp({ email, password, name: name.trim(), phone: mobile, consent: consentPayload({ ...consent, agree: true }), otp: otp.trim(), phoneOtp: replyMode ? phoneCode : undefined, photo: IS_OWNER_APP ? photo : undefined, waOptIn: replyMode ? true : undefined });
+      await api.signUp({ email, password, name: name.trim(), phone: askPhone ? mobile : undefined, consent: consentPayload({ ...consent, agree: true }), otp: otp.trim(), phoneOtp: replyMode ? phoneCode : undefined, photo: IS_OWNER_APP ? photo : undefined, waOptIn: replyMode ? true : undefined });
       // partners read their category's Partner Agreement here (step 3), so it isn't asked again later
       if (IS_OWNER_APP && consent.doc) await api.recordConsent("partner", { items: ["genuine-offers", "categories", "licences", "number-visible", "customer-data-use"], readFull: true, docText: consent.doc.text, docHash: consent.doc.hash }).catch(() => {});
       markWelcomed(); toast(IS_OWNER_APP ? "Account created. Now add your shop's name and address." : "Account created. Welcome!");
@@ -96,7 +100,7 @@ export function SignUp({ onLogin }) {
     // already registered? say so on this screen, before any code is sent
     setBusy(true);
     try {
-      const a = await api.signUpAvailable(email.trim(), mobile);
+      const a = await api.signUpAvailable(email.trim(), askPhone ? mobile : "");
       if (a?.emailTaken || a?.phoneTaken) {
         setBusy(false);
         return setErr(`${a.emailTaken && a.phoneTaken ? "This e-mail and mobile number are" : a.emailTaken ? "This e-mail is" : "This mobile number is"} already registered. Log in instead (the same account works in the customer and partner apps).`);
@@ -146,10 +150,11 @@ export function SignUp({ onLogin }) {
 
       {page === "form" && <form onSubmit={onFormNext} className="su-form">
         <h1>{IS_OWNER_APP ? "Your account" : "Create account"}</h1>
-        <p className="lead">{IS_OWNER_APP ? "You log in with these. We check the e-mail and WhatsApp next." : "Today's deals from shops near you. Free, always."}</p>
+        <p className="lead">{IS_OWNER_APP ? (replyMode ? "You log in with these. We check the e-mail and WhatsApp next." : "You log in with these. We check the e-mail next.") : "Today's deals from shops near you. Free, always."}</p>
+        <GoogleButton onError={setErr} divider="or sign up with your e-mail" />
         {field("su-name", IS_OWNER_APP ? "Owner name" : "Name", <input id="su-name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Shanthan" />)}
         {field("su-email", "E-mail", <input id="su-email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@gmail.com" />)}
-        {field("su-phone", "WhatsApp number", <div className="su-pfx"><b>+91</b><span className="sep" /><input id="su-phone" inputMode="numeric" autoComplete="tel-national" maxLength={14} value={typePhone(mobile)} onChange={(e) => setMobile(typePhone(e.target.value))} placeholder="98765 43210" /><span className="wa" aria-hidden="true">●</span></div>,
+        {askPhone && field("su-phone", replyMode ? "WhatsApp number" : "Shop's mobile number", <div className="su-pfx"><b>+91</b><span className="sep" /><input id="su-phone" inputMode="numeric" autoComplete="tel-national" maxLength={14} value={typePhone(mobile)} onChange={(e) => setMobile(typePhone(e.target.value))} placeholder="98765 43210" /><span className="wa" aria-hidden="true">●</span></div>,
           IS_OWNER_APP ? "Customers call you on this number about your offers." : "We'll check it with one WhatsApp message. Shops never see it.")}
         {field("su-pass", "Password (8+ characters)", <div className="su-pfx"><input id="su-pass" type={showPw ? "text" : "password"} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /><button type="button" className="eye" aria-label={showPw ? "Hide password" : "Show password"} onClick={() => setShowPw(!showPw)}><Eye off={!showPw} /></button></div>)}
         {field("su-pass2", "Confirm password", <div className="su-pfx"><input id="su-pass2" type={showPw2 ? "text" : "password"} autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} aria-describedby="su-pass2-hint" /><button type="button" className="eye" aria-label={showPw2 ? "Hide password" : "Show password"} onClick={() => setShowPw2(!showPw2)}><Eye off={!showPw2} /></button></div>)}
@@ -161,8 +166,8 @@ export function SignUp({ onLogin }) {
       </form>}
 
       {page === "verify" && <div className="su-form">
-        <h1>{IS_OWNER_APP ? "Verify e-mail and WhatsApp" : "Verify it's you"}</h1>
-        <p className="lead">{IS_OWNER_APP ? "Two quick checks keep fake shops out of LastPick." : "Last step. It takes about 30 seconds."}</p>
+        <h1>{IS_OWNER_APP ? (replyMode ? "Verify e-mail and WhatsApp" : "Verify your e-mail") : "Verify it's you"}</h1>
+        <p className="lead">{IS_OWNER_APP ? (replyMode ? "Two quick checks keep fake shops out of LastPick." : "A quick check keeps fake accounts out of LastPick.") : "Last step. It takes about 30 seconds."}</p>
         {emailCodes && <div className={"vbox" + need("su-otp")}>
           <div className="vh"><b>Code from your e-mail</b><span className={"vs " + (emailOk === "ok" ? "ok" : emailOk === "bad" ? "bad" : "wait")}>{emailOk === "ok" ? "✓ Correct" : emailOk === "bad" ? "✗ Not right" : "Enter code"}</span></div>
           <div className="vsub">Sent to {email.trim()}</div>
@@ -173,7 +178,7 @@ export function SignUp({ onLogin }) {
           onVerified={(c) => { setPhoneCode(c); setWaDone(true); toast("Mobile number verified"); }}
           onNewCode={async () => { try { const r = await api.sendSmsOtp(mobile, true); setWaStart(r); setWaDone(false); setPhoneCode(""); toast("New code ready"); } catch (x) { setErr(errText(x)); } }} />}
         <button type="button" className="btn main" disabled={busy} onClick={onVerifyNext}>{busy ? "Please wait…" : IS_OWNER_APP ? "Next: your shop" : "Verify and finish"}</button>
-        <button type="button" className="link small" onClick={back}>Change e-mail or mobile number</button>
+        <button type="button" className="link small" onClick={back}>{askPhone ? "Change e-mail or mobile number" : "Change e-mail"}</button>
       </div>}
 
       {page === "shop" && <div className="su-form">
@@ -196,11 +201,11 @@ export function SignUp({ onLogin }) {
       {confirm && <Sheet onClose={() => setConfirm(false)}>
         <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "6px 4px" }}>
           <h2 style={{ margin: 0, fontFamily: "var(--font-h)" }}>Are these correct?</h2>
-          <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>{replyMode ? "We'll e-mail you a 6-digit code, and you'll verify your number with one WhatsApp message." : "We'll send your code here."} Please check both.</p>
-          <div className="confirmrow"><span className="ci" aria-hidden="true">📱</span><div><small>WhatsApp number</small><b>{prettyPhone(indianPhone(mobile) || mobile)}</b></div></div>
+          <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>{replyMode ? "We'll e-mail you a 6-digit code, and you'll verify your number with one WhatsApp message." : "We'll send your code here."} Please check {askPhone ? "both" : "it"}.</p>
+          {askPhone && <div className="confirmrow"><span className="ci" aria-hidden="true">📱</span><div><small>{replyMode ? "WhatsApp number" : "Shop's mobile number"}</small><b>{prettyPhone(indianPhone(mobile) || mobile)}</b></div></div>}
           <div className="confirmrow"><span className="ci" aria-hidden="true">✉️</span><div><small>E-mail</small><b>{email.trim()}</b></div></div>
-          <button className="btn main" disabled={busy} onClick={sendCodes}>Yes, both are correct</button>
-          <button className="btn ghost" onClick={() => { setConfirm(false); setTimeout(() => document.getElementById("su-phone")?.focus(), 50); }}>No, edit them</button>
+          <button className="btn main" disabled={busy} onClick={sendCodes}>{askPhone ? "Yes, both are correct" : "Yes, it's correct"}</button>
+          <button className="btn ghost" onClick={() => { setConfirm(false); setTimeout(() => document.getElementById(askPhone ? "su-phone" : "su-email")?.focus(), 50); }}>{askPhone ? "No, edit them" : "No, edit it"}</button>
         </div>
       </Sheet>}
       {reader && <Sheet onClose={() => setReader(false)}>

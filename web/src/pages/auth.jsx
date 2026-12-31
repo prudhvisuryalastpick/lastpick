@@ -27,7 +27,7 @@ const CFLOAT = [
 const TRAIL = ["food", "stay", "beauty", "makeup", "photography", "fashion", "appliances", "ads"];
 
 export function Welcome() {
-  const { customersFree } = useApp();
+  const { customersFree, signInOff } = useApp();
   const go = (to) => { markWelcomed(); navigate(to, { replace: true }); };
   if (IS_OWNER_APP) return <OwnerWelcome go={go} />;
   return (
@@ -41,15 +41,16 @@ export function Welcome() {
         })}
       </div>
       <div style={{ marginTop: "auto", animation: "fadeUp .6s ease .2s both" }}>
-        <span className="giftpill"><Icon d="clock" size={14} stroke={2.2} />Every deal is for today only</span>
+        <span className="giftpill"><Icon d="clock" size={14} stroke={2.2} />Live offers, day and night</span>
         <h1>Deals from local businesses, near you.</h1>
-        <p className="lead2">Same-day discounts from local food places, hotels, salons, photographers, bus agencies and more. Every offer ends within 24 hours. Call the owner directly; every rupee stays local.</p>
+        <p className="lead2">Discounts from local food places, hotels, salons, photographers, travel agencies and more, in all 59 districts of Andhra Pradesh and Telangana. Call the owner directly; every rupee stays local.</p>
         <div className="cattrail">{TRAIL.map((c, i) => <span key={c} style={{ animationDelay: `${0.5 + i * 0.08}s` }}><Icon d={catStyle(c).icon} size={14} stroke={2.2} />{catStyle(c).short}</span>)}</div>
         <p className="fine">{customersFree ? "Free for customers. No pass, nothing to pay." : `${PLANS.customer.name}: ${rupee(PLANS.customer.price)} for 30 days, or less on longer plans.`}</p>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 20, animation: "fadeUp .6s ease .35s both" }}>
+        {signInOff ? <button className="btn main" onClick={() => go("/")}>See offers</button> : <>
         <button className="btn main" onClick={() => go("/login")}>Get started</button>
-        <button className="btn line" onClick={() => go("/")}>Look around first</button>
+        <button className="btn line" onClick={() => go("/")}>Look around first</button></>}
       </div>
     </div>
   );
@@ -86,6 +87,69 @@ function OwnerWelcome({ go }) {
   );
 }
 // ------------------------------------------------------------------ Sign in
+// "Continue with Google" (31 Dec 2026): customers and partners, website only (Google doesn't allow its sign-in inside app web views;
+// the Play Store app gets it with its own Google sign-in later). Shown once Admin has set the Google client ID.
+// A partner who signed up with Google (31 Dec 2026) gives the shop's mobile number first: customers call it.
+export function ShopNumber() {
+  const { profile, refresh, toast } = useApp();
+  const [phone, setPhone] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const save = async (e) => {
+    e?.preventDefault();
+    if (mobileProblem(phone)) return setErr(mobileProblem(phone));
+    setBusy(true); setErr("");
+    try { await api.completeProfile({ name: profile?.name || "Partner", phone: phone.trim() }); await refresh(); toast("Saved"); } catch (x) { setErr(errText(x)); }
+    setBusy(false);
+  };
+  return (
+    <div className="auth">
+      <Brand style={{ marginTop: 16 }} />
+      <h1 style={{ marginTop: 20 }}>Your shop's mobile number</h1>
+      <p className="lead">Customers call you on this number about your offers. One number per shop account.</p>
+      <form onSubmit={save} style={{ marginTop: 18 }}>
+        <div className="bigfield"><b style={{ fontSize: 17 }}>+91</b><span style={{ width: 1, height: 26, background: "var(--line)" }} />
+          <input inputMode="numeric" autoComplete="tel-national" maxLength={14} value={typePhone(phone)} onChange={(e) => setPhone(typePhone(e.target.value))} placeholder="98765 43210" aria-label="Shop's mobile number" autoFocus /></div>
+        {err && <div className="error" role="alert" style={{ marginTop: 10 }}>{err}</div>}
+        <button className="btn main" style={{ marginTop: 18 }} disabled={busy}>{busy ? "Saving…" : "Continue"}</button>
+      </form>
+    </div>
+  );
+}
+
+export function GoogleButton({ onError, divider = "or log in with your e-mail or mobile number" }) {
+  const { config, toast } = useApp();
+  const box = useRef(null);
+  const clientId = config?.googleClientId;
+  const native = typeof window !== "undefined" && !!window.Capacitor?.isNativePlatform?.();
+  useEffect(() => {
+    if (!clientId || native || IS_ADMIN_APP) return undefined;
+    let gone = false;
+    const draw = () => {
+      if (gone || !window.google?.accounts?.id || !box.current) return;
+      window.google.accounts.id.initialize({ client_id: clientId, ux_mode: "popup", callback: async ({ credential }) => {
+        try { const r = await api.googleSignIn(credential); markWelcomed(); toast(r?.isNew ? "Welcome to LastPick!" : "Welcome back!"); }
+        catch (e) { onError?.(errText(e)); }
+      } });
+      window.google.accounts.id.renderButton(box.current, { theme: "outline", size: "large", shape: "pill", text: "continue_with", width: Math.min(box.current.offsetWidth || 320, 400) });
+    };
+    if (window.google?.accounts?.id) draw();
+    else {
+      let s = document.getElementById("gsi-script");
+      if (!s) { s = document.createElement("script"); s.id = "gsi-script"; s.src = "https://accounts.google.com/gsi/client"; s.async = true; document.head.appendChild(s); }
+      s.addEventListener("load", draw);
+    }
+    return () => { gone = true; };
+  }, [clientId, native]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!clientId || native || IS_ADMIN_APP) return null;
+  return (
+    <div className="gsignin">
+      <div ref={box} className="gbtn" />
+      <div className="ordiv"><span>{divider}</span></div>
+    </div>
+  );
+}
+
 export function Login({ next = "/", start }) {
   const { session, profile, toast, refresh, config, customersFree } = useApp();
   // Log in: e-mail or mobile + password; sign up with an e-mail code (Amazon SES).
@@ -270,7 +334,7 @@ export function Login({ next = "/", start }) {
         <button className="back" style={{ position: "static" }} aria-label="Back" onClick={back}>‹</button>
         {!IS_ADMIN_APP && <span className="gap" style={{ gap: 8, alignItems: "center" }}>
           <SocialLinks className="pill-icons" />
-          <span className="trialpill">{IS_OWNER_APP ? "🛡️ Verified partners only" : "⏱️ Deals for today only"}</span>
+          <span className="trialpill">{IS_OWNER_APP ? "🛡️ Verified partners only" : "⏱️ Live deals, day and night"}</span>
         </span>}
       </div>
       <Brand style={{ marginTop: 16 }} />
@@ -279,6 +343,7 @@ export function Login({ next = "/", start }) {
       {step === "enter" && <>
         <h1>{IS_OWNER_APP ? "LastPick Partner" : `Welcome to ${APP_NAME}`}</h1>
         <p className="lead">{IS_OWNER_APP ? "Turn empty rooms, halls, seats, slots and leftover stock into sales. Log in or sign up with your mobile number." : "Log in or create an account with your mobile number. We send a 6-digit code on WhatsApp. No password to remember."}</p>
+        <GoogleButton onError={setErr} />
         {!WA && <div className="tabs" role="tablist" aria-label="Sign in with" style={{ margin: "24px 0 0" }}>
           <button role="tab" aria-selected={method === "phone"} className={method === "phone" ? "on" : ""} onClick={() => { setMethod("phone"); setErr(""); }}>Mobile number</button>
           <button role="tab" aria-selected={method === "email"} className={method === "email" ? "on" : ""} onClick={() => { setMethod("email"); setErr(""); }}>E-mail</button>
@@ -336,9 +401,10 @@ export function Login({ next = "/", start }) {
           <p>Post today's offers and reach customers near your shop.</p>
           <div className="chips"><span>No commission</span><span>Verified shops only</span></div>
         </div> : <><h1>{step === "reset" ? "Reset password" : IS_SUPPORT_APP ? "Support Desk" : IS_ADMIN_APP ? "LastPick Admin" : OTP_LOGIN ? "Log in with password" : IS_OWNER_APP ? "LastPick Partner" : `Welcome to ${APP_NAME}`}</h1>
-        <p className="lead">{step === "reset" ? (resetSent ? `Enter the 6-digit code we e-mailed to ${sentTo || email.trim()} and choose a new password.` : "Enter your e-mail or mobile number. We'll e-mail a 6-digit code to the address on your account.") : IS_SUPPORT_APP ? "For the LastPick support team and area in-charges." : IS_ADMIN_APP ? "For admins and moderators only." : OTP_LOGIN ? "For accounts made with an e-mail and password." : "Log in with your e-mail or mobile number and password."}</p></>}
+        <p className="lead">{step === "reset" ? (resetSent ? `Enter the 6-digit code we e-mailed to ${sentTo || email.trim()} and choose a new password.` : "Enter your e-mail or mobile number. We'll e-mail a 6-digit code to the address on your account.") : IS_SUPPORT_APP ? "For the LastPick support team and area in-charges." : IS_ADMIN_APP ? "For admins and moderators only." : OTP_LOGIN ? "For accounts made with an e-mail and password." : IS_OWNER_APP ? "Log in with Google, or your e-mail or mobile number and password." : "Log in with Google, or your e-mail and password."}</p></>}
+        {step === "password" && <GoogleButton onError={setErr} divider={IS_OWNER_APP ? "or log in with your e-mail or mobile number" : "or log in with your e-mail"} />}
         <form className={"form" + (IS_OWNER_APP && step === "password" ? " plogin-card" : "")} style={{ padding: "20px 0 0" }} onSubmit={passwordLogin}>
-          <div className="fld"><label htmlFor="pw-email">E-mail or mobile number</label><input id="pw-email" type="text" inputMode="email" autoComplete="username" placeholder="you@example.com or 98765 43210" value={email} disabled={step === "reset" && resetSent} onChange={(e) => setEmail(e.target.value)} /></div>
+          <div className="fld"><label htmlFor="pw-email">{IS_OWNER_APP || IS_ADMIN_APP ? "E-mail or mobile number" : "E-mail"}</label><input id="pw-email" type="text" inputMode="email" autoComplete="username" placeholder={IS_OWNER_APP || IS_ADMIN_APP ? "you@example.com or 98765 43210" : "you@example.com"} value={email} disabled={step === "reset" && resetSent} onChange={(e) => setEmail(e.target.value)} /></div>
           {step === "password" && <div className="fld"><label htmlFor="pw-pass">Password</label><div className="su-pfx"><input id="pw-pass" type={showLoginPw ? "text" : "password"} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} style={{ border: 0, flex: 1, minWidth: 0, background: "transparent", outline: "none", font: "inherit", height: "100%" }} /><button type="button" className="eye" aria-label={showLoginPw ? "Hide password" : "Show password"} onClick={() => setShowLoginPw(!showLoginPw)}><Eye off={!showLoginPw} /></button></div></div>}
           {step === "reset" && resetSent && <>
             <div className="fld"><label htmlFor="rs-code">6-digit code</label><input id="rs-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="123456" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />

@@ -1,6 +1,8 @@
 // Demo backend: same interface as firebase.js, data kept in this browser's localStorage.
 // Used automatically when VITE_FIREBASE_API_KEY is not set. No real payments happen here.
 import { compressPhoto } from "../lib/image.js";
+import { DISTRICTS, districtOfTown } from "../lib/districts.js";
+import { HYD_AREAS, HYD_DISTRICTS, HYD_ZONES } from "../lib/hydareas.js";
 import { loginClock } from "../lib/activity.js";
 import { CONSENT_VERSION, cityKey, fixTitlePercent, onePhotoPost, postsPerDayFor, runs24x7 } from "../lib/config.js";
 import { distanceKm, indianPhone } from "../lib/format.js";
@@ -466,6 +468,30 @@ export const api = {
     for (const o of list) if (o.category !== "jobs" && !o.upcoming) byCategory[o.category] = (byCategory[o.category] || 0) + 1;
     return { total: Object.values(byCategory).reduce((a, b) => a + b, 0), byCategory };
   },
+  // Dec 2026: the 59 districts (a demo shop's district comes from its town)
+  async listByDistrict(key) {
+    await wait(80);
+    const db = load(), now = Date.now();
+    return db.offers.filter((o) => listedNow(o, now)).map((o) => withBiz(db, upFlag(o)))
+      .filter((o) => (o.business?.district || districtOfTown(o.business?.city)) === key && bizVisible(db, db.businesses.find((b) => b.id === o.businessId)))
+      .sort((a, b) => a.endsAt - b.endsAt);
+  },
+  async districts() {
+    const db = load(), now = Date.now(), n = {};
+    for (const o of db.offers) if (listedNow(o, now)) { const b = db.businesses.find((x) => x.id === o.businessId); const k = b && (b.district || districtOfTown(b.city)); if (k) n[k] = (n[k] || 0) + 1; }
+    return DISTRICTS.map(({ key, name, state }) => ({ key, name, state, liveOffers: n[key] || 0 }));
+  },
+  async ownerStillOn(id) { const db = load(); const o = db.offers.find((x) => x.id === id); if (o) { o.endsAt = Date.now() + 37 * 86400000; o.askStillOn = false; } save(db); },
+  async adminShops() { return []; },
+  async googleSignIn() { throw new Error("Google sign-in works on the live app only"); },
+  async hydAreas() { return { zones: HYD_ZONES, districts: HYD_DISTRICTS, total: 0, areas: HYD_AREAS.map((a) => ({ ...a, liveOffers: 0 })) }; },
+  async adminSetHydArea() { return { ok: true }; },
+  async adminAddHydArea() { throw new Error("Adding areas works on the live app only"); },
+  async adminAddShop() { throw new Error("Adding shops works on the live app only"); },
+  async adminSetDistrict() { return { ok: true }; },
+  async adminShopStillOn() { return { ok: true, offers: 0 }; },
+  async adminShopPhoto() { throw new Error("Adding shops works on the live app only"); },
+  async adminShopOffer() { throw new Error("Adding shops works on the live app only"); },
   async listByPincode(pin) {
     await wait(80);
     const db = load(), now = Date.now();

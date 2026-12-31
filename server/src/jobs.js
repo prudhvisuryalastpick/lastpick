@@ -2,7 +2,7 @@
 import { many, q, tx } from "./db.js";
 import { onJob, schedule } from "./queue.js";
 import { recomputeRating } from "./routes/reviews.js";
-import { ALWAYS_OPEN, RETENTION, isNight } from "./util.js";
+import { ALWAYS_ON_DAYS, ALWAYS_ON_REMIND_DAYS, ALWAYS_OPEN, RETENTION, isNight } from "./util.js";
 import { expireRentals } from "./routes/rentals.js";
 import { deleteHistoryFiles, moveOldHistory } from "./history.js";
 import { sendTestAlert, watchLoad } from "./loadwatch.js";
@@ -33,12 +33,12 @@ export async function archiveEnded() {
     await rollRepeats(c);
     const r = await c.query(
       `WITH old AS (DELETE FROM offers o WHERE o.ends_at <= now() OR o.status NOT IN ('live', 'scheduled') RETURNING o.*)
-       INSERT INTO offer_archive (id, owner_id, business_name, city, state, city_key, title, category, emoji, orig_price, price, views, leads, status, created_at, ends_at, items, item_photos, repeat_day, repeat_days, daily_start_min, daily_end_min)
+       INSERT INTO offer_archive (id, owner_id, business_name, city, state, city_key, title, category, emoji, orig_price, price, views, leads, status, created_at, ends_at, items, item_photos, repeat_day, repeat_days, daily_start_min, daily_end_min, always_on)
        SELECT old.id, old.owner_id, b.name, b.city, b.state, b.city_key, old.title, old.category, old.emoji, old.orig_price, old.price, old.views,
               (SELECT count(*) FROM leads l WHERE l.offer_id = old.id), old.status, old.created_at, least(old.ends_at, now()),
               coalesce((SELECT string_agg(CASE WHEN i ? 'a' THEN (i->>'n') || ' ' || (i->>'a') || '>' || (i->>'p') ELSE (i->>'n') || ' (photo)' END, '; ') FROM jsonb_array_elements(old.items) i), ''),
               (SELECT jsonb_agg(jsonb_build_object('n', i->>'n', 'c', i->'ph'->>'c', 'f', i->'ph'->>'f')) FROM jsonb_array_elements(old.items) i WHERE i ? 'ph'),
-              old.repeat_day, old.repeat_days, old.daily_start_min, old.daily_end_min
+              old.repeat_day, old.repeat_days, old.daily_start_min, old.daily_end_min, old.always_on
        FROM old JOIN businesses b ON b.id = old.owner_id
        ON CONFLICT (id) DO NOTHING`);
     return r.rowCount;
@@ -61,6 +61,25 @@ export async function dropOldOfferPhotos() {
     deleted++;
   }
   return { photosDeleted: deleted };
+}
+
+// Offers with no end time (Dec 2026): after ALWAYS_ON_REMIND_DAYS the shop is asked once, by e-mail and in My offers,
+// whether the offer is still on. A yes (My offers → Still on) keeps it ALWAYS_ON_DAYS more; no answer: it ends then.
+export async function stillOnReminders() {
+  const rows = await many(`UPDATE offers o SET reminded_at = now() FROM users u
+      WHERE u.id = o.owner_id AND o.always_on AND o.status = 'live' AND o.reminded_at IS NULL
+        AND o.confirmed_at < now() - make_interval(days => $1)
+      RETURNING o.id, o.title, o.ends_at, u.email, u.name`, [ALWAYS_ON_REMIND_DAYS]);
+  let mailed = 0;
+  for (const r of rows) {
+    if (!r.email) continue;
+    const until = new Date(r.ends_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
+    await sendEmail(r.email, `Is your offer "${r.title}" still on?`,
+      `Hello${r.name ? " " + r.name : ""},\n\nYour LastPick offer "${r.title}" has been live for ${ALWAYS_ON_REMIND_DAYS} days with no end time. ` +
+      `If it's still on, open My offers in the LastPick Partner app and tap "Still on" to keep it for ${ALWAYS_ON_DAYS} more days. ` +
+      `If you don't, it ends by itself on ${until}.\n\nLastPick`).then(() => mailed++, () => {});
+  }
+  return { asked: rows.length, mailed };
 }
 
 export function registerJobs() {
@@ -122,6 +141,8 @@ export function registerJobs() {
                            WHERE status = 'live' AND NOT (category = ANY($1::text[]))`, [ALWAYS_OPEN]) : { rowCount: 0 };
     return { repeated, timeUp: timeUp.rowCount, closedAt11pm: night.rowCount, archived: await archiveEnded() };
   });
+
+  schedule("still-on-reminders", { every: 3600000 }, () => stillOnReminders());
 
   // Every 10 minutes: full photos of offers that just ended are deleted (thumbnails stay until the offer is archived).
   // tickets answered by the team with no reply for 3 days close themselves (the customer can still reply to reopen)

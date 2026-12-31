@@ -183,7 +183,8 @@ export const DURATIONS = [1, 2, 3, 4, 6, 8, 12]; // plus "till closing"; nothing
 // Every category (hotels and bus tickets too, Dec 2026): shown 4 AM – 11 PM, posted between 4 AM and 11 PM,
 // ends by 11 PM. Everything is removed at 12 midnight.
 export const ALWAYS_OPEN = []; // no 24×7 categories: every offer ends by 11 PM (24×7 for Food, Hotels, Travel dropped 23 Dec 2026)
-export const HOURS = { postFrom: 4, postTill: 23, open: 4, close: 23 };
+// 30 Dec 2026: open 24×7: partners post any time; an offer has a timer (up to 24 hours ahead) or no end time at all
+export const HOURS = { postFrom: 0, postTill: 24, open: 0, close: 24 };
 export const runs24x7 = (category) => ALWAYS_OPEN.includes(category);
 // The % in a title always matches the prices: "40% off" with 400 -> 80 becomes "80% off". Same rule as the server.
 export function fixTitlePercent(title, pct) {

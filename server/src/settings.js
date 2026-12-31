@@ -1,6 +1,7 @@
 // Admin switches stored in app_settings. Not cached in memory: the customer, partner and admin servers are
 // separate processes, and a switch must take effect everywhere at once (it's one tiny primary-key read).
 import { one, q } from "./db.js";
+import { GOOGLE_CLIENT_ID } from "./config.js";
 
 export async function getSetting(key, fallback = null) {
   const row = await one("SELECT value FROM app_settings WHERE key = $1", [key]);
@@ -34,3 +35,14 @@ export const partnerAppSignupOn = async () => (await getSetting("partner_app_sig
 // Google Play Billing inside the apps. Off until the Google payments profile (BillDesk) is approved: the apps then
 // show no prices or buy buttons at all, and partners pay on the website (Razorpay). The billing code stays in place.
 export const playBillingOn = async () => (await getSetting("play_billing", false)) === true;
+
+// Customer sign-in (30 Dec 2026): the super admin's switch in Admin → Settings. ON (the default) = as before, customers
+// sign up and log in. OFF = customers use the app with no account: offers, prices, photos, the map and the shop's number;
+// what needs an account (reviews, reports, saved contacts, sharing their number) isn't offered to them.
+export async function customerLoginOn() { return (await getSetting("customer_login", true)) !== false; }
+// Sign in with Google: the web client ID (…apps.googleusercontent.com), pasted in Admin → Settings; "" = not set up
+export async function googleClientId() { const v = String((await getSetting("google_client_id", "")) || ""); return v || GOOGLE_CLIENT_ID; }
+// Categories the admin switched off (31 Dec 2026): hidden from customers, and partners can't post in them
+export async function categoriesOff() { const l = await getSetting("categories_off", []); return Array.isArray(l) ? l : []; }
+// Hyderabad areas the team added in Admin (on top of the list in hydareas.js)
+export async function hydAreasExtra() { const l = await getSetting("hyd_areas_extra", []); return Array.isArray(l) ? l : []; }

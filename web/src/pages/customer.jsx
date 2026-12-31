@@ -14,6 +14,8 @@ import { placeLabel } from "../lib/address.js";
 import { saleTypeOf } from "../lib/offerlists.js";
 import { NoticeBell } from "./notices.jsx";
 import { WhyCard } from "./whylp.jsx";
+import { DISTRICTS } from "../lib/districts.js";
+import { GREATER_HYD, HYD_AREAS } from "../lib/hydareas.js";
 
 // Offers load when the page opens, when the customer taps Refresh or pulls the page down, and when the app comes
 // back on screen after 10 minutes or more. No timer in the background: that keeps the database work low.
@@ -57,15 +59,15 @@ function useLiveOffers(city) {
 // Offers for the area the customer chose: within N km of them, in a pincode, or a whole city.
 // Logged out there are no offers, only how many are live (counts: { total, byCategory }).
 function useAreaOffers() {
-  const { area, location, locationStatus, city, session } = useApp();
+  const { area, location, locationStatus, city, session, signInOff } = useApp();
   const needGps = area.mode === "near" && !location.exact;
-  const loggedIn = !!session;
-  const key = (area.mode === "near" ? `near:${area.radius}:${location.lat.toFixed(3)},${location.lng.toFixed(3)}:${location.exact}`
+  const loggedIn = !!session || signInOff;
+  const key = (area.mode === "district" ? `dist:${area.district}` : area.mode === "near" ? `near:${area.radius}:${location.lat.toFixed(3)},${location.lng.toFixed(3)}:${location.exact}`
     : area.mode === "pincode" ? `pin:${area.pincode}` : `city:${city.key}`) + (loggedIn ? ":in" : ":out");
-  const where = area.mode === "near" ? { lat: location.lat, lng: location.lng, radius: area.radius }
+  const where = area.mode === "district" ? { district: area.district } : area.mode === "near" ? { lat: location.lat, lng: location.lng, radius: area.radius }
     : area.mode === "pincode" ? { pincode: area.pincode } : { city: city.key };
   // logged out: only how many offers are live (counts: { total, byCategory })
-  const loadOffers = () => (area.mode === "near" ? api.listNearby(location.lat, location.lng, area.radius)
+  const loadOffers = () => (area.mode === "district" ? api.listByDistrict(area.district) : area.mode === "near" ? api.listNearby(location.lat, location.lng, area.radius)
     : area.mode === "pincode" ? api.listByPincode(area.pincode) : api.listLive(city.key));
   const f = useFresh(() => (loggedIn ? loadOffers() : api.liveCount(where)), key, !needGps);
   const counts = !loggedIn && f.offers && !Array.isArray(f.offers) ? f.offers : null;
@@ -74,6 +76,9 @@ function useAreaOffers() {
 }
 
 export function areaLabel(area, city) {
+  if (area.mode === "district" && area.district === GREATER_HYD) return "Greater Hyderabad";
+  if (area.mode === "district" && area.district.startsWith("hyd:")) return HYD_AREAS.find((a) => a.key === area.district.slice(4))?.name || area.hydName || "Hyderabad";
+  if (area.mode === "district") return DISTRICTS.find((d) => d.key === area.district)?.name || "District";
   if (area.mode === "near") return `Within ${area.radius} km of you`;
   if (area.mode === "pincode") return `Pincode ${area.pincode}`;
   return city.name;
@@ -89,7 +94,7 @@ export function useWhere() {
   const { location, locationStatus, place } = useApp();
   return location.exact
     ? (placeLabel(place) || "Finding your area…")
-    : locationStatus === "asking" ? "Finding you…" : "Location is off";
+    : locationStatus === "asking" ? "Finding you…" : locationStatus === "off" ? "Pick your district" : "Location is off";
 }
 export function WhereChip({ where }) {
   const { location, retryLocation, toast } = useApp();
@@ -123,8 +128,45 @@ function ComingSoonBanner({ place }) {
   );
 }
 
+// Dec 2026: see offers near you (GPS, 30 km) or in any of the 59 districts of Andhra Pradesh and Telangana
+// Greater Hyderabad (31 Dec 2026): one choice for the whole city (it spreads over three districts), then any of its areas
+function DistrictPicker() {
+  const { district, setDistrict, locationStatus, retryLocation } = useApp();
+  const [counts, setCounts] = useState({});
+  const [hyd, setHyd] = useState(null); // { zones, areas, total }
+  useEffect(() => { api.districts?.().then((l) => setCounts(Object.fromEntries((l || []).map((d) => [d.key, d.liveOffers])))).catch(() => {}); }, []);
+  const inHyd = district === GREATER_HYD || district.startsWith("hyd:");
+  useEffect(() => { if (inHyd && !hyd) api.hydAreas?.().then(setHyd).catch(() => setHyd({ zones: [], areas: HYD_AREAS, total: 0 })); }, [inHyd]); // eslint-disable-line react-hooks/exhaustive-deps
+  const n = (k) => (counts[k] ? ` · ${counts[k]} live` : "");
+  const label = (d) => `${d.name}${n(d.key)}`;
+  const areaLabel2 = (a) => `${a.name}${a.liveOffers ? ` · ${a.liveOffers} live` : ""}`;
+  return (
+    <>
+      <div className="distpick">
+        <Icon d="place" size={18} stroke={2} />
+        <select value={inHyd ? GREATER_HYD : district || (locationStatus === "granted" ? "near" : "")} onChange={(e) => { setDistrict(e.target.value); if (e.target.value === "near") retryLocation(); }} aria-label="Show offers in">
+          <option value="" disabled>Pick your district</option>
+          <option value="near">📍 Near me (30 km)</option>
+          {["Andhra Pradesh", "Telangana"].map((st) => <optgroup key={st} label={st}>
+            {st === "Telangana" && <option value={GREATER_HYD}>Greater Hyderabad (all areas)</option>}
+            {DISTRICTS.filter((d) => d.state === st).map((d) => <option key={d.key} value={d.key}>{label(d)}</option>)}</optgroup>)}
+        </select>
+      </div>
+      {inHyd && <div className="distpick sub">
+        <Icon d="search" size={16} stroke={2} />
+        <select value={district} onChange={(e) => setDistrict(e.target.value)} aria-label="Area in Hyderabad">
+          <option value={GREATER_HYD}>All areas of Hyderabad{hyd?.total ? ` · ${hyd.total} live` : ""}</option>
+          {(hyd?.zones?.length ? hyd.zones : [...new Set((hyd?.areas || HYD_AREAS).map((a) => a.zone))]).map((z) => <optgroup key={z} label={z}>
+            {(hyd?.areas || HYD_AREAS).filter((a) => a.zone === z).map((a) => <option key={a.key} value={"hyd:" + a.key}>{areaLabel2(a)}</option>)}</optgroup>)}
+        </select>
+      </div>}
+    </>
+  );
+}
+
 export function Home() {
-  const { location, isCustomer, session, loading, profile, config, place, retryLocation, toast } = useApp();
+  const { location, isCustomer, session: realSession, loading, profile, config, place, retryLocation, toast, signInOff } = useApp();
+  const session = realSession || (signInOff ? "guest" : null); // sign-in off: everyone sees offers as if logged in
   const { offers, counts, error, needGps, locationStatus, refresh, busy, at } = useAreaOffers();
   const [allCats, setAllCats] = useState(false);
   const [q, setQ] = useState("");
@@ -146,21 +188,23 @@ export function Home() {
   const known = session ? !!offers : !!counts;
   const noLocation = needGps && locationStatus !== "asking";
   const hours = config?.hours || { open: 4, close: 23 };
+  const { area } = useApp();
+  const whereText = area.mode === "district" ? `in ${areaLabel(area)}` : "near you";
   // always the live location (GPS): the area name, e.g. "Chikkadpally"
   const where = location.exact
     ? (placeLabel(place) || "Finding your area…")
-    : locationStatus === "asking" ? "Finding you…" : "Location is off";
+    : locationStatus === "asking" ? "Finding you…" : locationStatus === "off" ? "Pick your district" : "Location is off";
   const top = (
     <div className="shero-top">
       {/* Dec 2026: no area name here (reverse lookup was sometimes wrong); the map is in Explore. The chip shows only
           when the location is off or still being found, so customers can tap to retry. */}
-      <span className="tleft"><span className="plogo"><Logo size={38} /></span>{!location.exact && <WhereChip where={where} />}</span>
+      <span className="tleft"><span className="plogo"><Logo size={38} /></span>{!location.exact && area.mode !== "district" && <WhereChip where={where} />}</span>
       <span className="gap" style={{ gap: 8 }}>
       <InstallTopButton />
       {session && !needGps && <RefreshButton busy={busy} at={at} onClick={() => refresh(toast)} />}
       <SocialLinks className="glassy-icons" />
       <NoticeBell />
-      {session
+      {signInOff ? null : session
         ? <a className="cround glassy" href="#/account" aria-label="Your account">{initialsOf(profile?.name) || <Icon d="user" size={18} stroke={2} />}</a>
         : <a className="pill light sm" href="#/login">Log in</a>}
       </span>
@@ -168,16 +212,17 @@ export function Home() {
   );
   return (
     <>
-      <StickerHero top={top} liveCount={liveTotal} onOpen={open}
-        pill={!session && !loading ? <a className="pill light locked" href="#/login"><b>{liveTotal != null ? `${liveTotal} live near you` : "Live near you"}</b><small><Icon d="lock" size={11} stroke={2.4} /> Log in to see</small></a> : null} />
+      <StickerHero top={top} liveCount={liveTotal} onOpen={open} whereText={whereText}
+        pill={!session && !loading ? <a className="pill light locked" href="#/login"><b>{liveTotal != null ? `${liveTotal} live ${whereText}` : `Live ${whereText}`}</b><small><Icon d="lock" size={11} stroke={2.4} /> Log in to see</small></a> : null} />
       {known && liveTotal === 0 && !noLocation && stats?.partners?.area === 0 && <ComingSoonBanner place={place} />}
+      <DistrictPicker />
       <ServedStates />
       <div className="whyblock slim"><WhyCard kind="customer" /></div>
       <QuoteStrip variant="inline" />
       {/* Dec 2026: categories right after the quote, before help and search */}
       <SectionHead title="Shop by category" action="All" onAction={() => setAllCats(true)} />
       <div className="catgrid">
-        {HOME_TILES.map((t, k) => { const st = catStyle(t.id); const n = catCount(t.id); return (
+        {HOME_TILES.filter((t) => !(config?.categoriesOff || []).includes(t.id)).map((t, k) => { const st = catStyle(t.id); const n = catCount(t.id); return (
           <button key={t.id} className="cattile" onClick={() => open(t.id)}>
             <PhotoSticker photos={config?.categoryPhotos?.[t.id]} icon={st.icon} bg={st.tint} fg={st.ink} size={54} rot={[-6, 4, -3, 6][k % 4]} offset={k} />
             <b>{st.short}</b><span>{known ? (n ? `${n} live` : catLater(t.id) ? `${catLater(t.id)} tomorrow` : "None yet") : " "}</span>
@@ -192,7 +237,7 @@ export function Home() {
         </>
       ) : <>
         {config?.night && <div className="nightcard"><Icon d="moon" size={22} /><span><b>Night hours.</b> Shops reopen at {hourText(hours.open)}. Open a category to see offers that start again tomorrow.</span></div>}
-        {!isCustomer && session && <a className="cbanner" href="#/plans"><span className="bi"><Icon d="lock" size={20} /></span><span>{PLANS.customer.tagline} · just {PLANS.customer.perDay} ({rupee(PLANS.customer.price)} for {PLANS.customer.period}). See shops' numbers and contact them.</span></a>}
+        {!isCustomer && realSession && <a className="cbanner" href="#/plans"><span className="bi"><Icon d="lock" size={20} /></span><span>{PLANS.customer.tagline} · just {PLANS.customer.perDay} ({rupee(PLANS.customer.price)} for {PLANS.customer.period}). See shops' numbers and contact them.</span></a>}
         {error && <div className="pad"><div className="error">{error}</div><TicketHint /></div>}
         <PlayCard />
         <SponsoredBanner />
@@ -254,12 +299,18 @@ export function BusRoutes({ items }) {
 
 // Offers need a login: logged out, the category, map and offer pages ask to log in first.
 export function CategoryPage({ id }) {
-  return <NeedLogin why={`Log in to see ${categoryOf(id)?.label || "offers"} near you`}><CategoryInner id={id} /></NeedLogin>;
+  return <NeedLogin browse why={`Log in to see ${categoryOf(id)?.label || "offers"} near you`}><CategoryInner id={id} /></NeedLogin>;
 }
 function CategoryInner({ id }) {
+  const { config: cfg } = useApp();
+  if ((cfg?.categoriesOff || []).includes(id)) return <Empty icon={<span className="emptyic"><Icon d={catStyle(id).icon} size={30} /></span>} title={`${categoryOf(id)?.label || "This category"} is coming back soon`} action={<a className="btn ghost" href="#/">See other categories</a>}>Meanwhile, see the offers in other categories.</Empty>;
+  return <CategoryList id={id} />;
+}
+function CategoryList({ id }) {
   const { offers, error, needGps } = useAreaOffers();
-  const { location, config } = useApp();
+  const { location, config, area } = useApp();
   const hours = config?.hours || { open: 4, close: 23 };
+  const whereText = area.mode === "district" ? `in ${areaLabel(area)}` : "near you";
   const [sort, setSort] = useState("ending");
   const [from, setFrom] = useState(""), [to, setTo] = useState(""); // bus tickets: From → To search
   const now = useNow(30000);
@@ -272,7 +323,7 @@ function CategoryInner({ id }) {
     .map((x) => x.o), [offers, id, sort, location, now, from, to]);
   return (
     <>
-      <div className="phead"><a className="cround" href="#/" aria-label="Back to home"><Icon d="M15 5l-7 7 7 7" size={20} stroke={2.2} /></a><IconSticker icon={st.icon} bg={st.tint} fg={st.ink} size={44} rot={-6} /><div><h1>{categoryOf(id)?.label || "Offers"}</h1><div className="sub">{offers ? `${list.filter((o) => !o.upcoming).length} live deal${list.filter((o) => !o.upcoming).length === 1 ? "" : "s"} near you${list.some((o) => o.upcoming) ? ` · ${list.filter((o) => o.upcoming).length} start again tomorrow` : ""}` : "Loading…"}</div></div><QuoteStrip variant="head" /></div>
+      <div className="phead"><a className="cround" href="#/" aria-label="Back to home"><Icon d="M15 5l-7 7 7 7" size={20} stroke={2.2} /></a><IconSticker icon={st.icon} bg={st.tint} fg={st.ink} size={44} rot={-6} /><div><h1>{categoryOf(id)?.label || "Offers"}</h1><div className="sub">{offers ? `${list.filter((o) => !o.upcoming).length} live deal${list.filter((o) => !o.upcoming).length === 1 ? "" : "s"} ${whereText}${list.some((o) => o.upcoming) ? ` · ${list.filter((o) => o.upcoming).length} start again tomorrow` : ""}` : "Loading…"}</div></div><QuoteStrip variant="head" /></div>
       {id === "bus" && <div style={{ padding: "0 14px 8px" }}><BusTrust /></div>}
       {id === "bus" && <div className="bussearch">
         <input value={from} onChange={(e) => setFrom(e.target.value)} placeholder="From (e.g. Hyderabad)" aria-label="From" />
@@ -314,7 +365,7 @@ function Featured({ offers }) {
         </div>
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-        <span style={{ fontSize: 13, opacity: .95 }}>{multiItem(o) || allPhoto(o) ? <b style={{ fontSize: 15 }}>{itemsSummary(o)}</b> : <><b style={{ fontSize: 16 }}>{o.price === 0 ? "Free" : rupee(o.price)}</b> {o.origPrice > o.price && <s style={{ opacity: .7 }}>{rupee(o.origPrice)}</s>}</>} · ends in <LiveTimer end={o.endsAt} /></span>
+        <span style={{ fontSize: 13, opacity: .95 }}>{multiItem(o) || allPhoto(o) ? <b style={{ fontSize: 15 }}>{itemsSummary(o)}</b> : <><b style={{ fontSize: 16 }}>{o.price === 0 ? "Free" : rupee(o.price)}</b> {o.origPrice > o.price && <s style={{ opacity: .7 }}>{rupee(o.origPrice)}</s>}</>} · {o.alwaysOn ? "every day" : <>ends in <LiveTimer end={o.endsAt} /></>}</span>
         <span className="go" style={{ color: bg }}>See deal</span>
       </div>
       {offers.length > 1 && <div className="dots" onClick={(e) => e.preventDefault()}>{offers.map((x, k) => <button key={x.id} className={k === i % offers.length ? "on" : ""} aria-label={`Banner ${k + 1}`} onClick={(e) => { e.preventDefault(); setI(k); }} />)}</div>}
@@ -343,7 +394,7 @@ function MiniRail({ title, icon, color, items, action, onAction }) {
           <a key={o.id} className="mini" href={"#/offer/" + o.id}>
             <OfferImage offer={o} className="mt" size={34}>
               {offLabel(o) && <span className="b1">{offLabel(o)}</span>}
-              <span className="b2">{o.upcoming ? startsAgainText(o).replace("Starts again ", "From ") : <>Ends in <LiveTimer end={o.endsAt} /></>}</span>
+              <span className="b2">{o.upcoming ? startsAgainText(o).replace("Starts again ", "From ") : o.alwaysOn ? "Every day · no end time" : <>Ends in <LiveTimer end={o.endsAt} /></>}</span>
             </OfferImage>
             <span className="mb">
               <b className="tt">{o.title}</b>
@@ -367,7 +418,7 @@ function TripList({ items }) {
           <span className="r1"><span className="tt">{o.title}</span><span className="p">{rupee(o.price)}<small> /seat</small></span></span>
           <span className="r2">
             <span className="ini" style={{ background: "#FCE9F2", color: "#9C1F5A" }}>{initialsOf(o.business?.name)}</span>
-            <span className="ellipsis">{o.business?.name} · {o.upcoming ? startsAgainText(o).toLowerCase() : <>ends in <LiveTimer end={o.endsAt} /></>}</span>
+            <span className="ellipsis">{o.business?.name} · {o.upcoming ? startsAgainText(o).toLowerCase() : o.alwaysOn ? "every day" : <>ends in <LiveTimer end={o.endsAt} /></>}</span>
             {o.quantity && <span className="seats" style={{ color: "#9C1F5A" }}>{o.quantity}</span>}
           </span>
         </a>
@@ -401,6 +452,7 @@ function Shops({ offers }) {
 }
 
 function AllCategories({ value, onPick, onClose }) {
+  const { config } = useApp();
   return (
     <Sheet onClose={onClose}>
       <h2 className="title" style={{ fontSize: 19, marginBottom: 16 }}>All categories</h2>
@@ -408,7 +460,7 @@ function AllCategories({ value, onPick, onClose }) {
         <button className={"tile" + (value === "all" ? " on" : "")} onClick={() => onPick("all")}>
           <span className="ti" style={{ background: "var(--brand-soft)", color: "var(--brand)" }}><Icon d="more" size={24} /></span><span className="tl">Everything</span>
         </button>
-        {CATEGORIES.map((c) => {
+        {CATEGORIES.filter((c) => !(config?.categoriesOff || []).includes(c.id)).map((c) => {
           const st = catStyle(c.id);
           return (
             <button key={c.id} className={"tile" + (value === c.id ? " on" : "")} onClick={() => onPick(c.id)}>
@@ -423,12 +475,42 @@ function AllCategories({ value, onPick, onClose }) {
 
 // Location is off or not allowed. LastPick needs the live location (offers within 30 km), so there is no
 // manual pincode: ask the user to turn location on.
+// The shop's working hours (31 Dec 2026), India time: "Open now · closes 10 PM", "Closed now · opens 9 AM", "Closed today"
+function OpenNow({ hours: h }) {
+  const t = new Date(Date.now() + 5.5 * 3600000);
+  const day = t.getUTCDay(), mins = t.getUTCHours() * 60 + t.getUTCMinutes();
+  const m = (x) => { const [a, b] = x.split(":").map(Number); return a * 60 + b; };
+  const lab = (x) => { const [a, b] = x.split(":").map(Number); return `${a % 12 || 12}${b ? ":" + String(b).padStart(2, "0") : ""} ${a < 12 ? "AM" : "PM"}`; };
+  const closedDay = (d) => (h.closed || []).includes(d);
+  let text, open;
+  if (h.allDay) { open = !closedDay(day); text = open ? "Open now · 24 hours" : "Closed today"; }
+  else {
+    const o = m(h.open), c = m(h.close), late = c <= o; // late: closes after midnight
+    const inToday = late ? mins >= o : mins >= o && mins < c;
+    const fromYesterday = late && mins < c && !closedDay((day + 6) % 7);
+    open = (inToday && !closedDay(day)) || fromYesterday;
+    text = open ? `Open now · closes ${lab(h.close)}` : closedDay(day) ? "Closed today" : mins < o ? `Closed now · opens ${lab(h.open)}` : "Closed now · opens tomorrow";
+  }
+  return <div className="small" style={{ marginTop: 4, fontWeight: 600, color: open ? "#137333" : "#B3261E" }}>🕘 {text}</div>;
+}
+
 function LocationScreen({ status, onRetry }) {
+  // not asked yet (31 Dec 2026): no location needed, pick a district; location only if they want offers near them
+  if (status === "off") return (
+    <div className="pinscreen">
+      <div className="pinradar" aria-hidden="true"><span className="c1" /><span className="c2" /><span className="sw2" /><span className="pin">📍</span></div>
+      <h1 className="title" style={{ fontSize: 26, lineHeight: 1.1 }}>Where do you want to see offers?</h1>
+      <p className="muted" style={{ fontSize: 14.5, lineHeight: 1.5 }}>Pick your district above: all 59 districts of Andhra Pradesh and Telangana, and every area of Hyderabad.</p>
+      <button className="btn ghost" style={{ marginTop: 16 }} onClick={() => { const el = document.querySelector(".distpick select"); el?.scrollIntoView({ block: "center" }); el?.focus(); el?.showPicker?.(); }}>Pick your district</button>
+      <button className="btn main" style={{ marginTop: 10 }} onClick={onRetry}>📍 Use my location</button>
+      <div className="note center">Your location stays on your phone. It's never saved.</div>
+    </div>
+  );
   return (
     <div className="pinscreen">
       <div className="pinradar" aria-hidden="true"><span className="c1" /><span className="c2" /><span className="sw2" /><span className="pin">📍</span></div>
       <h1 className="title" style={{ fontSize: 28, lineHeight: 1.08 }}>Turn on your location</h1>
-      <p className="muted" style={{ fontSize: 14.5, lineHeight: 1.5 }}>LastPick shows offers from businesses within 30 km of where you are right now, so it needs your location.</p>
+      <p className="muted" style={{ fontSize: 14.5, lineHeight: 1.5 }}>To see offers within 30 km of you, LastPick needs your location. Or pick your district from the drop-down above.</p>
       <div style={{ marginTop: 14 }}><LocationHelp denied={status === "denied"} /></div>
       <button className="btn main" style={{ marginTop: 20 }} onClick={onRetry}>📍 Use my location</button>
       <div className="note center">Your location stays on your phone. It's never saved.</div>
@@ -438,17 +520,22 @@ function LocationScreen({ status, onRetry }) {
 
 // ------------------------------------------------------------------ Map
 export function MapPage() {
-  return <NeedLogin why="Log in to see offers on the map"><MapInner /></NeedLogin>;
+  return <NeedLogin browse why="Log in to see offers on the map"><MapInner /></NeedLogin>;
 }
 function MapInner() {
-  const { location, place, locationStatus, retryLocation, config } = useApp();
+  const { location, place, locationStatus, retryLocation, config, area } = useApp();
   const { offers, needGps } = useAreaOffers();
+  // Explore is where location is asked (31 Dec 2026); with a district picked the map still shows its offers meanwhile
+  useEffect(() => { if (locationStatus === "off") retryLocation(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const firstShop = (offers || []).find((o) => o.business?.lat != null)?.business;
+  const center = location.exact || !firstShop ? location : { lat: firstShop.lat, lng: firstShop.lng };
   return (
     <>
       <div className="phead"><span className="cround"><Icon d="map" size={20} stroke={2} /></span><div><h1>Explore</h1>
-        <div className="sub">{needGps ? "Turn on location to see offers near you." : "Deals within 30 km of you."}</div></div></div>
+        <div className="sub">{needGps ? "Turn on location to see offers near you." : area.mode === "district" ? `Deals in ${areaLabel(area)}.` : "Deals within 30 km of you."}</div></div></div>
       {needGps ? (locationStatus === "asking" ? <Spinner /> : <LocationScreen status={locationStatus} onRetry={retryLocation} />)
-        : offers ? <><MapView offers={offers} center={location} />
+        : offers ? <>{area.mode === "district" && !location.exact && locationStatus !== "asking" && <div className="banner" style={{ margin: "0 0 10px" }}>📍<span>Turn on location to see where you are on the map. <button type="button" className="link" onClick={retryLocation}>Use my location</button></span></div>}
+          <MapView offers={offers} center={center} me={!!location.exact} />
           {config?.mapsOn !== false && <div className="note" style={{ textAlign: "center" }}>Tap a deal to open it, or to find the shop in Google Maps.</div>}</> : <Spinner />}
     </>
   );
@@ -456,10 +543,10 @@ function MapInner() {
 
 // ------------------------------------------------------------------ Offer detail
 export function OfferPage({ id }) {
-  return <NeedLogin why="Log in to see this offer"><OfferInner id={id} /></NeedLogin>;
+  return <NeedLogin browse why="Log in to see this offer"><OfferInner id={id} /></NeedLogin>;
 }
 function OfferInner({ id }) {
-  const { session, profile, isCustomer, location, toast, business } = useApp();
+  const { session, profile, isCustomer, location, toast, business, signInOff } = useApp();
   const [offer, setOffer] = useState(undefined);
   const [contact, setContact] = useState(null);
   const [contactErr, setContactErr] = useState("");
@@ -485,11 +572,11 @@ function OfferInner({ id }) {
   }, [id]);
 
   useEffect(() => {
-    if (!offer || !session || !(isCustomer || own)) return;
+    if (!offer || !(signInOff || (session && (isCustomer || own)))) return; // sign-in off: anyone can call
     if (offer.upcoming && !own) return; // a repeat offer waiting for tomorrow: the number opens when it starts again
     api.revealContact(offer.id).then(setContact).catch((e) => setContactErr(errText(e)));
-    if (isCustomer) api.mySharedOfferIds().then((ids) => setShared(ids.includes(offer.id))).catch(() => {});
-  }, [offer, session, isCustomer, own]);
+    if (isCustomer && session) api.mySharedOfferIds().then((ids) => setShared(ids.includes(offer.id))).catch(() => {});
+  }, [offer, session, isCustomer, own, signInOff]);
 
   if (offer === undefined) return <Spinner />;
   if (!offer) return <><div style={{ position: "relative", height: 60 }}><BackButton to="/" /></div><Empty icon="🫥" title="Offer not available">It may have ended or been removed.</Empty></>;
@@ -549,7 +636,7 @@ function OfferInner({ id }) {
           {offer.items?.length && !isJob(offer)
             ? null
             : <div className="price">{isJob(offer) && <span className="muted small" style={{ marginRight: 6 }}>Pay</span>}<b style={{ fontSize: 26 }}>{offer.price === 0 ? "Free" : rupee(offer.price)}</b>{!isJob(offer) && offer.origPrice > offer.price && <><s>{rupee(offer.origPrice)}</s><span className="pill p-ok">{discount(offer)}% off</span></>}</div>}
-          <div style={{ textAlign: offer.items?.length && !isJob(offer) ? "left" : "right" }}><div className="muted small">{upcoming ? "Starts again" : ended ? "Status" : "Offer ends in"}</div><b style={{ color: upcoming ? "var(--brand)" : rem < 3600000 ? "var(--bad)" : "var(--ink)" }}>{upcoming ? startsAgainText(offer, now).replace("Starts again ", "").replace(/^./, (c) => c.toUpperCase()) : ended ? "Ended" : <LiveTimer end={offer.endsAt} />}</b>{upcoming ? <div className="muted small">till {clockIST(offer.endsAt)}</div> : !ended && <div className="muted small">at {clockIST(offer.endsAt)} {daysAfterToday(offer.endsAt) === 0 ? "today" : daysAfterToday(offer.endsAt) === 1 ? "tomorrow" : `on ${new Date(offer.endsAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}`}</div>}</div>
+          <div style={{ textAlign: offer.items?.length && !isJob(offer) ? "left" : "right" }}><div className="muted small">{upcoming ? "Starts again" : ended ? "Status" : offer.alwaysOn ? "Offer" : "Offer ends in"}</div><b style={{ color: upcoming ? "var(--brand)" : rem < 3600000 ? "var(--bad)" : "var(--ink)" }}>{upcoming ? startsAgainText(offer, now).replace("Starts again ", "").replace(/^./, (c) => c.toUpperCase()) : ended ? "Ended" : offer.alwaysOn ? "Every day" : <LiveTimer end={offer.endsAt} />}</b>{upcoming ? <div className="muted small">till {clockIST(offer.endsAt)}</div> : offer.alwaysOn && !ended ? <div className="muted small">no end time</div> : !ended && <div className="muted small">at {clockIST(offer.endsAt)} {daysAfterToday(offer.endsAt) === 0 ? "today" : daysAfterToday(offer.endsAt) === 1 ? "tomorrow" : `on ${new Date(offer.endsAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}`}</div>}</div>
         </div>
         {offer.quantity && <div className="row" style={{ marginTop: 10 }}><span className="muted">Available</span><b>{offer.quantity}</b></div>}
 
@@ -557,7 +644,8 @@ function OfferInner({ id }) {
           <div className="owner-row">
             <div className="avatar">{(offer.business?.name || "?")[0]}</div>
             <div className="grow"><b>{offer.business?.name}</b> <RatingBadge rating={offer.business?.rating} /><div className="verified" style={{ display: "flex", alignItems: "center", gap: 4 }}><Icon d="shield" size={14} stroke={2.2} />Verified partner{offer.business?.city ? " · " + offer.business.city : ""}</div>
-              {(offer.business?.address || offer.business?.pincode) && <div className="muted small" style={{ marginTop: 2 }}>📍 {[offer.business.address, offer.business.city].filter(Boolean).join(", ")}{offer.business.pincode ? " - " + offer.business.pincode : ""}{offer.business.lat != null && <> · <a className="link" href={`https://www.google.com/maps/search/?api=1&query=${offer.business.lat},${offer.business.lng}`} target="_blank" rel="noreferrer">Directions</a></>}</div>}</div>
+              {(offer.business?.address || offer.business?.pincode) && <div className="muted small" style={{ marginTop: 2 }}>📍 {[offer.business.address, offer.business.city].filter(Boolean).join(", ")}{offer.business.pincode ? " - " + offer.business.pincode : ""}{(offer.business.lat != null || offer.business.mapsUrl) && <> · <a className="link" href={offer.business.lat != null ? `https://www.google.com/maps/search/?api=1&query=${offer.business.lat},${offer.business.lng}` : offer.business.mapsUrl} target="_blank" rel="noreferrer">Directions</a></>}</div>}
+              {offer.business?.hours && <OpenNow hours={offer.business.hours} />}</div>
           </div>
           <ShopSocial instagram={offer.business?.instagram} youtube={offer.business?.youtube} name={offer.business?.name} style={{ marginTop: 12 }} />
 
@@ -567,7 +655,7 @@ function OfferInner({ id }) {
             <div className="startsbox" style={{ marginTop: 12 }}><b>🔁 {startsAgainText(offer, now)}</b><span>This shop runs this offer every day. Call and "I'm interested" open when it starts again.</span></div>
           ) : offer.business?.phoneHidden && (offer.business?.instagram || offer.business?.youtube) ? (
             <div className="muted" style={{ marginTop: 10 }}>{offer.business?.name} takes enquiries on {[offer.business?.instagram && "Instagram", offer.business?.youtube && "YouTube"].filter(Boolean).join(" and ")}. Send them a message there.</div>
-          ) : !session || !isCustomer ? (
+          ) : !signInOff && (!session || !isCustomer) ? (
             <>
               <div className="num blur" style={{ marginTop: 12 }} aria-hidden="true">+91 98••• •••••</div>
               {IS_NATIVE ? <>
@@ -587,7 +675,7 @@ function OfferInner({ id }) {
           ) : !contact ? <Spinner /> : contact.noCalls ? (
             <>
               <div className="walkin"><b>📵 Not taking calls right now</b><span>{offer.business?.name} has switched off calls. Visit them at {[offer.business?.address, offer.business?.city].filter(Boolean).join(", ")}.</span></div>
-              {!ended && <button className="btn ghost" style={{ marginTop: 10 }} disabled={shared || busy} onClick={askShare}><Icon d="check" size={18} stroke={2.2} />{shared ? "The business knows 1 more customer is interested" : busy ? "Sending…" : "I'm interested"}</button>}
+              {!ended && validPhone(profile?.phone) && <button className="btn ghost" style={{ marginTop: 10 }} disabled={shared || busy} onClick={askShare}><Icon d="check" size={18} stroke={2.2} />{shared ? "The business knows 1 more customer is interested" : busy ? "Sending…" : "I'm interested"}</button>}
             </>
           ) : contact.hidden ? (
             <div className="muted" style={{ marginTop: 10 }}>{offer.business?.name} takes enquiries on Instagram / YouTube. Send them a message there.</div>
@@ -596,7 +684,7 @@ function OfferInner({ id }) {
               <div className="num" style={{ marginTop: 12 }}>{prettyPhone(contact.phone)}</div>
               {!ended && <a className="btn main" style={{ marginTop: 10 }} href={"tel:" + contact.phone} onClick={() => api.logContact?.(offer.id, "Called")}><Icon d="phone" size={18} stroke={2.2} />{offer.category === "bus" ? "Call to book" : `Call ${offer.business?.name || "the business"}`}</a>}
               <div className="muted small" style={{ marginTop: 6 }}>Businesses never see your name or number.</div>
-              {!ended && (
+              {!ended && session && validPhone(profile?.phone) && (
                 <button className="btn ghost" style={{ marginTop: 10 }} disabled={shared || busy} onClick={askShare}>
                   <Icon d="check" size={18} stroke={2.2} />{shared ? "The business knows 1 more customer is interested" : busy ? "Sending…" : "I'm interested"}
                 </button>
@@ -605,9 +693,9 @@ function OfferInner({ id }) {
           )}
         </div>
 
-        <ReviewsBlock business={offer.business} own={own} />
+        {!signInOff && <ReviewsBlock business={offer.business} own={own} />}
         <Disclaimer />
-        {session && !own && <button className="btn ghost sm" style={{ marginTop: 12 }} onClick={() => setReporting(true)}><Icon d="flag" size={16} stroke={2.2} />Report this offer</button>}
+        {session && !own && !signInOff && <button className="btn ghost sm" style={{ marginTop: 12 }} onClick={() => setReporting(true)}><Icon d="flag" size={16} stroke={2.2} />Report this offer</button>}
       </div>
       {reporting && <ReportSheet offerId={offer.id} onClose={() => setReporting(false)} />}
       {confirmShare && (
@@ -749,8 +837,9 @@ export function KycStatus({ compact }) {
   const [waStart, setWaStart] = useState(null); // reply mode: the person sends the code to our WhatsApp
   if (!profile) return null;
   const viaWa = profile.phoneCheck === "whatsapp";
-  const canVerify = !!profile.phoneCheck && !!profile.phone && !profile.phoneVerified;
-  const phoneCheckOn = !!profile.phoneCheck; // mobile check switched off: the number is only saved, not verified
+  // customers don't give a mobile number (31 Dec 2026): only partners have it checked
+  const canVerify = IS_OWNER_APP && !!profile.phoneCheck && !!profile.phone && !profile.phoneVerified;
+  const phoneCheckOn = IS_OWNER_APP && !!profile.phoneCheck; // mobile check switched off: the number is only saved, not verified
   const allOk = profile.emailVerified && (!phoneCheckOn || profile.phoneVerified) && (!IS_OWNER_APP || profile.hasPhoto);
   const send = async () => {
     if (viaWa && !agree) return toast("Please tick the WhatsApp box first");
@@ -766,9 +855,9 @@ export function KycStatus({ compact }) {
   };
   const rows = [
     ["E-mail", profile.emailVerified ? "✓ Verified" : "Not verified", profile.emailVerified],
-    phoneCheckOn
+    ...(!IS_OWNER_APP ? [] : [phoneCheckOn
       ? ["Mobile number", profile.phoneVerified ? "✓ Verified" : profile.phone ? "Not verified" : "Not added", profile.phoneVerified]
-      : ["Mobile number", profile.phone ? "✓ Added" : "Not added", !!profile.phone],
+      : ["Mobile number", profile.phone ? "✓ Added" : "Not added", !!profile.phone]]),
     ...(IS_OWNER_APP ? [["Shop photo", profile.hasPhoto ? "✓ Added" : "Needed", profile.hasPhoto]] : []),
     ...(IS_OWNER_APP && business ? [["Business check by LastPick", business.status === "verified" ? "✓ Verified" : business.status === "pending" ? "In progress" : "Action needed", business.status === "verified"]] : []),
   ];
@@ -813,13 +902,13 @@ function AccountInner() {
   const [phone, setPhone] = useState(profile?.phone || "");
   const [saving, setSaving] = useState(false);
   const [cancelling, setCancelling] = useState(null);
-  const dirty = name !== (profile?.name || "") || phone !== (profile?.phone || "");
+  const dirty = name !== (profile?.name || "") || (IS_OWNER_APP && phone !== (profile?.phone || ""));
 
   const save = async () => {
     if (!name.trim()) return toast("Please enter your name");
-    if (!validPhone(phone)) return toast("Please enter a valid Indian mobile number");
+    if (IS_OWNER_APP && !validPhone(phone)) return toast("Please enter a valid Indian mobile number");
     setSaving(true);
-    try { await api.updateProfile({ name: name.trim(), phone: phone.trim() }); await refresh(); toast("Saved"); } catch (e) { toast({ fail: errText(e) }); }
+    try { await api.updateProfile({ name: name.trim(), ...(IS_OWNER_APP ? { phone: phone.trim() } : {}) }); await refresh(); toast("Saved"); } catch (e) { toast({ fail: errText(e) }); }
     setSaving(false);
   };
   const cancel = async (plan) => {
@@ -857,11 +946,11 @@ function AccountInner() {
       <div className="secthead">Your details</div>
       <div className="form panel" style={{ margin: "0 14px 6px", padding: 14 }}>
         <div className="fld"><label>Name</label><input value={name} onChange={(e) => setName(e.target.value)} /></div>
-        <div className="fld"><label>Phone number</label><div className="pfx"><span aria-hidden="true">+91</span><input inputMode="numeric" autoComplete="tel-national" maxLength={14} value={typePhone(phone)} onChange={(e) => setPhone(typePhone(e.target.value))} placeholder="10-digit mobile number" /></div>
+        {IS_OWNER_APP && <div className="fld"><label>Phone number</label><div className="pfx"><span aria-hidden="true">+91</span><input inputMode="numeric" autoComplete="tel-national" maxLength={14} value={typePhone(phone)} onChange={(e) => setPhone(typePhone(e.target.value))} placeholder="10-digit mobile number" /></div>
           {profile?.phoneCheck && profile?.phone && !profile?.phoneVerified
             ? <span className="hint" style={{ color: "var(--warn)", fontWeight: 800 }}>⚠️ Mobile number is not verified. Tap "Verify mobile number" in KYC.</span>
             : profile?.phoneCheck && profile?.phoneVerified ? <span className="hint" style={{ color: "var(--ok)", fontWeight: 800 }}>✓ Mobile number verified · Never shown to businesses.</span>
-            : <span className="hint">Never shown to businesses.</span>}</div>
+            : <span className="hint">Never shown to businesses.</span>}</div>}
         {dirty && <button className="btn dark" disabled={saving} onClick={save}>{saving ? "Saving…" : "Save changes"}</button>}
       </div>
 

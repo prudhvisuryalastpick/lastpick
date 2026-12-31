@@ -1,6 +1,6 @@
 // Admin panel API. "admin" (super admin) sees all of India. A "moderator" (area agent) sees only their area:
 // the states in users.regions, narrowed to users.area_cities and/or users.area_pincodes when those are set.
-import { mapsOn, partnerAppSignupOn, myPhotosOn, offerVideosOn, playBillingOn, setSetting, singleDeviceOn } from "../settings.js";
+import { categoriesOff, customerLoginOn, googleClientId, hydAreasExtra, mapsOn, partnerAppSignupOn, myPhotosOn, offerVideosOn, playBillingOn, setSetting, singleDeviceOn } from "../settings.js";
 import { googlePlayOn } from "../googleplay.js";
 import { needUser } from "../auth.js";
 import { PLAN_NAMES, notify } from "../notify.js";
@@ -11,14 +11,18 @@ import { maintenanceSetting, setMaintenance } from "../maintenance.js";
 import { noticesSetting, setNotices } from "../notices.js";
 import { servedStatesNow } from "./partner.js";
 import { moveOldHistory, storageStats } from "../history.js";
-import { addPlanDays, audit, mapChangeRequest } from "../shared.js";
-import { CATEGORY_PHOTO_IDS, R2_ON, deleteFile, fileUrl, newKey, saveFile, storageCheck } from "../storage.js";
+import { addPlanDays, audit, mapChangeRequest, socialLink } from "../shared.js";
+import { CATEGORY_PHOTO_IDS, R2_ON, deleteFile, fileUrl, newKey, offerPhotoUrl, saveFile, storageCheck } from "../storage.js";
 import { getSetting } from "../settings.js";
 import { platformImpact } from "./insights.js";
-import { CATEGORY_IDS } from "./partner.js";
+import { CATEGORY_IDS, partnerForPosting, postOffer, saveOfferPhoto, videoData, videoDone, videoStart } from "./partner.js";
+import { DISTRICTS, DISTRICT_KEYS, districtOfTown } from "../districts.js";
+import { cleanHours } from "../shopinfo.js";
+import { resolveMapLink } from "../maplink.js";
+import { GREATER_HYD, HYD_AREAS, HYD_DISTRICTS, HYD_ZONES, hydAreaOf } from "../hydareas.js";
 import { defaultPackGroups, loadPacks, packGroups, packsFor, PAY_PACKS, planPrice } from "./revenue.js";
 import { recomputeRating } from "./reviews.js";
-import { DAY, PLANS, STATUSES, TRIAL_DAYS, bad, cityKey, denied, maskEmail, maskPhone, ms, needUuid, normEmail, notFound, precondition, startOfDayIST, str, isDataImage, indianPhone } from "../util.js";
+import { DAY, PLANS, STATUSES, TRIAL_DAYS, bad, cityKey, denied, maskEmail, maskPhone, ms, needUuid, normEmail, notFound, precondition, startOfDayIST, str, isDataImage, indianPhone, ALWAYS_ON_DAYS, ALWAYS_ON_REMIND_DAYS } from "../util.js";
 import { locateShop } from "../geocode.js";
 import { enqueue } from "../queue.js";
 
@@ -527,9 +531,183 @@ export function adminRoutes(r) {
     return { category, endedOffers: ended, name: newName || b.name };
   });
 
+  // ---------- Add shop (30 Dec 2026): the LastPick team adds real shops and their offers itself ----------
+  // A shop added here gets an account with no password or e-mail, so nobody can log in to it; the owner can take it
+  // over later (the team adds their e-mail; they set a password with "Forgot password"). It is verified at once.
+  const shopOut = (b) => ({ id: b.id, name: b.name, category: b.category, address: b.address, area: b.area, city: b.city, state: b.state, pincode: b.pincode,
+    district: b.district || null, hydArea: b.hyd_area || null, phone: b.phone || "", lat: b.lat, lng: b.lng,
+    instagram: b.instagram || "", youtube: b.youtube || "", mapsUrl: b.maps_url || "", hours: b.hours || null, liveOffers: b.live || 0, askStillOn: b.ask || 0, addedByTeam: !!b.added_by, createdAt: ms(b.created_at) });
+  r.get("/api/admin/districts", async (ctx) => { staff(ctx); return DISTRICTS.map(({ key, name, state }) => ({ key, name, state })); });
+  r.get("/api/admin/shops", async (ctx) => {
+    const me = staff(ctx);
+    const d = str(ctx.query.district, 60);
+    const rows = await many(`SELECT b.*, c.phone, (SELECT count(*) FROM offers o WHERE o.owner_id = b.id AND o.status = 'live' AND o.ends_at > now())::int AS live,
+                                    (SELECT count(*) FROM offers o WHERE o.owner_id = b.id AND o.status = 'live' AND o.ends_at > now() AND o.always_on
+                                       AND o.confirmed_at < now() - make_interval(days => ${ALWAYS_ON_REMIND_DAYS}))::int AS ask
+                             FROM businesses b LEFT JOIN business_contacts c ON c.business_id = b.id
+                             WHERE b.added_by IS NOT NULL ${d === GREATER_HYD ? "AND (b.hyd_area IS NOT NULL OR b.district = ANY($1))" : d ? "AND b.district = $1" : ""} ORDER BY b.created_at DESC LIMIT 500`, d === GREATER_HYD ? [HYD_DISTRICTS] : d ? [d] : []);
+    return rows.filter((b) => me.canSee({ state: b.state, city: b.city })).map(shopOut);
+  });
+  // the shop's details, checked the same way when it is added and when it is edited (31 Dec 2026: links, map, hours)
+  const shopFields = async (d, me) => {
+    const name = str(d.name, 80), category = str(d.category, 30), address = str(d.address, 200), area = str(d.area, 80), city = str(d.city, 60);
+    const extra = await hydAreasExtra();
+    const hydArea = str(d.hydArea, 60) || hydAreaOf(area, extra) || hydAreaOf(city, extra);
+    if (hydArea && ![...HYD_AREAS, ...extra].some((a) => a.key === hydArea)) throw bad("Pick a Hyderabad area from the list");
+    const district = str(d.district, 60) || districtOfTown(city) || (hydArea ? "hyderabad" : "");
+    const dist = DISTRICTS.find((x) => x.key === district);
+    const pincode = String(d.pincode || "").replace(/\D/g, "");
+    const phone = indianPhone(d.phone);
+    if (name.length < 2) throw bad("Enter the shop name");
+    if (!CATEGORY_IDS.includes(category)) throw bad("Pick a category");
+    if (!dist) throw bad("Pick the district");
+    if (!city) throw bad("Enter the town");
+    if (pincode.length !== 6) throw bad("Enter a 6-digit pincode");
+    if (!phone) throw bad("Enter the shop's 10-digit mobile number");
+    const instagram = socialLink("instagram", d.instagram), youtube = socialLink("youtube", d.youtube);
+    if (instagram == null) throw bad("That isn't an Instagram page link. Paste the page link or @name.");
+    if (youtube == null) throw bad("That isn't a YouTube channel link. Paste the channel link or @name.");
+    const mapsUrl = str(d.mapsUrl, 300);
+    let lat = d.lat == null || d.lat === "" ? null : Number(d.lat), lng = d.lng == null || d.lng === "" ? null : Number(d.lng);
+    if (lat == null && mapsUrl) ({ lat, lng } = await resolveMapLink(mapsUrl));
+    if ((lat != null || lng != null) && !(Math.abs(lat) <= 90 && Math.abs(lng) <= 180)) throw bad("The map location isn't right");
+    const hours = cleanHours(d.hours);
+    if (!me.canSee({ state: dist.state, city })) throw denied("This district isn't in your area");
+    return { name, category, address, area, city, pincode, phone, dist, lat, lng, instagram, youtube, mapsUrl: mapsUrl || null, hours,
+      hydArea: HYD_DISTRICTS.includes(dist.key) ? hydArea || null : null };
+  };
+  const shopRow = (id) => one("SELECT b.*, c.phone FROM businesses b LEFT JOIN business_contacts c ON c.business_id = b.id WHERE b.id = $1", [id]);
+  r.post("/api/admin/shops", async (ctx) => {
+    const me = staff(ctx);
+    const f = await shopFields(ctx.body || {}, me);
+    const id = await tx(async (c) => {
+      const u = (await c.query("INSERT INTO users (name, role) VALUES ($1, 'user') RETURNING id", [f.name])).rows[0];
+      await c.query(`INSERT INTO businesses (id, name, category, categories, address, area, city, state, city_key, pincode, lat, lng, district, hyd_area, instagram, youtube, maps_url, hours, status, added_by, reviewed_by, reviewed_at)
+                     VALUES ($1, $2, $3, ARRAY[$3], $4, $5, $6, $7, $8, $9, $10, $11, $12, $14, $15, $16, $17, $18, 'verified', $13, $13, now())`,
+        [u.id, f.name, f.category, f.address, f.area, f.city, f.dist.state, cityKey(f.city), f.pincode, f.lat, f.lng, f.dist.key, me.id, f.hydArea, f.instagram, f.youtube, f.mapsUrl, f.hours && JSON.stringify(f.hours)]);
+      await c.query("INSERT INTO business_contacts (business_id, phone, whatsapp) VALUES ($1, $2, false)", [u.id, f.phone]);
+      return u.id;
+    });
+    audit("shop_added_by_team", me.id, { businessId: id, district: f.dist.key, category: f.category });
+    clearCache("feed:"); clearCache("cities:"); clearCache("districts:");
+    return shopOut(await shopRow(id));
+  });
+  // Edit shop (team-added shops): every detail; a new category ends its live offers (they were posted for the old one)
+  r.put("/api/admin/shops/:id", async (ctx) => {
+    const { me, id } = await teamShop(ctx);
+    const old = await shopRow(id);
+    const f = await shopFields({ ...ctx.body, category: ctx.body?.category || old.category }, me);
+    let ended = 0;
+    await tx(async (c) => {
+      await c.query(`UPDATE businesses SET name = $2, category = $3, categories = ARRAY[$3], address = $4, area = $5, city = $6, state = $7, city_key = $8, pincode = $9,
+                       lat = $10, lng = $11, district = $12, hyd_area = $13, instagram = $14, youtube = $15, maps_url = $16, hours = $17, updated_at = now() WHERE id = $1`,
+        [id, f.name, f.category, f.address, f.area, f.city, f.dist.state, cityKey(f.city), f.pincode, f.lat, f.lng, f.dist.key, f.hydArea, f.instagram, f.youtube, f.mapsUrl, f.hours && JSON.stringify(f.hours)]);
+      await c.query("UPDATE business_contacts SET phone = $2 WHERE business_id = $1", [id, f.phone]);
+      await c.query("UPDATE users SET name = $2 WHERE id = $1", [id, f.name]);
+      if (f.category !== old.category) ended = (await c.query("UPDATE offers SET status = 'ended' WHERE owner_id = $1 AND status = 'live'", [id])).rowCount;
+    });
+    audit("shop_edited_by_team", me.id, { businessId: id, ...(f.category !== old.category ? { categoryFrom: old.category, categoryTo: f.category, endedOffers: ended } : {}) });
+    clearCache("feed:"); clearCache("cities:"); clearCache("districts:");
+    return { ...shopOut(await shopRow(id)), endedOffers: ended };
+  });
+  // Delete shop (team-added shops, never a partner's own account): the shop, its offers and everything of it go
+  r.del("/api/admin/shops/:id", async (ctx) => {
+    const { me, id } = await teamShop(ctx);
+    const b = await one("SELECT name FROM businesses WHERE id = $1", [id]);
+    const offers = (await one("SELECT count(*)::int AS n FROM offers WHERE owner_id = $1", [id])).n;
+    await q("DELETE FROM users WHERE id = $1 AND email IS NULL AND password_hash IS NULL", [id]);
+    audit("shop_deleted_by_team", me.id, { businessId: id, name: b?.name, offers });
+    clearCache("feed:"); clearCache("cities:"); clearCache("districts:");
+    return { ok: true, offers };
+  });
+  // a team shop's offers (live first), and End offer
+  r.get("/api/admin/shops/:id/offers", async (ctx) => {
+    const { id } = await teamShop(ctx);
+    const rows = await many(`SELECT id, title, category, status, ends_at, always_on, created_at, photo_thumb, items FROM offers WHERE owner_id = $1
+                             ORDER BY (status = 'live' AND ends_at > now()) DESC, created_at DESC LIMIT 200`, [id]);
+    return rows.map((o) => ({ id: o.id, title: o.title, category: o.category, live: o.status === "live" && new Date(o.ends_at) > new Date(), status: o.status,
+      endsAt: ms(o.ends_at), alwaysOn: !!o.always_on, createdAt: ms(o.created_at), photoUrl: offerPhotoUrl(o.photo_thumb), video: (o.items || []).some((x) => x?.vd) }));
+  });
+  r.post("/api/admin/shops/:id/offers/:offerId/end", async (ctx) => {
+    const { me, id } = await teamShop(ctx);
+    const o = await one("UPDATE offers SET status = 'ended', ends_at = LEAST(ends_at, now()) WHERE id = $1 AND owner_id = $2 AND status IN ('live', 'scheduled') RETURNING id", [needUuid(ctx.params.offerId, "offer"), id]);
+    if (!o) throw notFound("This offer has already ended");
+    audit("offer_ended_by_team", me.id, { businessId: id, offerId: o.id });
+    clearCache("feed:"); clearCache("districts:");
+    return { ok: true };
+  });
+  // a team shop's offer video (up to 45 seconds), in the same 3 steps as the partner app
+  r.post("/api/admin/shops/:id/offer-video", async (ctx) => { const { id } = await teamShop(ctx); await teamVideoOk(); return videoStart(id, ctx.body, { team: true }); });
+  r.post("/api/admin/shops/:id/offer-video/data", async (ctx) => { const { id } = await teamShop(ctx); return videoData(id, ctx.body, { team: true }); });
+  r.post("/api/admin/shops/:id/offer-video/done", async (ctx) => { const { id } = await teamShop(ctx); return videoDone(id, ctx.body, { team: true }); });
+  // any shop's district (partners' too): the team fixes the ones a town name couldn't fill in
+  r.post("/api/admin/shops/:id/district", async (ctx) => {
+    const me = staff(ctx);
+    const b = await one("SELECT id, state, city FROM businesses WHERE id = $1", [needUuid(ctx.params.id, "shop")]);
+    if (!b || !me.canSee(b)) throw notFound("Shop not found");
+    const key = ctx.body?.district == null || ctx.body.district === "" ? null : str(ctx.body.district, 60);
+    if (key && !DISTRICT_KEYS.has(key)) throw bad("Pick a district");
+    await q("UPDATE businesses SET district = $2, updated_at = now() WHERE id = $1", [b.id, key]);
+    audit("shop_district_set", me.id, { businessId: b.id, district: key });
+    clearCache("feed:"); clearCache("districts:");
+    return { ok: true, district: key };
+  });
+  // a team-added shop: its photos and offers, with the same checks and daily limit as a partner's own posts
+  const teamVideoOk = async () => { if (!(await offerVideosOn())) throw precondition("Videos are switched off (Settings → Offer videos). Turn them on to add videos."); };
+  const teamShop = async (ctx) => {
+    const me = staff(ctx);
+    const b = await one("SELECT id, state, city, added_by FROM businesses WHERE id = $1", [needUuid(ctx.params.id, "shop")]);
+    if (!b || !me.canSee(b)) throw notFound("Shop not found");
+    if (!b.added_by) throw precondition("This shop posts its own offers in the Partner app");
+    return { me, id: b.id };
+  };
+  // any shop's Hyderabad area (31 Dec 2026); "" clears it
+  r.post("/api/admin/shops/:id/hyd-area", async (ctx) => {
+    const me = staff(ctx);
+    const b = await one("SELECT id, state, city FROM businesses WHERE id = $1", [needUuid(ctx.params.id, "shop")]);
+    if (!b || !me.canSee(b)) throw notFound("Shop not found");
+    const key = ctx.body?.area ? str(ctx.body.area, 60) : null;
+    if (key && ![...HYD_AREAS, ...(await hydAreasExtra())].some((a) => a.key === key)) throw bad("Pick a Hyderabad area from the list");
+    await q("UPDATE businesses SET hyd_area = $2, updated_at = now() WHERE id = $1", [b.id, key]);
+    audit("shop_hyd_area_set", me.id, { businessId: b.id, area: key });
+    clearCache("feed:"); clearCache("districts:");
+    return { ok: true, hydArea: key };
+  });
+  // a new Hyderabad area the list doesn't have (staff); it shows in the customer drop-down right away
+  r.post("/api/admin/hyd-areas", async (ctx) => {
+    const me = staff(ctx);
+    const name = str(ctx.body?.name, 60).replace(/\s+/g, " ").trim(), zone = str(ctx.body?.zone, 40);
+    if (name.length < 3) throw bad("Enter the area's name");
+    if (!HYD_ZONES.includes(zone)) throw bad("Pick the zone");
+    const key = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const extra = await hydAreasExtra();
+    if ([...HYD_AREAS, ...extra].some((a) => a.key === key)) throw bad(`${name} is already in the list`);
+    await setSetting("hyd_areas_extra", [...extra, { key, name, zone }], me.id);
+    audit("hyd_area_added", me.id, { key, zone });
+    clearCache("districts:");
+    return { key, name, zone };
+  });
+  r.post("/api/admin/shops/:id/offer-photo", async (ctx) => { const { id } = await teamShop(ctx); return saveOfferPhoto(id, ctx.body || {}); });
+  // a team shop's offers with no end time, 30 days on: the team says they're still on (37 more days)
+  r.post("/api/admin/shops/:id/still-on", async (ctx) => {
+    const { me, id } = await teamShop(ctx);
+    const rows = await many(`UPDATE offers SET confirmed_at = now(), reminded_at = NULL, ends_at = now() + make_interval(days => ${ALWAYS_ON_DAYS})
+                              WHERE owner_id = $1 AND always_on AND status = 'live' AND ends_at > now() RETURNING id`, [id]);
+    audit("offers_still_on", me.id, { businessId: id, offers: rows.length });
+    clearCache("feed:");
+    return { ok: true, offers: rows.length };
+  });
+  r.post("/api/admin/shops/:id/offers", async (ctx) => {
+    const { me, id } = await teamShop(ctx);
+    const u = { id };
+    const r0 = await postOffer(u, await partnerForPosting(u), ctx.body || {}, { by: me.id });
+    clearCache("districts:");
+    return r0;
+  });
+
   // Super admins: app switches (one device at a time for customers).
   const settingsNow = async () => ({ singleDevice: await singleDeviceOn(), mapsOn: await mapsOn(), freeMode: await freeMode(), customerPass: await customerPassOn(), maintenance: await maintenanceSetting(), notices: await noticesSetting(), servedStates: await servedStatesNow(),
-    partnerAppSignup: await partnerAppSignupOn(), myPhotos: await myPhotosOn(), offerVideos: await offerVideosOn(), playBilling: await playBillingOn(), playBillingReady: googlePlayOn(),
+    partnerAppSignup: await partnerAppSignupOn(), customerLogin: await customerLoginOn(), categoriesOff: await categoriesOff(), googleClientId: await googleClientId(), myPhotos: await myPhotosOn(), offerVideos: await offerVideosOn(), playBilling: await playBillingOn(), playBillingReady: googlePlayOn(),
     plans: (await loadPacks(), packGroups()), planDefaults: defaultPackGroups() });
   r.get("/api/admin/settings", async (ctx) => { staff(ctx); return settingsNow(); });
   // What partners name their offers and items, most used first (last 30 days): shows what to add to the dropdowns
@@ -548,7 +726,32 @@ export function adminRoutes(r) {
 
   r.post("/api/admin/settings", async (ctx) => {
     const me = superAdmin(ctx);
-    const { singleDevice, mapsOn: maps, freeMode: free, customerPass, maintenance, offerLists, partnerAppSignup, playBilling, plans, notices, servedStates, myPhotos, offerVideos } = ctx.body || {};
+    const { singleDevice, mapsOn: maps, freeMode: free, customerPass, maintenance, offerLists, partnerAppSignup, playBilling, plans, notices, servedStates, myPhotos, offerVideos, customerLogin, categoryOff } = ctx.body || {};
+    // Sign in with Google's web client ID (31 Dec 2026): { googleClientId: "….apps.googleusercontent.com" } or "" to stop it
+    if (ctx.body && "googleClientId" in ctx.body) {
+      const v = String(ctx.body.googleClientId || "").trim();
+      if (v && !/^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(v)) throw bad("That isn't a Google client ID. It ends in .apps.googleusercontent.com");
+      await setSetting("google_client_id", v, me.id);
+      audit("setting_changed", me.id, { googleClientId: v ? "set" : "removed" });
+      return settingsNow();
+    }
+    // one category on/off (31 Dec 2026): { categoryOff: { id, off } }
+    if (categoryOff && typeof categoryOff === "object") {
+      const id = str(categoryOff.id, 30);
+      if (!CATEGORY_IDS.includes(id)) throw bad("Unknown category");
+      const now = await categoriesOff();
+      const next = categoryOff.off === true ? [...new Set([...now, id])] : now.filter((x) => x !== id);
+      await setSetting("categories_off", next, me.id);
+      audit("setting_changed", me.id, { categoryOff: id, off: categoryOff.off === true });
+      clearCache("feed:"); clearCache("districts:");
+      return settingsNow();
+    }
+    // Customer sign-in on/off (Dec 2026): its own switch, read by the apps from /api/config
+    if (typeof customerLogin === "boolean") {
+      await setSetting("customer_login", customerLogin, me.id);
+      audit("setting_changed", me.id, { customerLogin });
+      return settingsNow();
+    }
     // My photos / offer videos: their own switches (the apps pick them up from /api/config within seconds)
     if (typeof myPhotos === "boolean" || typeof offerVideos === "boolean") {
       if (typeof myPhotos === "boolean") await setSetting("my_photos", myPhotos, me.id);

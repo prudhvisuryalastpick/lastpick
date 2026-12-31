@@ -2,14 +2,16 @@
 import { notify } from "../notify.js";
 import { needUser } from "../auth.js";
 import { clearCache } from "../cache.js";
+import { districtOfTown } from "../districts.js";
+import { HYD_DISTRICTS, hydAreaOf } from "../hydareas.js";
 import { many, one, q, tx } from "../db.js";
 import { freeMode, planActive } from "../plans.js";
-import { getSetting, myPhotosOn, offerVideosOn, partnerAppSignupOn } from "../settings.js";
+import { categoriesOff, getSetting, hydAreasExtra, myPhotosOn, offerVideosOn, partnerAppSignupOn } from "../settings.js";
 import { limit } from "../ratelimit.js";
 import { olderHistoryCsv } from "../history.js";
 import { CHANGE_FIELDS, audit, mapBusiness, mapChangeRequest, mapOffer, mapReview, needConsent, offerSelect, socialLink } from "../shared.js";
 import {
-  POSTING_HOURS, REPEAT_MAX_DAYS, REPEAT_CHOICES, latestEndIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_MAX, postsPerDay, onePhotoPost, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
+  ALWAYS_ON_DAYS, POSTING_HOURS, REPEAT_MAX_DAYS, REPEAT_CHOICES, latestEndIST, fixTitlePercent, postingOpen, runs24x7, MAX_OFFER_MS, POSTS_PER_DAY, BUS_MAX_ROUTES, STAY_MAX_ITEMS, PETS_MAX_ITEMS, MAX_ITEMS, PHOTO_ONLY_MAX, postsPerDay, onePhotoPost, bad, cityKey, denied, hasContactInfo, indianPhone, isDataImage, ms, needUuid, notFound, precondition, startOfDayIST, str,
 } from "../util.js";
 import { locateShop } from "../geocode.js";
 import { R2_ON, deleteFile, newKey, objectSize, offerPhotoUrl, saveFile, uploadUrl } from "../storage.js";
@@ -31,7 +33,7 @@ export function servedPlace(state, pincode, states = SERVED_STATES) {
 
 // item photos: one photo per item, up to 6 an offer (Other discounts: one photo an offer); not for bus tickets or rentals
 // Dec 2026: every category can add item photos except bus tickets (rentals have their own photos and video)
-const OFFER_PHOTO_CATEGORIES = (cat) => !["bus", "rentals"].includes(cat);
+const OFFER_PHOTO_CATEGORIES = (cat) => cat !== "rentals"; // Travel posts photos and videos too (31 Dec 2026)
 const OFFER_PHOTOS_MAX = 6;
 export const PETS_PHOTOS_MAX = 3;
 export const ADS_PHOTOS_MAX = 6; // Other discounts: a photo for each item, up to 6 (as before 9 Dec; the 11 Dec "one photo" rule is undone)
@@ -86,13 +88,15 @@ export const CAR_UNITS = { hire: ["per day", "per km", "per trip", "8 hrs / 80 k
 // An offer video, as kept in the item: { k: "up", u: <this partner's clip>, s: seconds } or { k: "yt" | "ig", id }.
 // null when it isn't a video LastPick can play.
 export const VIDEO_MAX_SECONDS = 15, VIDEO_MAX_BYTES = 6 * 1024 * 1024;
-export function cleanVideo(u, vd) {
+// shops the LastPick team adds (31 Dec 2026): clips up to 45 seconds
+export const TEAM_VIDEO_MAX_SECONDS = 45, TEAM_VIDEO_MAX_BYTES = 14 * 1024 * 1024;
+export function cleanVideo(u, vd, maxSec = VIDEO_MAX_SECONDS) {
   if (!vd || typeof vd !== "object") return null;
   if (vd.k === "up") {
     const ref = String(vd.u || "");
     if (!new RegExp(`^(r2|db):offers/${u.id}/video-[a-z0-9]+-[0-9a-f]+\\.(mp4|webm)$`).test(ref)) return null;
     const sec = Math.round(Number(vd.s) || 0);
-    return { k: "up", u: ref, s: Math.min(Math.max(sec, 1), VIDEO_MAX_SECONDS) };
+    return { k: "up", u: ref, s: Math.min(Math.max(sec, 1), maxSec) };
   }
   if (vd.k === "yt" && /^[A-Za-z0-9_-]{11}$/.test(String(vd.id || ""))) return { k: "yt", id: vd.id };
   if (vd.k === "ig" && /^[A-Za-z0-9_-]{5,40}$/.test(String(vd.id || ""))) return { k: "ig", id: vd.id };
@@ -138,7 +142,7 @@ async function checkOffer(u, b, d, edit = null) {
       if (f.length < 2 || t.length < 2) throw bad("Give every route a From and To");
       if (dep % HALF_HOUR) throw bad(`${f} to ${t}: pick a departure time on the hour or half hour`);
       if (x?.v === "car" && car.length < 2) throw bad(`${f} to ${t}: which car? (for example Swift Dzire, Innova)`);
-      if (!(dep > Date.now() + 5 * 60000) || dep > latestEndIST("bus")) throw bad(`${f} to ${t}: the ${car ? "car" : "bus"} must leave today, by 11 PM`);
+      if (!(dep > Date.now() + 5 * 60000) || dep > latestEndIST("bus")) throw bad(`${f} to ${t}: the ${car ? "car" : "bus"} must leave within the next 24 hours`);
       if (!(seats >= 1 && seats <= (car ? 20 : 99))) throw bad(`${f} to ${t}: enter seats left (1 to ${car ? 20 : 99})`);
       const when = new Date(dep).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }).toUpperCase();
       items.push({ n: cleanItemName(`${f} to ${t} ${when}${car ? ` (${car})` : ""}`, 60), a, p: pr, f, t, d: dep, s: seats, ...(car ? { v: "car", cm: car, ...(whole ? { wc: true } : {}) } : {}) });
@@ -195,6 +199,8 @@ async function checkOffer(u, b, d, edit = null) {
   // job openings (hiring) are not offered any more
   if (d.category === "jobs") throw bad("Job openings can't be posted on LastPick any more. Post an offer in your category.");
   const category = edit ? edit.category : d.category ? normCategory(d.category) : allowed[0];
+  // switched off by the admin (31 Dec 2026): no new posts; live offers can still be edited or ended
+  if (!edit && (await categoriesOff()).includes(category)) throw bad("Offers in this category are paused right now. Please check again later.");
   // Food offers say Veg or Non-veg (customers see the mark; the picture comes from the matching set)
   const foodType = category === "food" ? (["veg", "nonveg"].includes(d.foodType) ? d.foodType : null) : null;
   if (category === "food" && !foodType) throw bad("Choose Veg or Non-veg for this food offer");
@@ -206,7 +212,7 @@ async function checkOffer(u, b, d, edit = null) {
   const hiring = false;
   // a business posts only in its registered category
   if (!allowed.includes(category)) throw denied("Your business can post only in its registered category.");
-  if (category === "bus" && !busEnds && !carOffer) throw bad("Add at least one route (from, to, departure time, seats and prices) or a car");
+  if (category === "bus" && !busEnds && !carOffer && !allPhoto) throw bad("Add a photo or video of your offer");
   if (category !== "bus" && (busEnds || carOffer)) throw bad("Routes and cars are only for Travel offers");
   // Every category: post 4 AM to 11 PM, ends by 11 PM the same day.
   const allDay = runs24x7(category);
@@ -228,14 +234,20 @@ async function checkOffer(u, b, d, edit = null) {
   // no scheduling: every offer goes live as soon as it is posted
   if (Number(d.startsAt) > 0) throw bad("Offers go live as soon as you post them. Remove the start time and post again.");
   const startsAt = 0;
-  if (adPlan) endsAt = adPlan.end.getTime(); // a local ad runs till the plan ends (11:59 PM on its last day)
+  // No end time (30 Dec 2026): the offer stays until the shop ends it (kept ALWAYS_ON_DAYS at a time, see util.js).
+  // Not for Travel: buses and trips leave at a set time. An edit keeps the offer's choice unless the partner changes it.
+  const alwaysOn = edit ? (d.alwaysOn == null ? edit.always_on === true : d.alwaysOn === true) : d.alwaysOn === true;
+  // routes leave at set times; a Travel photo or video offer (31 Dec 2026) can have a timer or no end time like any shop
+  if (alwaysOn && (busEnds || carOffer)) throw bad("Bus routes leave at set times: they can't run without an end time");
+  if (alwaysOn) endsAt = Date.now() + ALWAYS_ON_DAYS * 86400000;
+  else if (adPlan) endsAt = adPlan.end.getTime(); // a local ad runs till the plan ends (11:59 PM on its last day)
   // editing a repeat offer that is waiting for its next day: its times stay as they are (only what it offers changes)
   else if (edit && edit.status === "scheduled") endsAt = new Date(edit.ends_at).getTime();
   else {
     // older hotel apps may still ask for up to 24 hours: their offer simply ends at today's closing time (11 PM)
     if (endsAt > 0) { endsAt = Math.ceil(endsAt / HALF_HOUR) * HALF_HOUR; if (allDay || category === "stay") endsAt = Math.min(endsAt, latestEndIST(category)); }
     if (!(endsAt > Date.now()) || endsAt > latestEndIST(category))
-      throw bad(allDay ? "Pick an end time within the next 24 hours" : "Offers are for the same day only: they must end by 11 PM (India time)");
+      throw bad(allDay || endsAt > Date.now() ? "Pick an end time within the next 24 hours, or post it with no end time" : "Pick an end time later than now");
   }
   // Item photos (Fashion, Home appliances, Local ads): each item may carry the two references from
   // POST /api/owner/offer-photo (or from a past offer, for "Post again"). They must be this partner's own files.
@@ -253,11 +265,11 @@ async function checkOffer(u, b, d, edit = null) {
       for (const it of withPhoto) if (!mine(it.ph.c) || !mine(it.ph.f)) throw bad(`${it.n}: that photo can't be used. Please add it again.`);
       // Videos (Dec 2026): an uploaded clip of this partner's, or a YouTube / Instagram link. New ones only while the
       // admin switch is on; an edit may keep the video the offer already has.
-      const hadVideo = new Set((edit?.items || []).map((x) => (x?.vd ? JSON.stringify(cleanVideo(u, x.vd)) : null)).filter(Boolean));
+      const hadVideo = new Set((edit?.items || []).map((x) => (x?.vd ? JSON.stringify(cleanVideo(u, x.vd, b?.added_by ? TEAM_VIDEO_MAX_SECONDS : VIDEO_MAX_SECONDS)) : null)).filter(Boolean));
       let videosOn = null;
       for (const it of withPhoto) {
         if (!it.vd) continue;
-        const v = cleanVideo(u, it.vd);
+        const v = cleanVideo(u, it.vd, b?.added_by ? TEAM_VIDEO_MAX_SECONDS : VIDEO_MAX_SECONDS);
         if (!v) throw bad(`${it.n}: that video can't be used. Please add it again.`);
         if (!hadVideo.has(JSON.stringify(v))) {
           if (videosOn == null) videosOn = await offerVideosOn();
@@ -274,6 +286,7 @@ async function checkOffer(u, b, d, edit = null) {
   // editing keeps the offer's repeat days and daily start: only today's end time (and so the daily end) can move
   const repeatDays = edit ? Number(edit.repeat_days || 1) : d.repeatDays == null ? 1 : Number(d.repeatDays);
   // new posts repeat for 7 or 15 days only (Dec 2026); an edit keeps whatever the offer already had
+  if (alwaysOn && repeatDays > 1) throw bad("An offer with no end time runs every day already: don't repeat it");
   if (!Number.isInteger(repeatDays) || repeatDays < 1 || repeatDays > REPEAT_MAX_DAYS || (!edit && repeatDays > 1 && !REPEAT_CHOICES.includes(repeatDays)))
     throw bad("Repeat an offer for 7 or 15 days");
   // bus seats and hotel rooms change every day: they post fresh each day (20 Dec 2026)
@@ -291,11 +304,60 @@ async function checkOffer(u, b, d, edit = null) {
     if (!Number.isInteger(startMin) || startMin < open || startMin > endMin - 30) throw bad(`Pick a daily start time from ${allDay ? "12 midnight" : `${POSTING_HOURS.from} AM`}, at least 30 minutes before the offer ends`);
   }
 
-  return { title, items, category, endsAt, photoThumb, photoRef, hiring, price, origPrice, allPhoto, adPlan, foodType, festival, startsAt, repeatDays, startMin, endMin, photo };
+  return { title, items, category, endsAt, photoThumb, photoRef, hiring, price, origPrice, allPhoto, adPlan, foodType, festival, startsAt, repeatDays, startMin, endMin, photo, alwaysOn };
 }
 
 // A partner who may post or edit offers: verified, plan active, contact number and address filled in.
-async function partnerForPosting(u) {
+// An offer photo (two small pictures made on the phone), kept under the shop's own folder. Also used by Admin → Add
+// shop, where the team adds photos for a shop it added (Dec 2026).
+export async function saveOfferPhoto(ownerId, d) {
+  const card = String(d.card || ""), full = String(d.full || "");
+  for (const [x, max] of [[card, OFFER_PHOTO_MAX.card], [full, OFFER_PHOTO_MAX.full]])
+    if (!/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(x) || x.length > max) throw bad("That photo couldn't be used. Please pick it again.");
+  await limit(ownerId, "offerPhoto", 40, 86400, "Too many photos today. Try again tomorrow.");
+  const ext = (x) => (x.startsWith("data:image/webp") ? "webp" : "jpg");
+  const cardRef = await saveFile(`offers/${ownerId}/` + newKey("card", ext(card)), card);
+  const fullRef = await saveFile(`offers/${ownerId}/` + newKey("full", ext(full)), full);
+  return { photo: { card: cardRef, full: fullRef }, cardUrl: offerPhotoUrl(cardRef), fullUrl: offerPhotoUrl(fullRef) };
+}
+
+
+// Posting an offer: the partner's own post, or the LastPick team's for a shop it added (Admin → Add shop, Dec 2026).
+// Same checks and daily limit either way. by = the staff member, for the audit.
+export async function postOffer(u, b, d, { by = null } = {}) {
+  const { title, items, category, endsAt, photoThumb, photoRef, hiring, price, origPrice, allPhoto, adPlan, foodType, festival, startsAt, repeatDays, startMin, endMin, photo, alwaysOn } = await checkOffer(u, b, d);
+
+  await limit(u.id, "offer", b.added_by ? 300 : 30, 86400);
+  const result = await tx(async (c) => {
+    // lock the business row so two posts at the same moment can't both slip under the daily limit
+    await c.query("SELECT 1 FROM businesses WHERE id = $1 FOR UPDATE", [u.id]);
+    // count today's ended offers too: they leave the live table within 5 minutes, and must still use up a post
+    const today = (await c.query(
+      `SELECT (SELECT count(*) FROM offers WHERE owner_id = $1 AND created_at >= $2 AND repeat_day = 1)
+            + (SELECT count(*) FROM offer_archive WHERE owner_id = $1 AND created_at >= $2 AND repeat_day = 1) AS n`, [u.id, new Date(startOfDayIST())])).rows[0].n;
+    const perDay = postsPerDay(category);
+    if (adPlan && (await c.query("SELECT 1 FROM offers WHERE owner_id = $1 AND category = 'ads' AND status = 'live' AND ends_at > now()", [u.id])).rowCount)
+      throw precondition("Your ad is already live. You can post a new ad when your plan ends.");
+    // shops the team adds have no daily limit (the team fills the app with them)
+    if (!adPlan && !b.added_by && today >= perDay) throw precondition(`You can post ${perDay === 1 ? "1 ad" : `${perDay} offers`} a day. Your posts reset at 12 midnight; posting opens at 4 AM.`);
+    const { rows } = await c.query(
+      `INSERT INTO offers (owner_id, title, description, category, emoji, photo_thumb, has_photo, orig_price, price, quantity, ends_at, flags, items, festival, starts_at, status, photo_ref, repeat_days, repeat_left, daily_start_min, daily_end_min, always_on, confirmed_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, CASE WHEN $22 THEN now() END) RETURNING id`,
+      [u.id, title, str(d.description, 1000), category, str(d.emoji, 8) || "📦", photoThumb, !!photoRef, hiring ? price : origPrice, price, str(d.quantity, 60),
+        new Date(endsAt), [...(!hiring && !allPhoto && 1 - price / origPrice >= 0.9 ? ["very-high-discount"] : []), ...(adPlan ? ["plan-ad"] : []), ...(foodType ? [foodType] : [])], JSON.stringify(items),
+        festival, startsAt ? new Date(startsAt) : null, startsAt ? "scheduled" : "live", photoRef, repeatDays, repeatDays - 1, startMin, repeatDays > 1 ? endMin : null, alwaysOn]);
+    if (photo) await c.query("INSERT INTO offer_photos (offer_id, data) VALUES ($1, $2)", [rows[0].id, photo]);
+    return { id: rows[0].id, postsLeftToday: adPlan ? 0 : perDay - today - 1, ...(adPlan ? { endsAt } : {}) };
+  });
+  clearCache("feed:"); clearCache("cities:");
+  // every item name posted goes into My items (names only), up to MY_ITEMS_MAX
+  await saveMyItems(u.id, items.map((x) => x.n), category).catch(() => {});
+  // the posting rules pop-up (unlawful posts: partnership cancelled, legal action) was shown and accepted
+  audit("offer_created", by || u.id, { offerId: result.id, category, ...(by ? { forShop: u.id } : {}), rulesAccepted: d.rulesAccepted === true, rulesVersion: str(d.rulesVersion, 20) || null });
+  return { ...result, visible: b.status === "verified", scheduled: !!startsAt };
+}
+
+export async function partnerForPosting(u) {
   const b = await one("SELECT b.*, c.phone FROM businesses b LEFT JOIN business_contacts c ON c.business_id = b.id WHERE b.id = $1", [u.id]);
   if (!b) throw precondition("Set up your business first");
   if (["rejected", "suspended"].includes(b.status)) throw denied("Your business is " + b.status);
@@ -305,7 +367,8 @@ async function partnerForPosting(u) {
     e.code = "not_verified";
     throw e;
   }
-  if (!(await planActive(u.id, "owner"))) throw denied("Your plan isn't active right now, so you can't post offers. Contact the LastPick team to continue posting.");
+  // a shop the LastPick team added (Admin → Add shop) posts through the team, with no plan
+  if (!b.added_by && !(await planActive(u.id, "owner"))) throw denied("Your plan isn't active right now, so you can't post offers. Contact the LastPick team to continue posting.");
   if (!b.phone) throw precondition("Add your contact number in Business profile first");
   if (!b.city || !b.state || !b.pincode) throw precondition("Add your city, state and pincode in Business profile first");
 
@@ -407,7 +470,13 @@ export function partnerRoutes(r) {
       if (!(locked && prev.phone)) await c.query(`INSERT INTO business_contacts (business_id, phone, whatsapp) VALUES ($1, $2, $3)
                      ON CONFLICT (business_id) DO UPDATE SET phone = $2, whatsapp = $3, updated_at = now()`, [u.id, phone, b.whatsapp !== false]);
     });
-    clearCache("feed:"); clearCache("cities:");
+    // the shop's district (Dec 2026), from its town when the town is a district's main town; the team sets the rest
+    await q("UPDATE businesses SET district = $2 WHERE id = $1 AND district IS NULL AND $2::text IS NOT NULL", [u.id, districtOfTown(fields[6])]);
+    // a Hyderabad shop's area (31 Dec 2026), from its area or town text; the team fixes the rest in Admin
+    const extra = await hydAreasExtra();
+    await q(`UPDATE businesses SET hyd_area = $2 WHERE id = $1 AND hyd_area IS NULL AND $2::text IS NOT NULL AND district = ANY($3)`,
+      [u.id, hydAreaOf(fields[5], extra) || hydAreaOf(fields[6], extra), HYD_DISTRICTS]);
+    clearCache("feed:"); clearCache("cities:"); clearCache("districts:");
     if (isNew) await notify(u.id, "business_received", { business: name });
     return myBusiness(u.id);
   });
@@ -445,6 +514,18 @@ export function partnerRoutes(r) {
     return rows.map((r) => { const o = mapOffer(r); return { ...o, items: o.items.map((it, i) => (r.items?.[i]?.ph ? { ...it, ph: { card: r.items[i].ph.c, full: r.items[i].ph.f }, ...(r.items[i].vd ? { vd: { ...it.vd, ...r.items[i].vd } } : {}) } : it)) }; });
   });
 
+  // "Is this offer still on?" (Dec 2026): an offer with no end time is kept 37 days at a time. The shop's yes keeps it
+  // another 37 days from now (asked again after 30). No yes: it ends by itself at its 37th day.
+  r.post("/api/owner/offers/:id/still-on", async (ctx) => {
+    const u = needUser(ctx);
+    needUuid(ctx.params.id, "offer");
+    const r2 = await one(`UPDATE offers SET confirmed_at = now(), reminded_at = NULL, ends_at = now() + make_interval(days => $3)
+                          WHERE id = $1 AND owner_id = $2 AND always_on AND status = 'live' RETURNING ends_at`, [ctx.params.id, u.id, ALWAYS_ON_DAYS]);
+    if (!r2) throw notFound("Offer not found, or it has already ended");
+    clearCache("feed:");
+    return { ok: true, endsAt: ms(r2.ends_at) };
+  });
+
   // ---------- offer photo (one per offer, optional) ----------
   // The phone shrinks the photo first and sends two small pictures: "card" (~480 px, lists) and "full" (~900 px, offer page).
   // They're saved under offers/<partner id>/ in R2 and the post form keeps the two references until the offer is posted.
@@ -454,15 +535,7 @@ export function partnerRoutes(r) {
     const b = await one("SELECT status, category FROM businesses WHERE id = $1", [u.id]);
     if (!b || b.status !== "verified") throw denied("Only verified partners can post");
     if (!OFFER_PHOTO_CATEGORIES(b.category)) throw bad("Photos aren't used for this kind of offer");
-    const d = ctx.body || {};
-    const card = String(d.card || ""), full = String(d.full || "");
-    for (const [x, max] of [[card, OFFER_PHOTO_MAX.card], [full, OFFER_PHOTO_MAX.full]])
-      if (!/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(x) || x.length > max) throw bad("That photo couldn't be used. Please pick it again.");
-    await limit(u.id, "offerPhoto", 40, 86400, "Too many photos today. Try again tomorrow.");
-    const ext = (x) => (x.startsWith("data:image/webp") ? "webp" : "jpg");
-    const cardRef = await saveFile(`offers/${u.id}/` + newKey("card", ext(card)), card);
-    const fullRef = await saveFile(`offers/${u.id}/` + newKey("full", ext(full)), full);
-    return { photo: { card: cardRef, full: fullRef }, cardUrl: offerPhotoUrl(cardRef), fullUrl: offerPhotoUrl(fullRef) };
+    return saveOfferPhoto(u.id, ctx.body || {});
   });
 
   // ---------- offer video (Dec 2026, admin switch "offer_videos") ----------
@@ -475,42 +548,20 @@ export function partnerRoutes(r) {
     if (!OFFER_PHOTO_CATEGORIES(b.category)) throw bad("Videos aren't used for this kind of offer");
     if (!(await offerVideosOn())) throw precondition("Videos can't be added to offers right now. Use a photo instead.");
   };
-  const VIDEO_TYPES = { "video/mp4": "mp4", "video/webm": "webm" };
   r.post("/api/owner/offer-video", async (ctx) => {
     const u = needUser(ctx);
     await videoPartner(u);
-    const type = String(ctx.body?.type || "video/mp4").split(";")[0];
-    const bytes = Number(ctx.body?.bytes || 0);
-    if (!VIDEO_TYPES[type]) throw bad("Choose an MP4 video");
-    if (!(bytes > 0 && bytes <= VIDEO_MAX_BYTES)) throw bad("This video is too big. Keep it to 15 seconds.");
-    await limit(u.id, "offerVideo", 20, 86400, "Too many videos today. Try again tomorrow.");
-    const key = `offers/${u.id}/` + newKey("video", VIDEO_TYPES[type]);
-    return { ref: (R2_ON ? "r2:" : "db:") + key, uploadUrl: R2_ON ? uploadUrl(key) : null, contentType: type };
+    return videoStart(u.id, ctx.body);
   });
-  const ownVideoRef = (u, ref) => {
-    const v = cleanVideo(u, { k: "up", u: ref, s: 1 });
-    if (!v) throw bad("That video can't be used. Please add it again.");
-    return v.u;
-  };
   r.post("/api/owner/offer-video/data", async (ctx) => {
     const u = needUser(ctx);
     await videoPartner(u);
-    if (R2_ON) throw precondition("Upload with the link instead");
-    const ref = ownVideoRef(u, ctx.body?.ref);
-    const data = String(ctx.body?.data || "");
-    if (!/^data:video\/(mp4|webm)(;[^,]*)?;base64,[A-Za-z0-9+/=]+$/.test(data) || data.length > Math.ceil(VIDEO_MAX_BYTES * 1.37)) throw bad("That video couldn't be used. Please pick it again.");
-    await saveFile(ref.slice(3), data);
-    return { ref, url: offerPhotoUrl(ref) };
+    return videoData(u.id, ctx.body);
   });
   r.post("/api/owner/offer-video/done", async (ctx) => {
     const u = needUser(ctx);
     await videoPartner(u);
-    const ref = ownVideoRef(u, ctx.body?.ref);
-    if (!ref.startsWith("r2:")) throw bad("That video can't be used. Please add it again.");
-    const size = await objectSize(ref.slice(3));
-    if (size == null) throw precondition("The upload didn't finish. Please try again.");
-    if (size > VIDEO_MAX_BYTES) { await deleteFile(ref).catch(() => {}); throw bad("This video is too big. Keep it to 15 seconds."); }
-    return { ref, url: offerPhotoUrl(ref) };
+    return videoDone(u.id, ctx.body);
   });
 
   // ---------- My photos (Dec 2026, admin switch "my_photos") ----------
@@ -581,37 +632,7 @@ export function partnerRoutes(r) {
   r.post("/api/owner/offers", async (ctx) => {
     const u = needUser(ctx);
     needConsent(u, "partner");
-    const d = ctx.body || {};
-    const b = await partnerForPosting(u);
-    const { title, items, category, endsAt, photoThumb, photoRef, hiring, price, origPrice, allPhoto, adPlan, foodType, festival, startsAt, repeatDays, startMin, endMin, photo } = await checkOffer(u, b, d);
-
-    await limit(u.id, "offer", 30, 86400);
-    const result = await tx(async (c) => {
-      // lock the business row so two posts at the same moment can't both slip under the daily limit
-      await c.query("SELECT 1 FROM businesses WHERE id = $1 FOR UPDATE", [u.id]);
-      // count today's ended offers too: they leave the live table within 5 minutes, and must still use up a post
-      const today = (await c.query(
-        `SELECT (SELECT count(*) FROM offers WHERE owner_id = $1 AND created_at >= $2 AND repeat_day = 1)
-              + (SELECT count(*) FROM offer_archive WHERE owner_id = $1 AND created_at >= $2 AND repeat_day = 1) AS n`, [u.id, new Date(startOfDayIST())])).rows[0].n;
-      const perDay = postsPerDay(category);
-      if (adPlan && (await c.query("SELECT 1 FROM offers WHERE owner_id = $1 AND category = 'ads' AND status = 'live' AND ends_at > now()", [u.id])).rowCount)
-        throw precondition("Your ad is already live. You can post a new ad when your plan ends.");
-      if (!adPlan && today >= perDay) throw precondition(`You can post ${perDay === 1 ? "1 ad" : `${perDay} offers`} a day. Your posts reset at 12 midnight; posting opens at 4 AM.`);
-      const { rows } = await c.query(
-        `INSERT INTO offers (owner_id, title, description, category, emoji, photo_thumb, has_photo, orig_price, price, quantity, ends_at, flags, items, festival, starts_at, status, photo_ref, repeat_days, repeat_left, daily_start_min, daily_end_min)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21) RETURNING id`,
-        [u.id, title, str(d.description, 1000), category, str(d.emoji, 8) || "📦", photoThumb, !!photoRef, hiring ? price : origPrice, price, str(d.quantity, 60),
-          new Date(endsAt), [...(!hiring && !allPhoto && 1 - price / origPrice >= 0.9 ? ["very-high-discount"] : []), ...(adPlan ? ["plan-ad"] : []), ...(foodType ? [foodType] : [])], JSON.stringify(items),
-          festival, startsAt ? new Date(startsAt) : null, startsAt ? "scheduled" : "live", photoRef, repeatDays, repeatDays - 1, startMin, repeatDays > 1 ? endMin : null]);
-      if (photo) await c.query("INSERT INTO offer_photos (offer_id, data) VALUES ($1, $2)", [rows[0].id, photo]);
-      return { id: rows[0].id, postsLeftToday: adPlan ? 0 : perDay - today - 1, ...(adPlan ? { endsAt } : {}) };
-    });
-    clearCache("feed:"); clearCache("cities:");
-    // every item name posted goes into My items (names only), up to MY_ITEMS_MAX
-    await saveMyItems(u.id, items.map((x) => x.n), category).catch(() => {});
-    // the posting rules pop-up (unlawful posts: partnership cancelled, legal action) was shown and accepted
-    audit("offer_created", u.id, { offerId: result.id, category, rulesAccepted: d.rulesAccepted === true, rulesVersion: str(d.rulesVersion, 20) || null });
-    return { ...result, visible: b.status === "verified", scheduled: !!startsAt };
+    return postOffer(u, await partnerForPosting(u), ctx.body || {});
   });
 
   // Edit a live offer, or a repeat offer waiting for its next day (Dec 2026): a wrong photo, price, item or end time can be
@@ -623,7 +644,7 @@ export function partnerRoutes(r) {
     needUuid(ctx.params.id, "offer");
     const id = ctx.params.id;
     const b = await partnerForPosting(u);
-    const o = await one(`SELECT id, category, status, ends_at, flags, repeat_days, daily_start_min, daily_end_min, items,
+    const o = await one(`SELECT id, category, status, ends_at, flags, repeat_days, daily_start_min, daily_end_min, items, always_on,
         (edited_on = (now() AT TIME ZONE 'Asia/Kolkata')::date) AS edited_today FROM offers WHERE id = $1 AND owner_id = $2`, [id, u.id]);
     if (!o) throw notFound("Offer not found");
     if (!["live", "scheduled"].includes(o.status) || new Date(o.ends_at) <= new Date())
@@ -642,11 +663,12 @@ export function partnerRoutes(r) {
     const r2 = await q(
       `UPDATE offers SET title = $3, description = $4, photo_thumb = $5, has_photo = $6, orig_price = $7, price = $8, quantity = $9,
               ends_at = $10, flags = $11, items = $12, festival = $13, photo_ref = $14, daily_end_min = $15,
+              always_on = $16, confirmed_at = CASE WHEN $16 THEN now() END, reminded_at = NULL,
               edited_on = (now() AT TIME ZONE 'Asia/Kolkata')::date
         WHERE id = $1 AND owner_id = $2 AND status IN ('live', 'scheduled')
           AND edited_on IS DISTINCT FROM (now() AT TIME ZONE 'Asia/Kolkata')::date RETURNING id`,
       [id, u.id, c.title, str(d.description, 1000), c.photoThumb, !!c.photoRef, c.origPrice, c.price, str(d.quantity, 60),
-        new Date(c.endsAt), flags, JSON.stringify(c.items), c.festival, c.photoRef, dailyEnd]);
+        new Date(c.endsAt), flags, JSON.stringify(c.items), c.festival, c.photoRef, dailyEnd, c.alwaysOn]);
     if (!r2.rowCount) throw precondition("This offer can't be edited now: it has ended, or it was already edited today.");
     clearCache("feed:"); clearCache("cities:");
     await saveMyItems(u.id, c.items.map((x) => x.n), c.category).catch(() => {});
@@ -813,4 +835,39 @@ export function partnerRoutes(r) {
     await limit(u.id, "reply", 50, 86400);
     await q("UPDATE reviews SET reply_text = $2, reply_at = CASE WHEN $2::text IS NULL THEN NULL ELSE now() END WHERE id = $1", [ctx.params.id, text || null]);
   });
+}
+
+// Offer video upload in 3 steps (shared by the partner app and Admin → Add shop, 31 Dec 2026). The phone shrinks the clip
+// first. 1. start: with R2 the phone gets a link to upload to; 2. without R2 the clip is sent here (data); 3. done.
+const VIDEO_TYPES = { "video/mp4": "mp4", "video/webm": "webm" };
+const ownVideoRef = (ownerId, ref) => {
+  const v = cleanVideo({ id: ownerId }, { k: "up", u: ref, s: 1 });
+  if (!v) throw bad("That video can't be used. Please add it again.");
+  return v.u;
+};
+const tooBig = (team) => bad(`This video is too big. Keep it to ${team ? TEAM_VIDEO_MAX_SECONDS : VIDEO_MAX_SECONDS} seconds.`);
+export async function videoStart(ownerId, body, { team = false } = {}) {
+  const type = String(body?.type || "video/mp4").split(";")[0];
+  const bytes = Number(body?.bytes || 0);
+  if (!VIDEO_TYPES[type]) throw bad("Choose an MP4 video");
+  if (!(bytes > 0 && bytes <= (team ? TEAM_VIDEO_MAX_BYTES : VIDEO_MAX_BYTES))) throw tooBig(team);
+  await limit(ownerId, "offerVideo", team ? 200 : 20, 86400, "Too many videos today. Try again tomorrow.");
+  const key = `offers/${ownerId}/` + newKey("video", VIDEO_TYPES[type]);
+  return { ref: (R2_ON ? "r2:" : "db:") + key, uploadUrl: R2_ON ? uploadUrl(key) : null, contentType: type };
+}
+export async function videoData(ownerId, body, { team = false } = {}) {
+  if (R2_ON) throw precondition("Upload with the link instead");
+  const ref = ownVideoRef(ownerId, body?.ref);
+  const data = String(body?.data || "");
+  if (!/^data:video\/(mp4|webm)(;[^,]*)?;base64,[A-Za-z0-9+/=]+$/.test(data) || data.length > Math.ceil((team ? TEAM_VIDEO_MAX_BYTES : VIDEO_MAX_BYTES) * 1.37)) throw bad("That video couldn't be used. Please pick it again.");
+  await saveFile(ref.slice(3), data);
+  return { ref, url: offerPhotoUrl(ref) };
+}
+export async function videoDone(ownerId, body, { team = false } = {}) {
+  const ref = ownVideoRef(ownerId, body?.ref);
+  if (!ref.startsWith("r2:")) throw bad("That video can't be used. Please add it again.");
+  const size = await objectSize(ref.slice(3));
+  if (size == null) throw precondition("The upload didn't finish. Please try again.");
+  if (size > (team ? TEAM_VIDEO_MAX_BYTES : VIDEO_MAX_BYTES)) { await deleteFile(ref).catch(() => {}); throw tooBig(team); }
+  return { ref, url: offerPhotoUrl(ref) };
 }

@@ -3,7 +3,7 @@ import { q } from "./db.js";
 import { log } from "./log.js";
 import { offerPhotoUrl } from "./storage.js";
 import { OWNER_ACTIVE_SQL } from "./plans.js";
-import { CONSENT_ACCEPTED, ms, num, precondition } from "./util.js";
+import { ALWAYS_ON_REMIND_DAYS, CONSENT_ACCEPTED, ms, num, precondition } from "./util.js";
 
 // Consent is checked on the server, not only on screen: no number exchange, review or post without the current notice accepted.
 export function needConsent(user, kind = "user") {
@@ -35,10 +35,10 @@ export const listedSql = (free) => `((o.status = 'live' AND o.ends_at > now()) O
 
 export const offerSelect = (free) => `
   o.id, o.owner_id, o.title, o.description, o.category, o.emoji, o.photo_thumb, (o.photo_ref IS NOT NULL) AS has_photo,
-  o.orig_price::float8 AS orig_price, o.price::float8 AS price, o.quantity, o.items, o.ends_at, o.status, o.views, o.created_at, o.festival, o.starts_at, o.flags, o.repeat_days, o.repeat_left, o.repeat_day, (o.edited_on = (now() AT TIME ZONE 'Asia/Kolkata')::date) AS edited_today,
+  o.orig_price::float8 AS orig_price, o.price::float8 AS price, o.quantity, o.items, o.ends_at, o.status, o.views, o.created_at, o.festival, o.starts_at, o.flags, o.repeat_days, o.repeat_left, o.repeat_day, o.always_on, o.confirmed_at, (o.edited_on = (now() AT TIME ZONE 'Asia/Kolkata')::date) AS edited_today,
   b.name AS b_name, b.area AS b_area, b.address AS b_address, b.city AS b_city, b.state AS b_state, b.city_key AS b_city_key, b.pincode AS b_pincode,
   b.lat AS b_lat, b.lng AS b_lng, b.rating_avg::float8 AS b_rating_avg, b.rating_count AS b_rating_count,
-  b.instagram AS b_instagram, b.youtube AS b_youtube, b.hide_phone AS b_hide_phone,
+  b.instagram AS b_instagram, b.youtube AS b_youtube, b.hide_phone AS b_hide_phone, b.hours AS b_hours, b.maps_url AS b_maps_url,
   ${visibleSql(free)} AS visible, (${listedSql(free)}) AS listed, ${UPCOMING_SQL} AS upcoming,
   EXISTS (SELECT 1 FROM offer_boosts x WHERE x.offer_id = o.id AND x.status = 'active' AND x.ends_at > now()) AS featured`;
 
@@ -48,10 +48,13 @@ export const mapOffer = (r) => ({
     id: r.owner_id, name: r.b_name, address: r.b_address || "", area: r.b_area, city: r.b_city, state: r.b_state, cityKey: r.b_city_key, pincode: r.b_pincode,
     lat: r.b_lat, lng: r.b_lng, rating: r.b_rating_count ? { avg: num(r.b_rating_avg), count: r.b_rating_count } : null,
     instagram: r.b_instagram || "", youtube: r.b_youtube || "", phoneHidden: r.b_hide_phone === true,
+    ...(r.b_hours ? { hours: r.b_hours } : {}), ...(r.b_maps_url ? { mapsUrl: r.b_maps_url } : {}),
   },
   title: r.title, description: r.description, category: r.category, emoji: r.emoji, photoUrl: offerPhotoUrl(r.photo_thumb), hasPhoto: !!r.has_photo,
   foodType: r.flags?.includes?.("nonveg") ? "nonveg" : r.flags?.includes?.("veg") ? "veg" : null,
   origPrice: num(r.orig_price), price: num(r.price), quantity: r.quantity, endsAt: ms(r.ends_at), status: r.status,
+  // no end time (Dec 2026): customers see "Open now · every day"; the shop is asked "still on?" after 30 days
+  ...(r.always_on ? { alwaysOn: true, ...(r.confirmed_at && Date.now() - new Date(r.confirmed_at).getTime() > ALWAYS_ON_REMIND_DAYS * 86400000 ? { askStillOn: true } : {}) } : {}),
   // item photos: links instead of the stored references (img = small, imgFull = full size)
   // a video (Dec 2026): a clip's stored reference becomes a link (url); YouTube / Instagram keep their id
   items: (r.items || []).map((it) => { if (!it?.ph) return it; const { ph, vd, ...rest } = it; return { ...rest, img: offerPhotoUrl(ph.c), imgFull: offerPhotoUrl(ph.f), ...(vd ? { vd: vd.k === "up" ? { k: "up", s: vd.s, url: offerPhotoUrl(vd.u) } : vd } : {}) }; }),

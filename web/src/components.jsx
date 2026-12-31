@@ -140,6 +140,7 @@ export const startsAgainText = (o, now = Date.now()) => {
 };
 export function Countdown({ end, offer }) {
   const now = useNow(1000);
+  if (offer?.alwaysOn && end > now) return <span className="tm open" title="No end time: on until the shop ends it">🟢 Every day</span>; // no end time (Dec 2026)
   if (offer?.upcoming && offer.startsAt > now) return <span className="tm starts" title={startsAgainText(offer, now)}>🔁 {startsAgainText(offer, now)}</span>;
   const ms = end - now;
   const n = daysAfterToday(end, now);
@@ -240,7 +241,7 @@ export function MediaCount({ items }) {
 }
 
 export function OfferCard({ offer, preview = false }) {
-  const { location, isCustomer, customersFree } = useApp();
+  const { location, isCustomer, customersFree, signInOff } = useApp();
   const km = distanceKm(location, offer.business);
   const r = offer.business?.rating;
   const body = (
@@ -256,7 +257,7 @@ export function OfferCard({ offer, preview = false }) {
           <Countdown end={offer.endsAt} offer={offer} />
         </div>
         <OfferQuote offer={offer} />
-        {!(isCustomer || preview) && <div className="lock">{customersFree ? "Log in free to see the number" : "Number locked · get the Customer Pass"}</div>}
+        {!(isCustomer || preview || signInOff) && <div className="lock">{customersFree ? "Log in free to see the number" : "Number locked · get the Customer Pass"}</div>}
       </div>
     </>
   );
@@ -319,10 +320,10 @@ export function PlanCard({ plan, fromDay, p: over }) {
 // `mine` marks the partner's own group. Shown on the website only (the Play apps take no payments).
 export const PRICE_GROUPS = [
   { id: "shops", names: ["Food", "Bakery", "Ice cream", "Salon", "Makeup", "Photography", "Fashion", "Electronics & Home appliances", "Other discounts"],
-    cats: ["food", "bakery", "icecream", "beauty", "makeup", "photography", "fashion", "appliances", "ads"], hours: "4 AM – 11 PM", allDay: false,
-    rules: ["10 offers a day, one photo or video each", "Ends by 11 PM the same day"], packs: () => PLANS.owner.packs },
-  { id: "rooms", names: ["Hotel rooms", "Travel"], cats: ["stay", "bus"], hours: "4 AM – 11 PM", allDay: false,
-    rules: ["3 offers a day, up to 6 rooms or routes", "Ends by 11 PM (bus: when it leaves)"], packs: () => BUS_PACKS },
+    cats: ["food", "bakery", "icecream", "beauty", "makeup", "photography", "fashion", "appliances", "ads"], hours: "24×7", allDay: false,
+    rules: ["10 offers a day, one photo or video each", "A timer up to 24 hours, or no end time"], packs: () => PLANS.owner.packs },
+  { id: "rooms", names: ["Hotel rooms", "Travel"], cats: ["stay", "bus"], hours: "24×7", allDay: false,
+    rules: ["3 offers a day, photos or videos", "A timer up to 24 hours, or no end time"], packs: () => BUS_PACKS },
   { id: "rentals", names: ["Home rentals", "Workspace rentals"], sub: "Paid per listing", cats: ["rentals"], hours: "Always on", allDay: true,
     rules: ["Live for the whole pack", "Up to 5 photos and 1 video"], packs: () => RENTALS.packs },
 ];
@@ -389,7 +390,7 @@ export function AllDayNote({ category }) {
   return (
     <div className="alldaynote" role="note">
       <span className="adi" aria-hidden="true">🌙☀️</span>
-      <div><b>Customers see your {what} 24×7</b><div className="small">Post between 4 AM and 11 PM · your offer can run past midnight, up to 24 hours{category === "bus" ? " (or until the bus leaves)" : ""} · customers see it even at night.</div></div>
+      <div><b>Customers see your {what} 24×7</b><div className="small">Post any time · a timer up to 24 hours or no end time{category === "bus" ? " (or until the bus leaves)" : ""} · customers see it even at night.</div></div>
     </div>
   );
 }
@@ -665,8 +666,10 @@ export function BackButton({ to }) {
 }
 
 // Requires login; otherwise shows a prompt that returns here after login.
-export function NeedLogin({ children, why = "Log in to continue" }) {
-  const { session, loading } = useApp();
+export function NeedLogin({ children, why = "Log in to continue", browse = false }) {
+  const { session, loading, signInOff } = useApp();
+  if (browse && signInOff) return children; // customer sign-in is off (Admin switch): offers open to everyone
+  if (signInOff && !session) return <Empty icon={<span className="emptyic"><Icon d="lock" size={30} /></span>} title="Not available right now" action={<a className="btn main" style={{ maxWidth: 320 }} href="#/">See offers</a>}>Browse offers and call shops directly.</Empty>;
   if (loading) return <Spinner />;
   if (!session) {
     const next = encodeURIComponent(window.location.hash.slice(1) || "/");
@@ -689,16 +692,16 @@ export const Disclaimer = () => (
 // Google Maps at a point (opens the Google Maps app on phones that have it)
 export const gmapsUrl = (lat, lng) => `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
 
-export function MapView({ offers, center }) {
+export function MapView({ offers, center, me = true }) {
   const { config } = useApp();
   if (config?.mapsOn === false) return <MapsOffList offers={offers} center={center} />;
-  return <LeafletMap offers={offers} center={center} />;
+  return <LeafletMap offers={offers} center={center} showMe={me} />;
 }
 // Maps switched off by the admin (OpenStreetMap slow or down): just a short note, no map.
 function MapsOffList() {
   return <Empty icon="🗺️" title="Map is paused now" />;
 }
-function LeafletMap({ offers, center }) {
+function LeafletMap({ offers, center, showMe = true }) {
   const ref = useRef(null);
   const mapRef = useRef(null);   // { L, map, layer, me }
   const fitted = useRef(false);
@@ -718,7 +721,7 @@ function LeafletMap({ offers, center }) {
         tiles.on("load", () => { errors = 0; });
         tiles.addTo(map);
         const layer = L.layerGroup().addTo(map);
-        const me = L.circleMarker([center.lat, center.lng], { radius: 8, color: "#fff", weight: 3, fillColor: "#2f7bff", fillOpacity: 1 }).addTo(map);
+        const me = L.circleMarker([center.lat, center.lng], { radius: 8, color: "#fff", weight: 3, fillColor: "#2f7bff", fillOpacity: 1 }); // "you are here" (only with live location)
         mapRef.current = { L, map, layer, me };
         // measure again once the page has laid out, and whenever the box resizes
         requestAnimationFrame(() => map.invalidateSize());
@@ -738,6 +741,7 @@ function LeafletMap({ offers, center }) {
     if (!ready || !m) return;
     m.layer.clearLayers();
     m.me.setLatLng([center.lat, center.lng]);
+    if (showMe && !m.map.hasLayer(m.me)) m.me.addTo(m.map); else if (!showMe && m.map.hasLayer(m.me)) m.me.remove();
     const pts = [];
     (offers || []).filter((o) => o.business?.lat != null).forEach((o) => {
       const icon = m.L.divIcon({ className: "", html: `<div class="price-pin">${multiItem(o) ? `Up to ${discount(o)}%` : rupee(o.price)}</div>`, iconSize: null });
@@ -750,11 +754,11 @@ function LeafletMap({ offers, center }) {
     });
     // zoom to fit only the first time, so a refresh doesn't jump the map while someone is looking around
     if (!fitted.current) {
-      if (pts.length) m.map.fitBounds([...pts, [center.lat, center.lng]], { padding: [40, 40], maxZoom: 14 });
+      if (pts.length) m.map.fitBounds(showMe ? [...pts, [center.lat, center.lng]] : pts, { padding: [40, 40], maxZoom: 14 });
       else m.map.setView([center.lat, center.lng], 12);
       fitted.current = true;
     }
-  }, [ready, offers, center.lat, center.lng]);
+  }, [ready, offers, center.lat, center.lng, showMe]);
   if (failed) return <Empty icon="🗺️" title="Map couldn't load" action={<button className="btn ghost" onClick={() => window.location.reload()}>Try again</button>}>Check your internet connection and try again. You can still open each deal from Home and find the shop in Google Maps.</Empty>;
   return <div className="map-box" ref={ref} />;
 }

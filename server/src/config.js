@@ -90,6 +90,10 @@ export const RELEASE_TOKEN = env.RELEASE_TOKEN || "";
 export const GOOGLE_PLAY_PACKAGE = env.GOOGLE_PLAY_PACKAGE || "in.lastpick.partner";
 export const GOOGLE_PLAY_API_BASE = env.GOOGLE_PLAY_API_BASE || "https://androidpublisher.googleapis.com";
 export const GOOGLE_OAUTH_URL = env.GOOGLE_OAUTH_URL || "https://oauth2.googleapis.com/token";
+// Sign in with Google (31 Dec 2026): Google checks the sign-in token here. The web client ID is set in Admin → Settings
+// (it isn't secret); GOOGLE_CLIENT_ID is used when Admin hasn't set one.
+export const GOOGLE_TOKENINFO_URL = env.GOOGLE_TOKENINFO_URL || "https://oauth2.googleapis.com/tokeninfo";
+export const GOOGLE_CLIENT_ID = env.GOOGLE_CLIENT_ID || "";
 // Replies to LastPick e-mails go here.
 export const MAIL_REPLY_TO = env.MAIL_REPLY_TO || "support@lastpick.in";
 

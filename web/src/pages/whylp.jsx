@@ -69,7 +69,7 @@ const STORIES = {
       { k: "offers", ms: 10000, t: "Food, hotels, salons, mobiles and more", s: "Every offer shows the old price and today's price." },
       { k: "icons", ms: 6000, art: ["✅", "🛡️", "⭐"], t: "Only verified businesses", s: "LastPick checks every business before its offers go live." },
       { k: "icons", ms: 6000, art: ["📞", "💬", "🤝"], t: "Call the business directly", s: "No middleman. You talk to them and pay them directly." },
-      { k: "icons", ms: 6000, art: ["⏰", "🏷️", "📍"], t: "Live offers, today only", s: "Fresh offers every day, from businesses near you." },
+      { k: "icons", ms: 6000, art: ["⏰", "🏷️", "📍"], t: "Live offers, day and night", s: "Fresh offers every day, from businesses near you." },
       { k: "icons", ms: 6000, art: ["👨‍👩‍👧", "📲", "❤️"], t: "Share with family and friends", s: "Send them the app on WhatsApp so they save too." },
       { k: "end", ms: 6000, t: "Save more in your own town.", s: "Open LastPick every day and see what's live near you." },
     ],
@@ -166,7 +166,7 @@ export function InviteSteps({ kind = "shop", title = "How to invite your custome
 const BENEFITS = {
   shop: ["Share today's offers with people near you", "Customers within 30 km see your offers", "They call or WhatsApp you directly", "No commission on your sales", "Up to 10 posts a day, each with a photo or video", "Verified badge: customers trust you"],
   hotel: ["Share room offers the same day", "Travellers within 30 km see your rooms", "Guests book with you directly", "No booking-site commission", "Room photos with today's price", "Verified badge: guests trust you"],
-  travel: ["Share seat offers before the bus leaves", "Up to 6 routes or cars in one post", "Each route goes away when the bus leaves", "Passengers call you directly", "No commission on your tickets", "Verified badge: passengers trust you"],
+  travel: ["Share seat and trip offers any time", "Post photos or videos with the prices", "A timer or no end time: your choice", "Passengers call you directly", "No commission on your tickets", "Verified badge: passengers trust you"],
 };
 BENEFITS.all = BENEFITS.shop;
 export function Benefits({ kind = "shop" }) {

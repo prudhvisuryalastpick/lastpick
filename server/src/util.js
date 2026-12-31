@@ -37,10 +37,14 @@ export const RETENTION = { endedOfferVisibleDays: 0, archiveDays: 30, leadsDays:
 export const GRIEVANCE_TYPES = ["Offer or business", "My account or data (privacy)", "A review", "Payments or plans", "Something else"];
 
 // ---- Working hours (India time). Outside them only ALWAYS_OPEN categories are shown and can be contacted.
-// Every category (hotels and bus tickets too, Dec 2026) is shown 4 AM – 11 PM, posts between 4 AM and 11 PM and ends by 11 PM.
-export const BUSINESS_HOURS = { open: Number(process.env.OPEN_HOUR ?? 4), close: Number(process.env.CLOSE_HOUR ?? 23) };
-// posting is open 4 AM – 11 PM (an offer posted late simply ends at 11 PM)
-export const POSTING_HOURS = { from: Number(process.env.POST_FROM_HOUR ?? 4), till: Number(process.env.POST_TILL_HOUR ?? 23) };
+// 30 Dec 2026: open 24×7, every day of the year. Partners post any time, offers are shown day and night, and an offer
+// either has a timer (up to 24 hours ahead) or no end time at all (ALWAYS_ON_DAYS below). Travel always has its times.
+// (Before: shown and posted 4 AM – 11 PM, ending by 11 PM. OPEN_HOUR / CLOSE_HOUR / POST_* can still set hours.)
+export const BUSINESS_HOURS = { open: Number(process.env.OPEN_HOUR ?? 0), close: Number(process.env.CLOSE_HOUR ?? 24) };
+export const POSTING_HOURS = { from: Number(process.env.POST_FROM_HOUR ?? 0), till: Number(process.env.POST_TILL_HOUR ?? 24) };
+// An offer with no end time stays this many days, then needs the shop's "still on" (asked after ALWAYS_ON_REMIND_DAYS).
+export const ALWAYS_ON_DAYS = 37, ALWAYS_ON_REMIND_DAYS = 30;
+export const OPEN_ALL_DAY = () => BUSINESS_HOURS.open <= 0 && BUSINESS_HOURS.close >= 24;
 // no 24×7 categories: every offer ends by 11 PM (23 Dec 2026: Food, Hotels and Travel 24×7 tried, then dropped;
 // at night customers see repeat offers with "Starts again tomorrow")
 export const ALWAYS_OPEN = [];
@@ -65,7 +69,8 @@ export const REPEAT_MAX_DAYS = 15;
 export const REPEAT_CHOICES = [7, 15];
 export const closingTimeIST = (category, now = Date.now()) => startOfDayIST(now) + (ALWAYS_OPEN.includes(category) ? DAY : BUSINESS_HOURS.close * 3600000);
 // the latest an offer posted now may end: 24×7 categories up to 24 hours from now (on the half hour), others 11 PM today
-export const latestEndIST = (category, now = Date.now()) => (ALWAYS_OPEN.includes(category) ? Math.floor((now + DAY) / 1800000) * 1800000 : closingTimeIST(category, now));
+// open all day (Dec 2026): a timer can be set up to 24 hours ahead, past midnight
+export const latestEndIST = (category, now = Date.now()) => (ALWAYS_OPEN.includes(category) || OPEN_ALL_DAY() ? Math.floor((now + DAY) / 1800000) * 1800000 : closingTimeIST(category, now));
 
 export const str = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 export const ms = (d) => (d == null ? null : new Date(d).getTime());

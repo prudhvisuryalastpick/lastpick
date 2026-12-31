@@ -105,7 +105,7 @@ function PlanSheet({ id, onClose, onJoin, closed }) {
           <div><h2>{st.short}</h2>
             <span className={"pshours" + (g.allDay && g.hours === "24×7" ? " allday" : "")}>{g.allDay && g.hours === "24×7" ? "🌙 Open 24×7 · day or night" : g.allDay ? g.hours : `🕓 Post ${g.hours}`}</span></div>
         </div>
-        <ul className="psrules">{(id === "stay" ? ["3 offers a day, up to 6 rooms", "Ends by 11 PM the same day"] : id === "bus" ? ["3 offers a day, up to 6 routes", "Each route ends when its bus leaves"] : g.rules).map((r) => <li key={r}>{r}</li>)}</ul>
+        <ul className="psrules">{(id === "stay" || id === "bus" ? ["3 offers a day, photos or videos", "A timer up to 24 hours, or no end time"] : g.rules).map((r) => <li key={r}>{r}</li>)}</ul>
         {id === "pets" && <div className="banner warn" role="note" style={{ margin: "0 0 10px" }}>🚫<span>Pet services and products only. <b>Selling dogs, cats or any animal is not allowed</b> and can lead to your account being closed.</span></div>}
         {/* While Free mode is on (admin switch) no prices are shown at all; with payments on, the packs are shown. */}
         {!hidePrices && <>

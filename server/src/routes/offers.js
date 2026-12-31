@@ -5,6 +5,9 @@ import { many, one, q, rmany, rone } from "../db.js";
 import { freeMode, planActive } from "../plans.js";
 import { limit } from "../ratelimit.js";
 import { offerPhotoUrl } from "../storage.js";
+import { DISTRICTS, DISTRICT_KEYS } from "../districts.js";
+import { categoriesOff, customerLoginOn, hydAreasExtra } from "../settings.js";
+import { GREATER_HYD, HYD_AREAS, HYD_DISTRICTS, HYD_ZONES } from "../hydareas.js";
 import { audit, listedSql, mapOffer, needConsent, offerSelect, offerSummary, visibleSql } from "../shared.js";
 import { ALWAYS_OPEN, BUSINESS_HOURS, runs24x7, bad, denied, isNight, needUuid, notFound, precondition, str } from "../util.js";
 
@@ -22,6 +25,7 @@ export async function loadOffer(id) {
 async function offerFor(ctx, id) {
   const o = await loadOffer(id);
   if (!o || !(o.visible || o.listed || o.ownerId === ctx.user?.id || isStaff(ctx.user))) throw notFound("Offer not found");
+  if (o.ownerId !== ctx.user?.id && !isStaff(ctx.user) && (await categoriesOff()).includes(o.category)) throw notFound("Offer not found");
   return o;
 }
 
@@ -50,7 +54,7 @@ function needOpen(o) {
 async function feed(where, params, cacheKey) {
   const free = await freeMode();
   const night = isNight();
-  return cached(`feed2:${free}:${night}:${cacheKey}`, 30000, async () => {
+  return cached(`feed:v2:${free}:${night}:${cacheKey}`, 30000, async () => {
     const rows = await rmany(
       `SELECT ${offerSelect(free)} FROM offers o JOIN businesses b ON b.id = o.owner_id
        WHERE ${listedSql(free)} AND (${hoursSql()} OR o.status = 'scheduled') AND o.category <> 'jobs' AND ${where}
@@ -66,7 +70,13 @@ export const LOCAL_KM = 10;
 const LOCAL_SQL = `o.category <> 'jobs'`;
 
 // The live offers in the area the customer chose: near a point, in a pincode, or a whole city.
+// a category the admin switched off is hidden everywhere customers look (its offers are kept and come back when it's on)
 async function areaFeed(query) {
+  const off = await categoriesOff();
+  const list = await areaFeedAll(query);
+  return off.length ? list.filter((o) => !off.includes(o.category)) : list;
+}
+async function areaFeedAll(query) {
   if (query.lat != null && query.lng != null) {
     // ~1 km grid, so small GPS jitter reuses the cached result
     const lat = Math.round(Number(query.lat) * 100) / 100, lng = Math.round(Number(query.lng) * 100) / 100;
@@ -78,6 +88,19 @@ async function areaFeed(query) {
       `b.lat BETWEEN $1 AND $2 AND b.lng BETWEEN $3 AND $4 AND ${dist} <= $7 AND (${LOCAL_SQL} OR ${dist} <= $8)`,
       [lat - dLat, lat + dLat, lng - dLng, lng + dLng, lat, lng, km, LOCAL_KM], `near:${lat},${lng},${km}`));
   }
+  // one of the 59 districts (Dec 2026): every shop the team gave that district
+  if (query.district) {
+    const key = str(query.district, 60);
+    // Greater Hyderabad (31 Dec 2026): every shop with an area, plus Hyderabad district; or one area ("hyd:kukatpally")
+    if (key === GREATER_HYD) return notEnded(await feed(`(b.hyd_area IS NOT NULL OR b.district = 'hyderabad') AND ${LOCAL_SQL}`, [], `dist:${key}`));
+    if (key.startsWith("hyd:")) {
+      const area = key.slice(4);
+      if (!HYD_AREAS.some((a) => a.key === area) && !(await hydAreasExtra()).some((a) => a.key === area)) throw bad("Pick an area");
+      return notEnded(await feed(`b.hyd_area = $1 AND ${LOCAL_SQL}`, [area], `dist:${key}`));
+    }
+    if (!DISTRICT_KEYS.has(key)) throw bad("Pick a district");
+    return notEnded(await feed(`b.district = $1 AND ${LOCAL_SQL}`, [key], `dist:${key}`));
+  }
   if (query.pincode) {
     const pin = String(query.pincode).replace(/\D/g, "");
     if (pin.length !== 6) throw bad("Enter a 6-digit pincode");
@@ -88,13 +111,16 @@ async function areaFeed(query) {
   return notEnded(await feed(`b.city_key = $1 AND ${LOCAL_SQL}`, [city], `city:${city}`));
 }
 
+// Customer sign-in OFF (Admin → Settings, Dec 2026): offers can be seen with no account
+const needViewer = async (ctx) => { if (!ctx.user && (await customerLoginOn())) needUser(ctx); return ctx.user || null; };
+
 // Read-only offer pages, used by all three apps.
 export function offerViewRoutes(r) {
-  // logged in only (customers, partners and staff); a shared link asks the person to log in first
-  r.get("/api/offers/:id", async (ctx) => { needUser(ctx); return offerFor(ctx, ctx.params.id); });
+  // logged in only (customers, partners and staff), unless customer sign-in is switched off
+  r.get("/api/offers/:id", async (ctx) => { await needViewer(ctx); return offerFor(ctx, ctx.params.id); });
   // the offer's full-size photo (the lists use the small card picture); same rules as the offer page
   r.get("/api/offers/:id/photo", async (ctx) => {
-    needUser(ctx);
+    await needViewer(ctx);
     const o = await offerFor(ctx, ctx.params.id);
     const row = await one("SELECT photo_ref FROM offers WHERE id = $1", [o.id]);
     return { photo: offerPhotoUrl(row?.photo_ref) };
@@ -105,7 +131,7 @@ export function offerRoutes(r) {
   // ?lat=&lng=&radius=  |  ?pincode=  |  ?city=
   // Offers are for logged-in customers only. Anyone can see how many are live (Home: "12 live near you · Log in to see").
   r.get("/api/offers", async (ctx) => {
-    needUser(ctx);
+    await needViewer(ctx);
     return areaFeed(ctx.query);
   }, { cache: "private, max-age=30" }); // per person now: never kept in a shared cache
 
@@ -116,6 +142,29 @@ export function offerRoutes(r) {
     for (const o of list) byCategory[o.category] = (byCategory[o.category] || 0) + 1;
     return { total: list.length, byCategory };
   }, { cache: "public, max-age=30, s-maxage=60" });
+
+  // the 59 districts for the customer's drop-down, with how many offers each has live now
+  r.get("/api/districts", async () => {
+    const free = await freeMode();
+    return cached(`districts:${free}`, 120000, async () => {
+      const rows = await rmany(`SELECT b.district AS key, count(o.id) FILTER (WHERE ${visibleSql(free)} AND o.category <> 'jobs')::int AS live
+                                FROM businesses b LEFT JOIN offers o ON o.owner_id = b.id WHERE b.status = 'verified' AND b.district IS NOT NULL GROUP BY b.district`);
+      const live = Object.fromEntries(rows.map((x) => [x.key, x.live]));
+      return DISTRICTS.map((d) => ({ key: d.key, name: d.name, state: d.state, liveOffers: live[d.key] || 0 }));
+    });
+  }, { cache: "public, max-age=120" });
+
+  // Greater Hyderabad's areas by zone, with how many offers each has live now
+  r.get("/api/hyd-areas", async () => {
+    const free = await freeMode();
+    return cached(`districts:hyd:${free}`, 120000, async () => {
+      const rows = await rmany(`SELECT b.hyd_area AS key, count(o.id) FILTER (WHERE ${visibleSql(free)} AND o.category <> 'jobs')::int AS live
+                                FROM businesses b LEFT JOIN offers o ON o.owner_id = b.id WHERE b.status = 'verified' AND b.hyd_area IS NOT NULL GROUP BY b.hyd_area`);
+      const live = Object.fromEntries(rows.map((x) => [x.key, x.live]));
+      const areas = [...HYD_AREAS, ...(await hydAreasExtra())].map((a) => ({ ...a, liveOffers: live[a.key] || 0 }));
+      return { zones: HYD_ZONES, districts: HYD_DISTRICTS, total: Object.values(live).reduce((s, n) => s + n, 0), areas };
+    });
+  }, { cache: "public, max-age=120" });
 
   r.get("/api/cities", async () => {
     const free = await freeMode();
@@ -138,6 +187,20 @@ export function offerRoutes(r) {
   // ---------- number exchange ----------
   // The owner's number is never in the offer. Logged-in customers get it here (free; the Customer Pass is switched off).
   r.post("/api/offers/:id/reveal", async (ctx) => {
+    // customer sign-in OFF (Dec 2026): anyone can see the shop's number (call only), a limited number an hour per phone
+    if (!ctx.user && !(await customerLoginOn())) {
+      const o = await offerFor(ctx, ctx.params.id);
+      needOpen(o);
+      // (no account means no Customer Pass either: with sign-in off, numbers are free to see)
+      const h = await one("SELECT hide_phone, instagram, youtube, calls_off FROM businesses WHERE id = $1", [o.ownerId]);
+      if (h?.hide_phone && (h.instagram || h.youtube)) return { phone: null, hidden: true, instagram: h.instagram || "", youtube: h.youtube || "" };
+      if (h?.calls_off) return { phone: null, noCalls: true };
+      await limit("ip:" + ctx.ip, "revealGuest", 60, 3600, "You've viewed a lot of numbers. Please try again in an hour.");
+      const c = await one("SELECT phone FROM business_contacts WHERE business_id = $1", [o.ownerId]);
+      if (!c) throw notFound("The owner has not added a contact number");
+      audit("number_viewed", null, { offerId: o.id, businessId: o.ownerId, guest: true });
+      return { phone: c.phone };
+    }
     const u = needUser(ctx);
     needConsent(u);
     const o = await offerFor(ctx, ctx.params.id);

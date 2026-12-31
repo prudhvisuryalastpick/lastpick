@@ -16,10 +16,10 @@ const operator = LEGAL.operator || `${APP_NAME} (operator name to be added)`;
 
 // What we collect and why: shown at sign-up, in the consent gate and in the full notice.
 export const NOTICE_ITEMS = [
-  { data: "Name, e-mail and mobile number", why: "To create your account and log you in. Your e-mail is checked with a one-time code; your mobile number is saved for login and contact, and is checked once: you send one WhatsApp message with a code from your number to LastPick. That message is used only to check the number; we don't keep the WhatsApp message or chat, and we don't send you WhatsApp messages (all our messages come by e-mail). Businesses never get your number; they see only your name if you tap \"I'm interested\"." },
+  { data: "Name and e-mail (partners: also a mobile number)", why: "To create your account and log you in. Customers don't give a mobile number. With \"Continue with Google\", Google gives us only your name and e-mail (never your Google password). Your e-mail is checked with a one-time code; a partner's mobile number is saved for login and so customers can call the shop (no WhatsApp or SMS code). We don't send WhatsApp messages (all our messages come by e-mail). Older customer accounts that saved a number: businesses never get it; they see only your name if you tap \"I'm interested\"." },
   { data: "Business details: name, address, pincode, map location, contact number (business accounts)", why: "To show your offers to customers nearby. Your business contact number is shown to logged-in customers." },
   { data: "Photo of the shop (business accounts)", why: "For KYC: to check the business is real. Seen only by you and the LastPick team, never shown to customers." },
-  { data: "Your location", why: "Needed to show offers within 30 km of you. Sent only rounded to about 1 km to find offers, and to OpenStreetMap to show your area name and pincode. We don't store it." },
+  { data: "Your location", why: "Used only when you choose \"Near me\" or open the map, to show offers within 30 km of you (or pick a district instead). Sent only rounded to about 1 km to find offers, and to OpenStreetMap to show your area name and pincode. We don't store it." },
   { data: "Activity: offers you open or contact, numbers you share, reviews and reports", why: "For your contacts list, a business's leads, reviews, and to stop fraud and misuse." },
   { data: "Technical data: app error reports and server logs", why: "To keep the service secure and fix crashes." },
 ];
@@ -137,13 +137,13 @@ export function Privacy() {
         <NoticeList />
         <h2>Who can see or receive your data</h2>
         <p><b>Businesses</b> never get your name or number. If you tap "I'm interested" on their offer, they see only a count of interested customers. <b>Customers</b> who are logged in can see a business's contact number. Reviews show your first name only.</p>
-        <p><b>Service providers</b> who process data for us: Supabase (servers, database and backups, stored in its Mumbai region, India), Cloudflare (delivers the website and app pages securely, and stores photos in R2), Brevo (sends sign-up codes, password-reset codes, receipts and account e-mails; it receives only your e-mail address and the message); Meta (WhatsApp, only to check your mobile number: it passes us the code you send from your WhatsApp and the number it came from); and Razorpay (our payment gateway: handles card, UPI and netbanking details when you pay for a plan; it receives your name, e-mail, mobile and the amount). We never see or store them. We share data with government agencies only when Indian law requires it.</p>
+        <p><b>Service providers</b> who process data for us: Supabase (servers, database and backups, stored in its Mumbai region, India), Cloudflare (delivers the website and app pages securely, and stores photos in R2), Brevo (sends sign-up codes, password-reset codes, receipts and account e-mails; it receives only your e-mail address and the message); and Razorpay (our payment gateway: handles card, UPI and netbanking details when you pay for a plan; it receives your name, e-mail, mobile and the amount). We never see or store them. We share data with government agencies only when Indian law requires it.</p>
         <h2>How long we keep it</h2>
         <table className="admin small" style={{ width: "100%" }}>
           <tbody>
             {[
               ["Your account and profile", "Until you delete your account"],
-              ["Live offers", "Removed from the app as soon as the offer ends (by 11 PM); a short summary stays in the partner's history"],
+              ["Live offers", "Removed from the app as soon as the offer ends; a short summary stays in the partner's history"],
               ["Offer history (for businesses)", "The last 30 days in the app as a short one-line record (offer name, items and prices, views, calls); older records are deleted. Item photos are deleted 7 days after the offer ends"],
               ["Your History (businesses you contacted)", `${R.contactsDays} days, then deleted automatically`],
               ["Number-exchange records (contacts, leads)", months(R.leadsDays) + " (the law asks us to keep these logs for 1 year)"],

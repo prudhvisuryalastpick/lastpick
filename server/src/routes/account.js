@@ -1,7 +1,7 @@
 // Login (test accounts for now), profile, plans, consent, privacy rights and complaints. Served by every server.
 import { loadPacks, packGroups } from "./revenue.js";
 import { Buffer } from "node:buffer";
-import { mapsOn, myPhotosOn, offerVideosOn, partnerAppSignupOn, playBillingOn, singleDeviceOn } from "../settings.js";
+import { categoriesOff, customerLoginOn, googleClientId, mapsOn, myPhotosOn, offerVideosOn, partnerAppSignupOn, playBillingOn, singleDeviceOn } from "../settings.js";
 import { notify } from "../notify.js";
 import crypto from "node:crypto";
 import { checkPassword, deviceKey, hashPassword, issueToken, needUser } from "../auth.js";
@@ -23,7 +23,7 @@ import { maintenanceNow } from "../maintenance.js";
 import { noticesNow, releaseUploaded } from "../notices.js";
 import { servedStatesNow } from "./partner.js";
 import { resolveMapLink } from "../maplink.js";
-import { RELEASE_TOKEN } from "../config.js";
+import { GOOGLE_TOKENINFO_URL, RELEASE_TOKEN } from "../config.js";
 import { paymentsOn } from "./payments.js";
 import { googlePlayOn } from "../googleplay.js";
 import { enqueue } from "../queue.js";
@@ -121,6 +121,46 @@ export function accountRoutes(r) {
     // the admin server lets only admins and moderators in
     if (SERVICE === "admin" && !isStaff(u)) throw denied("This account has no admin access");
     return { token: await startSession(u, userAgent, "password"), user: { id: u.id, email: u.email } };
+  }, { limit: "auth" });
+
+  // ---------- Sign in with Google (31 Dec 2026): customers, one tap, no password ----------
+  // The app gets a sign-in token from Google's button; Google itself checks it here. The same Google account always
+  // opens the same LastPick account; an existing account with that (Google-verified) e-mail is joined to it.
+  r.post("/api/auth/google", async ({ body, ip, userAgent }) => {
+    // customers and partners (31 Dec 2026); a partner who signs up with Google is asked for the shop's number next
+    if (SERVICE === "admin") throw denied("Use your e-mail or mobile number and password here");
+    const clientId = await googleClientId();
+    if (!clientId) throw precondition("Google sign-in isn't set up yet. Please use your e-mail.");
+    const credential = String(body.credential || "");
+    if (credential.length < 20 || credential.length > 4096) throw bad("Google sign-in didn't work. Please try again.");
+    await limit("ip:" + ip, "googleLogin", 30, 900);
+    let g = null;
+    try {
+      const res = await fetch(`${GOOGLE_TOKENINFO_URL}?id_token=${encodeURIComponent(credential)}`, { signal: AbortSignal.timeout(8000) });
+      g = res.ok ? await res.json() : null;
+    } catch { throw precondition("Couldn't reach Google. Please try again."); }
+    const now = Date.now() / 1000;
+    if (!g || g.aud !== clientId || !["accounts.google.com", "https://accounts.google.com"].includes(g.iss) || !(Number(g.exp) > now)
+      || !g.sub || !(g.email_verified === true || g.email_verified === "true") || !validEmail(normEmail(g.email))) throw bad("Google sign-in didn't work. Please try again.");
+    const email = normEmail(g.email), sub = String(g.sub), name = str(g.name || email.split("@")[0], 80);
+    const cols = "id, email, role, token_version, device_versions";
+    let u = await one(`SELECT ${cols} FROM users WHERE google_sub = $1`, [sub]);
+    let isNew = false;
+    if (!u) {
+      u = await tx(async (c) => {
+        const known = (await c.query(`UPDATE users SET google_sub = $2 WHERE lower(email) = $1 AND google_sub IS NULL RETURNING ${cols}`, [email, sub])).rows[0];
+        if (known) return known;
+        if (SIGNUP === "closed") throw denied("Sign-up opens soon. Please use a test account.");
+        const { rows } = await c.query(`INSERT INTO users (email, name, phone, google_sub, trial_ends_at) VALUES ($1, $2, '', $3, now() + make_interval(days => $4)) RETURNING ${cols}`, [email, name, sub, TRIAL_DAYS]);
+        if (body.consent) await recordConsent(c, rows[0].id, { kind: "user", version: CONSENT_VERSION, ...body.consent }, userAgent, ip);
+        isNew = true;
+        return rows[0];
+      });
+    }
+    if (SERVICE === "admin" && !isStaff(u)) throw denied("This account has no admin access");
+    audit(isNew ? "signup" : "login_google", u.id, { service: SERVICE, via: "google" });
+    if (isNew && SERVICE === "customer") await notify(u.id, "welcome");
+    return { token: await startSession(u, userAgent, "google"), user: { id: u.id, email: u.email }, isNew };
   }, { limit: "auth" });
 
   // ---------- e-mail one-time codes (sign-up verification) ----------
@@ -294,21 +334,23 @@ export function accountRoutes(r) {
     if (SIGNUP === "closed") throw denied("Sign-up opens soon. Please use a test account.");
     const email = normEmail(body.email);
     const name = str(body.name, 80);
-    const phone = indianPhone(body.phone);
+    // 31 Dec 2026: customers sign up without a mobile number; partners still give one (customers call them on it)
+    const noPhone = SERVICE === "customer" && (body.phone == null || String(body.phone).trim() === "");
+    const phone = noPhone ? "" : indianPhone(body.phone);
     if (!validEmail(email)) throw bad("Please enter a valid email");
     if (typeof body.password !== "string" || body.password.length < 8) throw bad("Password must be at least 8 characters");
     if (name.length < 2) throw bad("Please enter your name");
-    if (mobileProblem(body.phone)) throw bad(mobileProblem(body.phone));
+    if (!noPhone && mobileProblem(body.phone)) throw bad(mobileProblem(body.phone));
     await limit("ip:" + ip, "signup", 10, 3600);
     // say "already registered" BEFORE using up the e-mail code, so a mistake doesn't waste the code
     if (await one("SELECT 1 FROM users WHERE lower(email) = $1", [email])) throw precondition("An account with this e-mail already exists. Log in instead (the same account works in the customer and partner apps).");
     if (phone && await one("SELECT 1 FROM users WHERE phone = $1", [phone])) throw precondition("You already have a LastPick account with this mobile number. Log in with the same number and password (one account works in both the customer and partner apps).");
-    if (!phone) throw bad("Please enter your mobile number");
+    if (!phone && !noPhone) throw bad("Please enter your mobile number");
     // partner app: a photo of the shop is required (stored in R2, private to the partner and admins)
     const photo = body.photo == null || body.photo === "" ? null : body.photo;
     if (photo !== null && !isDataImage(photo, PHOTO_MAX)) throw bad("Please add a clear JPEG or PNG photo of your shop (under 1 MB)");
     if (SERVICE === "partner" && !photo) throw bad("Please add a photo of your shop");
-    const channel = phoneChannel(); // the mobile number is checked with a WhatsApp or SMS code, when switched on
+    const channel = noPhone ? null : phoneChannel(); // the mobile number is checked with a WhatsApp or SMS code, when switched on
     if (channel === "whatsapp" && body.waOptIn !== true) throw bad("Please tick the WhatsApp box to verify your mobile number on WhatsApp");
     // WhatsApp sending was skipped for this number (our side not ready): sign up without the mobile code
     const waSkipped = channel === "whatsapp" && !!(await one(
@@ -496,8 +538,10 @@ export function accountRoutes(r) {
     const phone = indianPhone(ctx.body.phone);
     if (name.length < 2) throw bad("Please enter your name");
     if (ctx.body.phone && !phone) throw bad("Please enter a valid Indian mobile number");
-    await q(`UPDATE users SET name = $2, phone = $3, updated_at = now(),
-               phone_verified_at = CASE WHEN phone = $3 THEN phone_verified_at ELSE NULL END WHERE id = $1`, [u.id, name, phone || ""]);
+    // no phone sent (customer app, 31 Dec 2026: it doesn't ask for one): the saved number stays as it is
+    const keep = ctx.body.phone === undefined;
+    await q(`UPDATE users SET name = $2, phone = CASE WHEN $4 THEN phone ELSE $3 END, updated_at = now(),
+               phone_verified_at = CASE WHEN $4 OR phone = $3 THEN phone_verified_at ELSE NULL END WHERE id = $1`, [u.id, name, phone || "", keep]);
     return profile(u.id);
   });
   r.post("/api/me/complete-profile", async (ctx) => {
@@ -538,7 +582,7 @@ export function accountRoutes(r) {
     return releaseUploaded(String(ctx.body?.app || ""), ctx.body?.version);
   });
   r.get("/api/config", async () => ({
-    freeMode: await freeMode(), customersFree: await customersFree(), mapsOn: await mapsOn(), myPhotos: await myPhotosOn(), offerVideos: await offerVideosOn(), maintenance: await maintenanceNow(), notices: await noticesNow(), servedStates: await servedStatesNow(),
+    freeMode: await freeMode(), customersFree: await customersFree(), customerLogin: await customerLoginOn(), categoriesOff: await categoriesOff(), googleClientId: SERVICE === "admin" ? "" : await googleClientId(), mapsOn: await mapsOn(), myPhotos: await myPhotosOn(), offerVideos: await offerVideosOn(), maintenance: await maintenanceNow(), notices: await noticesNow(), servedStates: await servedStatesNow(),
     categoryPhotos: categoryPhotoUrls(await getSetting("category_photos", {})), offerPhotos: offerPhotoUrls(await getSetting("category_photos", {})), offerLists: await getSetting("offer_lists", null), night: isNight(), hours: BUSINESS_HOURS, alwaysOpen: ALWAYS_OPEN, emailCodes: !!(MAIL_FROM && mailProvider()), phoneCodes: !!phoneChannel(), phoneChannel: phoneChannel(), phoneMode: phoneMode(), whatsappLogin: waLogin(), payments: paymentsOn(), googlePlay: googlePlayOn() && await playBillingOn(), partnerAppSignup: await partnerAppSignupOn(), packs: (await loadPacks(), packGroups()),
   }), { cache: "public, max-age=5" }); // short: a maintenance switch must reach the apps quickly
 
