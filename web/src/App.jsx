@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api, isLive } from "./api/index.js";
-import { Empty, LocationHelp, PullToRefresh, QuoteStrip, Spinner } from "./components.jsx";
+import { Empty, LocationHelp, NeedLogin, PullToRefresh, QuoteStrip, Spinner } from "./components.jsx";
 import { Account, Contacts, Home, MapPage, OfferPage, CategoryPage } from "./pages/customer.jsx";
+import { ShopPage } from "./pages/post.jsx";
 import { OwnerRentals, RentalDetail, RentalForm, RentalsPage } from "./pages/rentals.jsx";
 import { CompressHelp } from "./pages/compresshelp.jsx";
 import { BusinessPage, MyItems, MyPhotos, OwnerDashboard, OwnerGate, OwnerLeads, OwnerOffers, PostOffer } from "./pages/owner.jsx";
@@ -48,6 +49,7 @@ function Page({ path, query }) {
   if (path === "/") return IS_SUPPORT_APP ? <Desk /> : IS_ADMIN_APP ? <Admin /> : IS_OWNER_APP ? <OwnerGate><OwnerDashboard /></OwnerGate> : <Home />;
   if (path === "/map") return <MapPage />;
   if ((m = match("/offer/:id", path))) return <OfferPage id={m.id} />;
+  if ((m = match("/shop/:id", path))) return <NeedLogin browse why="Log in to see this shop"><ShopPage id={m.id} /></NeedLogin>;
   if ((m = match("/c/:id", path))) return m.id === "rentals" ? <RentalsPage /> : <CategoryPage id={m.id} />;
   if (path === "/rentals") return <RentalsPage />;
   if ((m = match("/rental/:id", path))) return <RentalDetail id={m.id} />;

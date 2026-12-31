@@ -284,7 +284,7 @@ test("partner: business, verification, offers, daily limit", async () => {
   const { postsPerDay, onePhotoPost } = await import("../src/util.js");
   assert.equal(postsPerDay("food"), 10); assert.equal(postsPerDay("ads"), 10); assert.equal(postsPerDay("beauty"), 10);
   assert.equal(postsPerDay("stay"), 10); assert.equal(postsPerDay("bus"), 10);
-  assert.ok(onePhotoPost("food") && onePhotoPost("ads") && !onePhotoPost("stay"));
+  assert.ok(!onePhotoPost("food") && !onePhotoPost("ads") && !onePhotoPost("stay"), "31 Dec 2026: up to 10 photos or videos a post, every category");
   // salons are closed on Tuesday: a salon repeat offer rolls from Monday to Wednesday (not counted); others go day by day
   const { ROLL_REPEATS_SQL } = await import("../src/jobs.js");
   assert.match(ROLL_REPEATS_SQL, /category = 'beauty'/); assert.match(ROLL_REPEATS_SQL, /isodow/);
@@ -1542,17 +1542,17 @@ test("other discounts (back in place of pet care): 3 posts a day, both prices, a
   const p1 = await o.post("/api/owner/offer-photo", { card: tiny, full: tiny }); assert.equal(p1.status, 200, JSON.stringify(p1.data));
   const p2 = await o.post("/api/owner/offer-photo", { card: tiny, full: tiny }); assert.equal(p2.status, 200);
   const ph = (x) => ({ c: x.data.photo.card, f: x.data.photo.full });
-  // Dec 2026: one photo or video a post (two are refused), like every shop
+  // 31 Dec 2026: a post can hold several photos (up to 10), swiped side by side
   const two = await o.post("/api/owner/offers", { title: "Gifts sale", category: "ads", items: [{ n: "Photo frame", a: 500, p: 300, ph: ph(p1) }, { n: "Soft toy", a: 400, p: 250, ph: ph(p2) }], endsAt: ends });
-  assert.equal(two.status, 400); assert.match(two.data.error, /One photo or video a post/);
+  assert.equal(two.status, 200, JSON.stringify(two.data));
   const one_ = await o.post("/api/owner/offers", { title: "Gifts sale", category: "ads", items: [{ n: "Photo frame", a: 500, p: 300, ph: ph(p1) }, { n: "Soft toy", a: 400, p: 250 }], endsAt: ends });
   assert.equal(one_.status, 200, JSON.stringify(one_.data));
   assert.equal((await o.get("/api/owner/offers")).data.find((x) => x.id === one_.data.id).items.filter((x) => x.ph).length, 1, "the photo is kept");
-  assert.equal(one_.data.postsLeftToday, 9);
+  assert.equal(one_.data.postsLeftToday, 8, "the two-photo post and this one each use a post");
   // 10 posts a day, like every shop
   for (let i = 0; i < 2; i++) {
     const r = await o.post("/api/owner/offers", { title: `Stationery offer ${i}`, category: "ads", items: [{ n: "Notebook", a: 100, p: 60 }], endsAt: ends });
-    assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.postsLeftToday, 8 - i);
+    assert.equal(r.status, 200, JSON.stringify(r.data)); assert.equal(r.data.postsLeftToday, 7 - i);
   }
   // priced like every shop (15 and 30 days)
   const { packsFor } = await import("../src/routes/revenue.js");
@@ -1617,7 +1617,7 @@ test("edit a live offer (Dec 2026): fix photos, prices, items or the end time in
   await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "end" });
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", foodType: "veg", reason: "test done" })).status, 200);
 });
-test("photo-only items: one photo or video a post in Food, Bakery, Other discounts and other shops (Dec 2026)", async () => {
+test("photo-only items: up to 10 photos or videos a post in Food, Bakery, Other discounts and other shops (31 Dec 2026)", async () => {
   const a = client("admin"); await a.login("admin@test.lastpick.in");
   const o = client("partner"); await o.login("owner@test.lastpick.in");
   const me = (await o.get("/api/me")).data;
@@ -1633,12 +1633,12 @@ test("photo-only items: one photo or video a post in Food, Bakery, Other discoun
   const [ph1, ph2, ph3] = [await up(), await up(), await up()];
   const priced = { n: "Plum cake", a: 500, p: 300 };
   const post = (items) => o.post("/api/owner/offers", { title: "Evening bakery offer", category: "bakery", items, endsAt: ends });
-  // since 20 Dec 2026 an offer can be up to 6 photos (prices written on them): 7 is too many
-  const seven = await post([priced, ...[ph1, ph2, ph3, ph1, ph2, ph3].map((ph, i) => ({ n: `Photo ${i + 1}`, po: true, ph }))]);
-  assert.equal(seven.status, 400); assert.match(seven.data.error, /up to 6 items/);
+  // 31 Dec 2026: a post is up to 10 photos or videos: 11 items are too many
+  const eleven = await post([priced, ...[ph1, ph2, ph3, ph1, ph2, ph3, ph1, ph2, ph3, ph1].map((ph, i) => ({ n: `Photo ${i + 1}`, po: true, ph }))]);
+  assert.equal(eleven.status, 400); assert.match(eleven.data.error, /up to 10 items/);
   // photo-only items alone are fine too (no prices: 0 and 0, no % in the title)
   const twoPhotos = await post([{ n: "Cream bun", po: true, ph: ph1 }, { n: "Veg puff", po: true, ph: ph2 }]);
-  assert.equal(twoPhotos.status, 400); assert.match(twoPhotos.data.error, /One photo or video a post/);
+  assert.equal(twoPhotos.status, 200, "two photos in one post: " + JSON.stringify(twoPhotos.data));
   const allPhoto = await post([{ n: "Cream bun", po: true, ph: ph1 }]);
   assert.equal(allPhoto.status, 200, JSON.stringify(allPhoto.data));
   const ap = (await o.get("/api/owner/offers")).data.find((x) => x.id === allPhoto.data.id);
@@ -1652,13 +1652,13 @@ test("photo-only items: one photo or video a post in Food, Bakery, Other discoun
   const bun = mine.items.find((x) => x.n === "Cream bun");
   assert.equal(bun.po, true); assert.equal(bun.a, undefined, "a photo-only item has no prices");
   assert.equal(mine.origPrice, 500); assert.equal(mine.price, 300, "the offer's prices come from the priced items");
-  // Other discounts works the same way (one photo a post)
+  // Other discounts works the same way (several photos in one post)
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "ads", reason: "test: photo-only in ads" })).status, 200);
   await o.post("/api/auth/login", { email: "owner@test.lastpick.in", password: PASSWORD }).then((r) => { o.token = r.data.token; });
   const ads = await o.post("/api/owner/offers", { title: "Mobile covers offer", category: "ads", items: [{ n: "Mobile cover", a: 300, p: 200 }, { n: "Screen guard", po: true, ph: ph3 }], endsAt: ends });
   assert.equal(ads.status, 200, JSON.stringify(ads.data));
   const ads3 = await o.post("/api/owner/offers", { title: "Mobile covers offer", category: "ads", items: [{ n: "Mobile cover", a: 300, p: 200 }, { n: "Screen guard", po: true, ph: ph1 }, { n: "Charger", po: true, ph: ph2 }, { n: "Earphones", po: true, ph: ph3 }], endsAt: ends });
-  assert.equal(ads3.status, 400); assert.match(ads3.data.error, /One photo or video a post/); // 3 photos in one post are refused
+  assert.equal(ads3.status, 200, "31 Dec 2026: several photos in one post: " + JSON.stringify(ads3.data));
 
   await a.post(`/api/admin/businesses/${me.id}/plan`, { action: "end" });
   assert.equal((await a.post(`/api/admin/businesses/${me.id}/category`, { category: "food", foodType: "veg", reason: "test done" })).status, 200);
@@ -2359,6 +2359,14 @@ test("30 Dec 2026: offers with no end time, 'still on', 59 districts, customer s
       items: [{ n: "Video 1", po: true, vd: { k: "up", u: vs.data.ref, s: 40 }, ph: (await a.post(`/api/admin/shops/${rich.data.id}/offer-photo`, { card: tiny, full: tiny })).data.photo }] });
     assert.equal(vo.status, 200, JSON.stringify(vo.data));
     await a.post("/api/admin/settings", { offerVideos: false });
+    // the shop's page (Instagram-style): details and every live post
+    const vw = client("customer"); await vw.login("viewer@test.lastpick.in");
+    const sp = await vw.get(`/api/shops/${rich.data.id}`);
+    assert.equal(sp.status, 200, JSON.stringify(sp.data));
+    assert.equal(sp.data.shop.name, "Raju Tiffin Centre"); assert.ok(sp.data.shop.hours.allDay);
+    assert.ok(sp.data.posts.length >= 11 && sp.data.posts.some((o) => o.items.some((x) => x.vd)), "posts, with the video one");
+    assert.equal(sp.data.counts.videos, 1);
+    assert.equal((await vw.get("/api/shops/00000000-0000-0000-0000-000000000000")).status, 404);
     // Travel and Hotels post photos (and videos) like every shop, with a timer or no end time (31 Dec 2026)
     const tr = await a.post("/api/admin/shops", { name: "Sri Sai Travels", category: "bus", phone: "9876501239", city: "Nandyal", pincode: "518501" });
     const trp = (await a.post(`/api/admin/shops/${tr.data.id}/offer-photo`, { card: tiny, full: tiny })).data.photo;

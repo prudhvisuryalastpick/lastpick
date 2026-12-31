@@ -54,10 +54,11 @@ export const MAX_CATEGORIES = 3;
 export const POSTS_PER_DAY = 3;
 // Bus ticket agencies and hotels: 3 posts a day (4 AM – 11 PM), up to 6 routes / rooms each, own prices
 // (keep in sync with server util.js / revenue.js)
-export const BUS_POSTS_PER_DAY = 3, BUS_MAX_ROUTES = 6, STAY_MAX_ITEMS = 6, MAX_ITEMS = 6; // items an offer: 6 in every category (Pet care 3)
+export const BUS_POSTS_PER_DAY = 3, BUS_MAX_ROUTES = 6, STAY_MAX_ITEMS = 10, MAX_ITEMS = 10; // items an offer: 6 in every category (Pet care 3)
 // Photo-only items (same as the server): up to 2 photos an offer with no prices, in every category that takes photos
-export const PHOTO_ONLY_MAX = 6; // 20 Dec 2026: an offer is up to 6 photos, prices written on the photos
-export const PETS_MAX_ITEMS = 3; // Pet care: up to 3 items an offer (one photo each)
+// 31 Dec 2026 (Instagram-style posts): up to 10 photos or videos a post, swiped side by side (same on the server)
+export const PHOTO_ONLY_MAX = 10;
+export const PETS_MAX_ITEMS = 10; // Pet care: up to 3 items an offer (one photo each)
 export const BUS_PACKS = [{ days: 15, price: 299 }, { days: 30, price: 499 }]; // bus tickets and rooms (hotels): same as shops
 export const ADS_PACKS = [{ days: 5, price: 149 }, { days: 15, price: 349 }, { days: 30, price: 599 }]; // old Local ads packs (not sold since Dec 2026)
 // Rooms (hotels) and bus tickets: their own prices; 3 posts a day like everyone. Keep in sync with the server.
@@ -69,7 +70,7 @@ export const SHOP_POSTS_PER_DAY = 10;
 // Dec 2026: My photos (saved photo library) and offer videos wait for their server part; switch on when it's live
 // My photos and offer videos: now admin switches (Admin → Settings), read from /api/config (useApp: myPhotosOn, videosOn)
 export const postsPerDayFor = (category) => (["stay", "bus"].includes(category) ? POSTS_PER_DAY : SHOP_POSTS_PER_DAY);
-export const onePhotoPost = (category) => category !== "stay";
+export const onePhotoPost = () => false; // 31 Dec 2026: up to 10 photos or videos in one post
 export const ADS_POSTS_PER_DAY = SHOP_POSTS_PER_DAY; // other discounts: like every shop
 // LastPick runs only in these states for now (Dec 2026). Telangana pincodes start 50, Andhra Pradesh 51–53.
 export const SERVED_STATES = ["Andhra Pradesh", "Telangana"];
@@ -100,7 +101,7 @@ export const PLANS = {
     options: [{ months: 1, price: 499 }],
     // partners can buy any pack, any number of times (keep in sync with PAY_PACKS in server/src/routes/revenue.js)
     packs: [{ days: 15, price: 299 }, { days: 30, price: 499 }], // Dec 2026: no 5-day pack
-    perks: ["Post up to 10 offers a day in your category, one photo or video each", "See how many customers saw your offer and are interested", "Shown to customers within 30 km", "Views, leads and reviews for every offer"],
+    perks: ["Post up to 10 offers a day in your category, each with up to 10 photos or videos", "See how many customers saw your offer and are interested", "Shown to customers within 30 km", "Views, leads and reviews for every offer"],
   },
 };
 // Boosted offers: a partner pays to feature one offer at the top of customers' home screens. Rupees by hours.

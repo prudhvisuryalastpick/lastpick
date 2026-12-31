@@ -12,6 +12,7 @@ import { INDIAN_STATES, SERVED_STATES, servedPincode, onePhotoPost, postsPerDayF
 import { RatingBadge } from "./reviews.jsx";
 import { Icon } from "../lib/icons.jsx";
 import { makeOfferPhoto, sizeText } from "../lib/image.js";
+import { useCoverChoice } from "./cover.jsx";
 import { ago, allPhoto, clockIST, day, daysLeft, errText, itemsSummary, multiItem, hoursText, istDayStart, prettyPhone, rupee, telLink, timeLeft, typePhone, validPhone, waLink } from "../lib/format.js";
 import { navigate, useApp, useNow } from "../state.jsx";
 import { validPincode } from "../lib/geo.js";
@@ -509,8 +510,8 @@ export const photoCat = offerPhotoAllowed;
 const TITLE_MAX = 60, ITEM_MAX = 40;
 const Counter = ({ n, max }) => <div className={"small " + (n >= max ? "" : "muted")} style={{ textAlign: "right", marginTop: 2, color: n >= max ? "var(--warn)" : undefined }}>{n}/{max}{n >= max ? " · that's the limit" : ""}</div>;
 export const maxItemsFor = (cat) => (cat === "pets" ? PETS_MAX_ITEMS : MAX_ITEMS); // 6 items an offer (hotels 6 rooms, Pet care 3)
-export const photosMaxFor = (cat) => (cat === "pets" ? 3 : OFFER_PHOTOS_MAX); // a photo for each item, up to 6 (Other discounts too); Pet care 3
-export const OFFER_PHOTOS_MAX = 6;
+export const photosMaxFor = () => OFFER_PHOTOS_MAX; // a photo for each item, up to 6 (Other discounts too); Pet care 3
+export const OFFER_PHOTOS_MAX = 10; // 31 Dec 2026
 
 // One optional photo per offer. The phone shrinks it first (a 4 MB photo becomes about 60 KB), then uploads the two
 // small pictures; the form keeps their references. Kept 7 days after the offer ends, so "Post again" reuses it.
@@ -1598,6 +1599,7 @@ function MyPhotosInner() {
 // In the post form: "🎬 Add video". Upload from the phone (up to 15 seconds, made small on the phone first) or paste
 // a YouTube / Instagram link (plays inside LastPick, nothing stored). Each video takes one of the offer's 6 places.
 function VideoAdd({ onAdd }) {
+  const [coverUi, askCover] = useCoverChoice(); // 31 Dec 2026: pick the video's cover
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState("phone");
   const [link, setLink] = useState("");
@@ -1617,8 +1619,10 @@ function VideoAdd({ onAdd }) {
     try {
       const v = await shrinkVideo(file, { signal: ac.signal, onProgress: (p) => !ac.signal.aborted && setStep({ what: "Making your video small…", pct: Math.round(p * 100) }) });
       if (ac.signal.aborted) return;
+      setStep({ what: "Choose the cover…", pct: 100 });
+      const cover = await askCover(v.blob, v.poster);
       setStep({ what: `Uploading · ${sizeText(v.original)} → ${sizeText(v.saved)}`, pct: 100 });
-      const ph = await posterPhoto(v.poster);
+      const ph = await posterPhoto(cover);
       const up = await api.uploadOfferVideo(v.blob);
       if (ac.signal.aborted) return;
       onAdd({ ph, vd: { k: "up", u: up.ref, url: up.url, s: v.seconds } });
@@ -1636,6 +1640,7 @@ function VideoAdd({ onAdd }) {
   };
   return (
     <>
+      {coverUi}
       <button type="button" className="pg-tool" onClick={() => { setErr(""); setOpen(true); }}><span className="pt-ic vid"><Icon d="play" size={20} stroke={2.2} /></span><span><b>Add video</b><small>15 sec · phone or link</small></span></button>
       {open && (
         <Sheet onClose={() => { cancel(); setOpen(false); }}>

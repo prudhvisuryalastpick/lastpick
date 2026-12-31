@@ -483,6 +483,12 @@ export const api = {
   },
   async ownerStillOn(id) { const db = load(); const o = db.offers.find((x) => x.id === id); if (o) { o.endsAt = Date.now() + 37 * 86400000; o.askStillOn = false; } save(db); },
   async adminShops() { return []; },
+  async shop(id) {
+    const db = load(), now = Date.now(), b = db.businesses.find((x) => x.id === id);
+    if (!b) throw new Error("Shop not found");
+    const posts = db.offers.filter((o) => o.businessId === id && listedNow(o, now)).map((o) => withBiz(db, upFlag(o)));
+    return { shop: { id: b.id, name: b.name, category: b.category, address: b.address || "", area: b.area || "", city: b.city, lat: b.lat, lng: b.lng }, posts, counts: { posts: posts.length, photos: 0, videos: 0 } };
+  },
   async googleSignIn() { throw new Error("Google sign-in works on the live app only"); },
   async hydAreas() { return { zones: HYD_ZONES, districts: HYD_DISTRICTS, total: 0, areas: HYD_AREAS.map((a) => ({ ...a, liveOffers: 0 })) }; },
   async adminSetHydArea() { return { ok: true }; },

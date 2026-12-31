@@ -10,6 +10,7 @@ import { errText, prettyPhone } from "../lib/format.js";
 import { offerPhotoAllowed } from "./owner.jsx";
 import { makeOfferPhoto } from "../lib/image.js";
 import { shrinkVideo } from "../lib/video.js";
+import { useCoverChoice } from "./cover.jsx";
 
 const STATES = ["Andhra Pradesh", "Telangana"];
 const districtName = (k) => (k === GREATER_HYD ? "Greater Hyderabad" : DISTRICTS.find((d) => d.key === k)?.name || "No district");
@@ -213,7 +214,7 @@ function ShopOffers({ shop, toast, onClose }) {
         <div key={o.id} className="gap" style={{ alignItems: "center", padding: "8px 0", borderBottom: "1px solid var(--line, #eee)" }}>
           {o.photoUrl ? <img src={o.photoUrl} alt="" style={{ width: 48, height: 48, objectFit: "cover", borderRadius: 8 }} /> : <span style={{ width: 48 }} />}
           <div style={{ flex: 1 }}><b>{o.title}</b>{o.video && " 🎬"}<div className="muted small">{o.live ? (o.alwaysOn ? "Live · no end time" : `Live · ends ${clock(o.endsAt)}`) : "Ended"}</div></div>
-          {o.live && <button type="button" className="btn ghost sm" onClick={() => end(o)}>End offer</button>}
+          {o.live && <button type="button" className="btn ghost sm" onClick={() => end(o)}>Delete post</button>}
         </div>))}
     </Sheet>
   );
@@ -243,6 +244,7 @@ function PostForShop({ shop, toast, onClose, onDone }) {
   const [err, setErr] = useState("");
   const pick = useRef(null);
   const queue = useRef(Promise.resolve()); // videos are made small one at a time (each plays through once)
+  const [coverUi, askCover] = useCoverChoice(); // 31 Dec 2026: pick each video's cover
   const ends = endChoices();
   const setItem = (i, k, x) => setItems((l) => l.map((r, j) => (j === i ? { ...r, [k]: x } : r)));
   const priced = items.filter((x) => x.n.trim() || x.a || x.p).map((x) => ({ n: x.n.trim(), a: Number(x.a), p: Number(x.p) }));
@@ -265,8 +267,10 @@ function PostForShop({ shop, toast, onClose, onDone }) {
         try {
           patch(id, { note: "Making it small… 0%" });
           const v = await shrinkVideo(file, { maxSec: TEAM_VIDEO_SECONDS, onProgress: (p) => patch(id, { note: `Making it small… ${Math.round(p * 100)}%` }) });
+          patch(id, { note: "Choose the cover…" });
+          const cover = await askCover(v.blob, v.poster);
           patch(id, { note: "Uploading…" });
-          const poster = await uploadPhoto(new File([v.poster], "poster.jpg", { type: "image/jpeg" }));
+          const poster = await uploadPhoto(new File([cover], "poster.jpg", { type: "image/jpeg" }));
           const up = await api.adminShopVideo(shop.id, v.blob);
           patch(id, { ph: poster.ph, preview: poster.preview, vd: { k: "up", u: up.ref, s: v.seconds }, status: "ready", note: `${v.seconds} s` });
         } catch (e) { patch(id, { status: "failed", note: e?.message || "Couldn't add this video" }); }
@@ -279,21 +283,23 @@ function PostForShop({ shop, toast, onClose, onDone }) {
   const post = async () => {
     setBusy(true); setErr("");
     const base = { title: title.trim().length >= 3 ? title.trim() : "Today's offer", category: shop.category, ...(shop.category === "food" ? { foodType: food } : {}), ...(end === "none" ? { alwaysOn: true } : { endsAt: Number(end) }), rulesAccepted: true };
-    const posts = ready.length ? ready.map((m, i) => ({ ...base, items: [{ n: `${m.kind === "video" ? "Video" : "Photo"} ${i + 1}`, po: true, ph: m.ph, ...(m.vd ? { vd: m.vd } : {}) }] })) : [{ ...base, items: priced }];
+    // 31 Dec 2026: everything picked together is ONE post (swiped side by side), like Instagram
+    const posts = [{ ...base, items: ready.length ? ready.map((m, i) => ({ n: `${m.kind === "video" ? "Video" : "Photo"} ${i + 1}`, po: true, ph: m.ph, ...(m.vd ? { vd: m.vd } : {}) })) : priced }];
     let done = 0;
     try {
       for (const o of posts) { setProgress(`Posting ${done + 1} of ${posts.length}…`); await api.adminShopOffer(shop.id, o); done++; }
-      toast(`${done} offer${done === 1 ? " is" : "s are"} live for ${shop.name}`); onDone();
+      toast(`Post is live for ${shop.name}`); onDone();
     } catch (e) { setErr(`${done ? `${done} posted. ` : ""}${errText(e)}`); if (done) setMedia((l) => l.filter((m) => !ready.slice(0, done).includes(m))); }
     setProgress(""); setBusy(false);
   };
   return (
     <Sheet onClose={onClose}>
-      <h2 className="title" style={{ fontSize: 19 }}>Post offers for {shop.name}</h2>
+      {coverUi}
+      <h2 className="title" style={{ fontSize: 19 }}>Post for {shop.name}</h2>
       <div className="muted small" style={{ marginBottom: 10 }}>{categoryOf(shop.category)?.label} · {shop.city} · {districtName(shop.district)}</div>
       <div className="fld"><label>Offer title (optional)</label><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Tiffin combo ₹49" /><span className="hint">Left empty: "Today's offer". Prices can be on the photos.</span></div>
       {shop.category === "food" && <div className="chips" style={{ marginBottom: 10 }}>{[["veg", "🟢 Veg"], ["nonveg", "🔴 Non-veg"]].map(([k, l]) => <button key={k} type="button" className={"chip " + (food === k ? "on" : "")} onClick={() => setFood(k)}>{l}</button>)}</div>}
-      {photos && <div className="fld"><label>Photos and videos ({media.length}/{MEDIA_MAX}): each becomes its own offer</label>
+      {photos && <div className="fld"><label>Photos and videos ({media.length}/{MEDIA_MAX}): one post, swiped side by side</label>
         <div className="mediagrid">
           {media.map((m, i) => (
             <div key={m.id} className={"mtile " + m.status}>
@@ -325,7 +331,7 @@ function PostForShop({ shop, toast, onClose, onDone }) {
       {err && <div className="error" role="alert">{err}</div>}
       <div className="gap" style={{ marginTop: 12 }}><button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn main" disabled={busy || working || (media.length ? false : title.trim().length < 3) || (media.length ? !ready.length : priced.length === 0)} onClick={post}>
-          {busy ? progress || "Posting…" : working ? "Getting photos and videos ready…" : ready.length > 1 ? `🚀 Make ${ready.length} offers live` : "🚀 Make offer live"}</button></div>
+          {busy ? progress || "Posting…" : working ? "Getting photos and videos ready…" : ready.length > 1 ? `🚀 Post ${ready.length} photos & videos` : "🚀 Make offer live"}</button></div>
     </Sheet>
   );
 }

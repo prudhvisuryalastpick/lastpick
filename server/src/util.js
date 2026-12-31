@@ -14,17 +14,18 @@ export const DAY = 86400000;
 export const TRIAL_DAYS = 0;
 export const POSTS_PER_DAY = 3;
 // Every category (Dec 2026): 3 posts a day between 4 AM and 11 PM. Bus tickets and hotels: up to 6 routes / items an offer.
-export const BUS_POSTS_PER_DAY = 3, BUS_MAX_ROUTES = 6, STAY_MAX_ITEMS = 6, PETS_MAX_ITEMS = 3, MAX_ITEMS = 6; // items an offer: 6 (Pet care 3)
+export const BUS_POSTS_PER_DAY = 3, BUS_MAX_ROUTES = 6, STAY_MAX_ITEMS = 10, PETS_MAX_ITEMS = 10, MAX_ITEMS = 10; // items an offer: 6 (Pet care 3)
 // Photo-only items: in every category that takes photos, up to 2 of an offer's items may be just a photo (a menu card,
 // price list or product photo) with no prices; an offer can be only photos.
-export const PHOTO_ONLY_MAX = 6; // 20 Dec 2026: an offer is up to 6 photos, prices written on the photos
+// 31 Dec 2026 (Instagram-style posts): a post is up to 10 photos or videos, swiped side by side; prices on the photos
+export const PHOTO_ONLY_MAX = 10;
 // Dec 2026: hotels and travel keep 3 posts a day (POSTS_PER_DAY); every other category posts 10 a day, 1 photo or video each
 export const SHOP_POSTS_PER_DAY = 10;
 export const ADS_POSTS_PER_DAY = SHOP_POSTS_PER_DAY; // Other discounts: like every shop
 // 31 Dec 2026: every category 10 posts a day (Travel and Hotels too); posts reset at 12 midnight India time
 export const postsPerDay = () => SHOP_POSTS_PER_DAY;
 // one photo or video a post, except hotels (rooms keep up to 6)
-export const onePhotoPost = (category) => category !== "stay";
+export const onePhotoPost = () => false; // 31 Dec 2026: every post can hold up to 10 photos or videos
 // Every offer must be completed within 24 hours: LastPick is only for same-day offers and discounts.
 export const MAX_OFFER_MS = DAY;
 export const CONSENT_VERSION = "2026-12-18";

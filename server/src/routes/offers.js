@@ -118,6 +118,24 @@ const needViewer = async (ctx) => { if (!ctx.user && (await customerLoginOn())) 
 export function offerViewRoutes(r) {
   // logged in only (customers, partners and staff), unless customer sign-in is switched off
   r.get("/api/offers/:id", async (ctx) => { await needViewer(ctx); return offerFor(ctx, ctx.params.id); });
+  // A shop's page (31 Dec 2026, Instagram-style): its details and every live post, newest first. Same viewer rules as
+  // the offer page; a category switched off in Admin shows no posts.
+  r.get("/api/shops/:id", async (ctx) => {
+    await needViewer(ctx);
+    const id = needUuid(ctx.params.id, "shop");
+    const b = await rone(`SELECT b.id, b.name, b.category, b.address, b.area, b.city, b.pincode, b.lat, b.lng, b.instagram, b.youtube, b.hours, b.maps_url,
+                                 b.rating_avg::float8 AS rating_avg, b.rating_count, b.hide_phone FROM businesses b WHERE b.id = $1 AND b.status = 'verified'`, [id]);
+    if (!b) throw notFound("Shop not found");
+    const off = await categoriesOff();
+    const posts = off.includes(b.category) ? [] : notEnded(await feed("o.owner_id = $1", [id], `shop:${id}`)).sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0));
+    return {
+      shop: { id: b.id, name: b.name, category: b.category, address: b.address || "", area: b.area || "", city: b.city, pincode: b.pincode, lat: b.lat, lng: b.lng,
+        instagram: b.instagram || "", youtube: b.youtube || "", phoneHidden: b.hide_phone === true, ...(b.hours ? { hours: b.hours } : {}), ...(b.maps_url ? { mapsUrl: b.maps_url } : {}),
+        rating: b.rating_count ? { avg: Number(b.rating_avg), count: b.rating_count } : null },
+      posts,
+      counts: { posts: posts.length, photos: posts.reduce((n, o) => n + (o.items || []).filter((x) => x.img && !x.vd).length, 0), videos: posts.reduce((n, o) => n + (o.items || []).filter((x) => x.vd).length, 0) },
+    };
+  });
   // the offer's full-size photo (the lists use the small card picture); same rules as the offer page
   r.get("/api/offers/:id/photo", async (ctx) => {
     await needViewer(ctx);

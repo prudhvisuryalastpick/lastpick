@@ -34,9 +34,9 @@ export function servedPlace(state, pincode, states = SERVED_STATES) {
 // item photos: one photo per item, up to 6 an offer (Other discounts: one photo an offer); not for bus tickets or rentals
 // Dec 2026: every category can add item photos except bus tickets (rentals have their own photos and video)
 const OFFER_PHOTO_CATEGORIES = (cat) => cat !== "rentals"; // Travel posts photos and videos too (31 Dec 2026)
-const OFFER_PHOTOS_MAX = 6;
-export const PETS_PHOTOS_MAX = 3;
-export const ADS_PHOTOS_MAX = 6; // Other discounts: a photo for each item, up to 6 (as before 9 Dec; the 11 Dec "one photo" rule is undone)
+const OFFER_PHOTOS_MAX = 10; // 31 Dec 2026: up to 10 photos or videos a post
+export const PETS_PHOTOS_MAX = 10;
+export const ADS_PHOTOS_MAX = 10; // Other discounts: a photo for each item, up to 6 (as before 9 Dec; the 11 Dec "one photo" rule is undone)
 const OFFER_PHOTO_MAX = { card: 60000, full: 170000 }; // data URL length: about 45 KB and 125 KB
 
 // sale line types for shops (fashion, appliances). fixed = the discount the type itself means.

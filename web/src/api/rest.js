@@ -342,6 +342,7 @@ export const api = {
   },
 
   // ---------- number exchange (customer server) ----------
+  async shop(id) { return get(`/api/shops/${enc(id)}`); }, // a shop's page: details + every live post (31 Dec 2026)
   async revealContact(offerId) { return post(`/api/offers/${enc(offerId)}/reveal`); },
   async logContact(offerId, how) { try { await post(`/api/offers/${enc(offerId)}/log`, { how }); } catch { /* not critical */ } },
   async shareNumber(offerId) { await post(`/api/offers/${enc(offerId)}/share`); },

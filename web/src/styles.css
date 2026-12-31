@@ -2038,3 +2038,63 @@ input.op.bad { border-color: #C0392B !important; background: #FDECEC !important;
 .mtile .mmove { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,.55); color: #fff; font-size: 12px; }
 .mtile .mmove button { background: none; border: 0; color: #fff; font-size: 18px; padding: 0 10px; cursor: pointer; }
 .mtile .mmove button:disabled { opacity: .3; }
+
+/* Instagram-style posts and shop page (31 Dec 2026) */
+.pic { flex: none; }
+.postfeed { display: flex; flex-direction: column; gap: 10px; padding: 0 0 18px; }
+.post { background: #fff; border-radius: 18px; margin: 0 12px; overflow: hidden; box-shadow: 0 1px 6px rgba(0,0,0,.06); }
+.post .phead { background: none; display: flex; align-items: center; gap: 10px; padding: 10px 12px; color: inherit; text-decoration: none; }
+.pav { width: 38px; height: 38px; border-radius: 50%; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; flex: none; }
+.pav.big { width: 76px; height: 76px; font-size: 30px; }
+.pwho { display: flex; flex-direction: column; min-width: 0; }
+.pwho b { font-size: 14.5px; }
+.pwho small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pok { color: #137333; font-weight: 700; } .pno { color: #B3261E; font-weight: 700; }
+.pmedia { position: relative; background: #F2F4F3; }
+.ptrack { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.ptrack::-webkit-scrollbar { display: none; }
+.pslide { flex: 0 0 100%; aspect-ratio: 1 / 1; scroll-snap-align: center; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden; color: inherit; text-decoration: none; }
+.pslide img, .pslide video { width: 100%; height: 100%; object-fit: cover; background: #000; }
+.pslide.price { flex-direction: column; gap: 10px; padding: 24px; }
+.pslide .pl { display: flex; justify-content: space-between; gap: 12px; width: 100%; max-width: 300px; font-size: 15px; background: rgba(255,255,255,.75); padding: 8px 12px; border-radius: 12px; }
+.pslide .pl s, .pprice s { opacity: .6; font-weight: 600; }
+.pprice { position: absolute; left: 10px; bottom: 10px; background: rgba(255,255,255,.92); padding: 4px 10px; border-radius: 10px; font-weight: 800; }
+.pplay { position: absolute; width: 58px; height: 58px; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; display: flex; align-items: center; justify-content: center; }
+.pcount { position: absolute; top: 10px; right: 10px; background: rgba(0,0,0,.62); color: #fff; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
+.pdots { display: flex; justify-content: center; gap: 5px; padding: 8px 0 0; }
+.pdots i { width: 6px; height: 6px; border-radius: 50%; background: #C9D3D1; }
+.pdots i.on { background: var(--brand); }
+.pacts { display: flex; gap: 8px; padding: 10px 12px 4px; }
+.pacts > * { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; border: 1.5px solid var(--line, #E3E8E7); background: #fff; border-radius: 12px; padding: 9px 0; font: inherit; font-weight: 700; font-size: 13.5px; color: var(--ink); cursor: pointer; text-decoration: none; }
+.pacts .call { background: var(--brand); border-color: var(--brand); color: #fff; }
+.pacts .dir .pic { color: #1A73E8; }
+.pcap { display: block; padding: 6px 12px 14px; font-size: 14px; line-height: 1.45; color: inherit; text-decoration: none; }
+.pwhen { display: block; margin-top: 5px; font-size: 12.5px; }
+.pwhen .every { color: #137333; background: #E7F6EF; font-weight: 700; border-radius: 999px; padding: 3px 9px; }
+.pwhen .timed { color: #9A3412; background: #FFEDD5; font-weight: 700; border-radius: 999px; padding: 3px 9px; }
+.shoppage { padding-bottom: 20px; }
+.phead2 { display: flex; align-items: center; gap: 10px; padding: 12px 14px 4px; font-size: 17px; }
+.shoptop { display: flex; align-items: center; gap: 16px; padding: 10px 16px 0; }
+.sstats { display: flex; gap: 20px; margin-left: auto; text-align: center; font-size: 12px; color: var(--muted); }
+.sstats b { display: block; font-size: 18px; color: var(--ink); }
+.sname { font-size: 18px; margin: 10px 16px 2px; }
+.sline { font-size: 13px; color: var(--muted); margin: 3px 16px; display: flex; align-items: center; gap: 4px; }
+.slinks { display: flex; gap: 6px; margin: 12px 16px 10px; }
+.slinks .lk { flex: 1; display: flex; align-items: center; justify-content: center; gap: 5px; font: inherit; font-size: 12.5px; font-weight: 700; padding: 9px 4px; border-radius: 12px; color: #fff; border: 0; text-decoration: none; cursor: pointer; }
+.slinks .call { background: var(--brand); } .slinks .dir { background: #4A5568; }
+.slinks .ig { background: linear-gradient(90deg,#F58529,#DD2A7B,#8134AF); } .slinks .yt { background: #E62117; }
+.sgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+.scell { position: relative; aspect-ratio: 1 / 1; border: 0; padding: 0; background: #EEE; cursor: pointer; overflow: hidden; }
+.scell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scprice { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+.smark { position: absolute; top: 6px; right: 6px; color: #fff; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+.postsheet { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 60; display: flex; align-items: center; justify-content: center; padding: 12px; }
+.postsheet-in { position: relative; width: 100%; max-width: 480px; max-height: 92vh; overflow-y: auto; padding-top: 42px; }
+.postsheet-in .post { margin: 0; }
+.psclose { position: absolute; top: 0; right: 0; z-index: 2; width: 32px; height: 32px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; }
+.cover-big { border-radius: 14px; overflow: hidden; background: #000; aspect-ratio: 1/1; }
+.cover-big img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.cover-row { display: flex; gap: 6px; margin-top: 10px; overflow-x: auto; }
+.cover-f { flex: 0 0 56px; height: 56px; padding: 0; border: 3px solid transparent; border-radius: 10px; overflow: hidden; background: #000; cursor: pointer; }
+.cover-f.on { border-color: var(--brand); }
+.cover-f img { width: 100%; height: 100%; object-fit: cover; display: block; }

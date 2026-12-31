@@ -14,6 +14,7 @@ import { placeLabel } from "../lib/address.js";
 import { saleTypeOf } from "../lib/offerlists.js";
 import { NoticeBell } from "./notices.jsx";
 import { DISTRICTS } from "../lib/districts.js";
+import { PostCard } from "./post.jsx";
 import { GREATER_HYD, HYD_AREAS } from "../lib/hydareas.js";
 
 // Offers load when the page opens, when the customer taps Refresh or pulls the page down, and when the app comes
@@ -310,7 +311,7 @@ function CategoryList({ id }) {
   const { location, config, area } = useApp();
   const hours = config?.hours || { open: 4, close: 23 };
   const whereText = area.mode === "district" ? `in ${areaLabel(area)}` : "near you";
-  const [sort, setSort] = useState("ending");
+  const [sort, setSort] = useState("new"); // newest first, like Instagram (31 Dec 2026)
   const [from, setFrom] = useState(""), [to, setTo] = useState(""); // bus tickets: From → To search
   const now = useNow(30000);
   const st = catStyle(id);
@@ -318,7 +319,7 @@ function CategoryList({ id }) {
   const list = useMemo(() => (offers || []).filter((o) => o.endsAt > now && o.category === id)
     .filter((o) => id !== "bus" || (!from.trim() && !to.trim()) || (o.items || []).some((it) => it.d > now && starts(it.f, from) && starts(it.t, to)))
     .map((o) => ({ o, km: distanceKm(location, o.business) }))
-    .sort((a, b) => (b.o.featured ? 1 : 0) - (a.o.featured ? 1 : 0) || (sort === "near" ? (a.km ?? 1e9) - (b.km ?? 1e9) : sort === "off" ? discount(b.o) - discount(a.o) : a.o.endsAt - b.o.endsAt))
+    .sort((a, b) => (b.o.featured ? 1 : 0) - (a.o.featured ? 1 : 0) || (sort === "near" ? (a.km ?? 1e9) - (b.km ?? 1e9) : sort === "off" ? discount(b.o) - discount(a.o) : sort === "new" ? (b.o.createdAt || 0) - (a.o.createdAt || 0) : a.o.endsAt - b.o.endsAt))
     .map((x) => x.o), [offers, id, sort, location, now, from, to]);
   return (
     <>
@@ -330,12 +331,12 @@ function CategoryList({ id }) {
         <input value={to} onChange={(e) => setTo(e.target.value)} placeholder="To (e.g. Vijayawada)" aria-label="To" />
       </div>}
       <div className="chips" style={{ padding: "4px 14px 10px" }}>
-        {[["ending", "Ending soon"], ["near", "Nearest"], ["off", "Biggest discount"]].map(([k, l]) => <button key={k} className={"chip " + (sort === k ? "on" : "")} onClick={() => setSort(k)}>{l}</button>)}
+        {[["new", "Newest"], ["ending", "Ending soon"], ["near", "Nearest"], ["off", "Biggest discount"]].map(([k, l]) => <button key={k} className={"chip " + (sort === k ? "on" : "")} onClick={() => setSort(k)}>{l}</button>)}
       </div>
       {error && <div className="pad"><div className="error">{error}</div><TicketHint /></div>}
       {!offers && !error && !needGps && <Spinner />}
       {offers && list.length === 0 && <Empty icon={<span className="emptyic"><Icon d={st.icon} size={30} /></span>} title={config?.night ? "Shops are closed for the night" : "Nothing here right now"} action={<a className="btn ghost" href="#/">Back to all categories</a>}>{config?.night ? `New offers from ${hourText(hours.open)}. Offers that repeat every day show here with "Starts again tomorrow".` : "New deals appear through the day. Check back this evening."}</Empty>}
-      {list.map((o) => <OfferCard key={o.id} offer={o} />)}
+      <div className="postfeed">{list.map((o) => <PostCard key={o.id} offer={o} />)}</div>
     </>
   );
 }

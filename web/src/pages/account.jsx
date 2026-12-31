@@ -83,7 +83,7 @@ function PlansInner({ plan: initial }) {
         <h1 className="title">No plan needed right now</h1>
         <p className="muted">{business?.status === "verified" ? "You can post your offers. Customers within 30 km see them and contact you directly." : "Once our team verifies your business (KYC), you can post your offers."}</p>
         <ul className="freelist">
-          <li><Icon d="check" size={16} stroke={2.4} />{false ? "" : "Up to 10 posts a day, one photo or video each"}</li>
+          <li><Icon d="check" size={16} stroke={2.4} />{false ? "" : "Up to 10 posts a day, up to 10 photos or videos each"}</li>
           <li><Icon d="check" size={16} stroke={2.4} />Shown to customers within 30 km</li>
           <li><Icon d="check" size={16} stroke={2.4} />Views, leads and reviews for every offer</li>
         </ul>
