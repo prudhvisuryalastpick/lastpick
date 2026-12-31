@@ -240,6 +240,7 @@ export function Home() {
         {!isCustomer && realSession && <a className="cbanner" href="#/plans"><span className="bi"><Icon d="lock" size={20} /></span><span>{PLANS.customer.tagline} · just {PLANS.customer.perDay} ({rupee(PLANS.customer.price)} for {PLANS.customer.period}). See shops' numbers and contact them.</span></a>}
         {error && <div className="pad"><div className="error">{error}</div><TicketHint /></div>}
         <PlayCard />
+        <CustomerWhy />
         <SponsoredBanner />
         {!known && !error && !needGps && <Spinner />}
       </>}
@@ -370,6 +371,25 @@ function Featured({ offers }) {
       </div>
       {offers.length > 1 && <div className="dots" onClick={(e) => e.preventDefault()}>{offers.map((x, k) => <button key={x.id} className={k === i % offers.length ? "on" : ""} aria-label={`Banner ${k + 1}`} onClick={(e) => { e.preventDefault(); setI(k); }} />)}</div>}
     </a>
+  );
+}
+
+// 31 Dec 2026: on the customer home, after the Google Play card: two big cards and "How it works" (like the partner home)
+function CustomerWhy() {
+  const go = () => { const el = document.querySelector(".catgrid"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  return (
+    <>
+      <div className="bigbanners">
+        <button type="button" className="bigban dark" onClick={go}><span><small>DEALS NEAR YOU</small><b>Call the shop directly</b><em>Within 30 km, or pick any district</em></span><IconSticker icon="phone" bg="#FFEDD5" fg="#9A3412" size={58} rot={8} /></button>
+        <button type="button" className="bigban light" onClick={go}><span><small>NO MIDDLEMAN</small><b>Pay at the shop</b><em>You deal with the shop yourself</em></span><IconSticker icon="handshake" bg="#DCFCE7" fg="#15803D" size={58} rot={-6} /></button>
+      </div>
+      <SectionHead title="How it works" />
+      <div className="howgrid">
+        {[["1", "Sign in with Google", "One tap. No phone number needed."], ["2", "Pick a category", "Food, travel, hotels and more across Andhra Pradesh and Telangana."], ["3", "Call or visit", "Call the shop or get directions, and pay them directly."]].map(([n, t, d]) => (
+          <div key={n} className="howcard"><span className="num">{n}</span><b>{t}</b><span>{d}</span></div>))}
+      </div>
+      <ContactCard style={{ margin: "14px 16px 16px" }} />
+    </>
   );
 }
 
