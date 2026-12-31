@@ -7,7 +7,6 @@ import { useEffect, useRef, useState } from "react";
 import { pincodeCenter } from "../lib/address.js";
 import { IS_NATIVE } from "../lib/config.js";
 import { useApp } from "../state.jsx";
-import { AtShopNote } from "../components.jsx";
 
 const IOS = typeof navigator !== "undefined" && /iPhone|iPad|iPod/i.test(navigator.userAgent || "");
 const MAX_FROM_PINCODE_KM = 25; // farther than this from the typed pincode: not at the shop (or a wrong pincode)
@@ -155,7 +154,7 @@ export function ShopLocation({ pincode, value, onChange }) {
   return (
     <div className="shoploc">
       <b className="sl-h">Shop location on the map</b>
-      {!value && <AtShopNote />}
+      {/* 31 Dec 2026: the "register at your shop" note is gone (the team sets the map point) */}
       {value ? (
         <>
           <MiniMap lat={value.lat} lng={value.lng} />

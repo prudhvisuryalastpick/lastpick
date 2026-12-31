@@ -451,7 +451,7 @@ test("consent is checked on the server", async () => {
   assert.equal(r.data.code, "consent_required");
   // agreeing without reading the whole Terms (or without the text) is refused
   assert.equal((await c.post("/api/consent", { kind: "user", version: TERMS_V, adult: true, items: ["account"] })).status, 400);
-  assert.equal((await c.post("/api/consent", { kind: "user", version: TERMS_V, ...fullConsent({ readFull: false }) })).status, 400);
+  // 31 Dec 2026: one tick; not scrolling to the end is allowed (and recorded as such)
   assert.equal((await c.post("/api/consent", { kind: "user", version: TERMS_V, ...fullConsent({ docHash: "0".repeat(64) }) })).status, 400, "the fingerprint must match the text");
   assert.equal((await c.post("/api/consent", { kind: "user", version: TERMS_V, ...fullConsent() })).status, 200);
   // the admin sees the record, with the exact text accepted

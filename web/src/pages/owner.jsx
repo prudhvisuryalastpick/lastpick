@@ -1788,7 +1788,7 @@ function LockedProfile({ business, needsConsent, termsDoc, setTermsDoc, agree, s
   const phone = business.phone || profile?.phone || "";
   const agreeNow = async () => {
     setBusy(true);
-    try { await api.recordConsent("partner", { items: ["genuine-offers", "categories", "licences", "number-visible", "customer-data-use"], readFull: true, docText: termsDoc.text, docHash: termsDoc.hash }); await refresh(); toast("Thank you. Agreement saved."); } catch (e) { toast({ fail: errText(e) }); }
+    try { await api.recordConsent("partner", { items: ["genuine-offers", "categories", "licences", "number-visible", "customer-data-use"], readFull: !!termsDoc.scrolled, docText: termsDoc.text, docHash: termsDoc.hash }); await refresh(); toast("Thank you. Agreement saved."); } catch (e) { toast({ fail: errText(e) }); }
     setBusy(false);
   };
   const label = Object.fromEntries(CHANGE_OPTIONS);
@@ -1827,11 +1827,11 @@ function LockedProfile({ business, needsConsent, termsDoc, setTermsDoc, agree, s
               </div>))}
           </div>)}
         {needsConsent && <>
-          <div className="muted small" style={{ marginTop: 4 }}>Please read your updated Partner Agreement for <b>{categoryOf(business.category)?.label}</b> businesses to the end.</div>
-          <TermsBox key={business.category} title={partnerTermsTitle(business.category)} sections={partnerTermsSections(business.category)} getText={() => partnerTermsText(business.category)} read={!!termsDoc && termsDoc.category === business.category} onRead={(doc) => setTermsDoc({ ...doc, category: business.category })} />
+          <div className="muted small" style={{ marginTop: 4 }}>Our Partner Agreement was updated.</div>
+          <TermsBox key={business.category} title={partnerTermsTitle(business.category)} sections={partnerTermsSections(business.category)} getText={() => partnerTermsText(business.category)} onRead={(doc) => setTermsDoc({ ...doc, category: business.category })} />
           <label className="toggle" style={{ cursor: "pointer", justifyContent: "flex-start", alignItems: "flex-start" }}>
-            <input type="checkbox" aria-label="I agree to the business terms" disabled={!termsDoc} checked={agree && !!termsDoc} onChange={(e) => setAgree(e.target.checked)} style={{ width: 20, height: 20, flex: "none" }} />
-            <span className="small">I have read the entire {APP_NAME} Partner Agreement above, including the Terms and Conditions, and I agree to it.</span>
+            <input type="checkbox" aria-label="I agree to the business terms" checked={!!agree} onChange={(e) => setAgree(e.target.checked)} style={{ width: 20, height: 20, flex: "none" }} />
+            <span className="small">I agree to the updated {APP_NAME} Partner Agreement.</span>
           </label>
           <button type="button" className="btn dark" disabled={busy || !termsDoc || !agree} onClick={agreeNow}>{busy ? "Saving…" : "Save agreement"}</button>
         </>}
@@ -1885,7 +1885,15 @@ function BusinessForm({ first = false }) {
     phone: business?.phone || profile?.phone || "", agree: false,
   }));
   const [busy, setBusy] = useState(false);
-  const [termsDoc, setTermsDoc] = useState(null); // set once the partner has scrolled through the whole Terms
+  const [termsDoc, setTermsDoc] = useState(null); // the agreement text shown (scrolled = read to the end)
+  // 31 Dec 2026: address in parts (an older one-line address starts in the first box)
+  const [addr, setAddr] = useState({ door: business?.address || "", street: "", landmark: "" });
+  const setAddrPart = (k, v) => setAddr((x) => {
+    const n = { ...x, [k]: v };
+    const line = [n.door.trim(), n.street.trim(), n.landmark.trim() ? (/^(near|opp|opposite|beside|behind|next to|in front of)\b/i.test(n.landmark.trim()) ? n.landmark.trim() : `Near ${n.landmark.trim()}`) : ""].filter(Boolean).join(", ").slice(0, 150);
+    setF((y) => ({ ...y, address: line }));
+    return n;
+  });
   // the shop location (pincode, map point, state, city) is typed once at registration; after that only LastPick support changes it
   const placeLocked = !first && validPincode(business?.pincode || "") && business?.lat != null;
   const pinEditable = !placeLocked;
@@ -1925,8 +1933,8 @@ function BusinessForm({ first = false }) {
   if (!validPincode(f.pincode)) missing.push("your shop's 6-digit pincode");
   else if (!placeLocked && servedState && !pinMatchesState) missing.push(`a pincode in ${f.state}`);
   if (!validPhone(f.phone)) missing.push("a valid Indian contact number");
-  if (needsConsent && (!termsDoc || termsDoc.category !== f.category)) missing.push("reading your whole Partner Agreement (scroll to the end)");
-  else if (needsConsent && !f.agree) missing.push("agreement to the Terms and Conditions");
+  if (needsConsent && !f.agree) missing.push("a tick to agree to the Partner Agreement");
+  else if (needsConsent && (!termsDoc || termsDoc.category !== f.category)) missing.push("a moment while the Partner Agreement loads");
 
   const save = async () => {
     if (missing.length) return;
@@ -1936,7 +1944,7 @@ function BusinessForm({ first = false }) {
       // the category is fixed after registration (only the LastPick team can change it)
       const categories = business ? (business.categories?.length ? business.categories : [business.category]) : [f.category];
       await api.saveBusiness({ ...business, ...f, ...(spot ? { lat: spot.lat, lng: spot.lng, locationVia: spot.via, locationAccuracy: spot.accuracy ?? null } : {}), category: business ? business.category : f.category, whatsapp: false, categories, name: f.name.trim(), area: "", city, phone: f.phone.trim(), ...(first && IS_NATIVE ? { viaApp: true } : {}) });
-      if (needsConsent) await api.recordConsent("partner", { items: ["genuine-offers", "categories", "licences", "number-visible", "customer-data-use"], readFull: true, docText: termsDoc.text, docHash: termsDoc.hash });
+      if (needsConsent) await api.recordConsent("partner", { items: ["genuine-offers", "categories", "licences", "number-visible", "customer-data-use"], readFull: !!termsDoc.scrolled, docText: termsDoc.text, docHash: termsDoc.hash });
       await refresh();
       toast(first ? (noPay ? "Thank you for registering! Our team will contact you soon." : "Business created. Next: choose your plan.") : "Business details saved");
       if (!first) navigate("/owner");
@@ -1954,7 +1962,6 @@ function BusinessForm({ first = false }) {
       {!first && <div style={{ position: "relative", height: 54 }}><BackButton to="/account" /></div>}
       <div className="page-h" style={first ? undefined : { paddingTop: 0 }}><h1 className="title">{first ? "Set up your business" : "Business profile"}</h1>
         <div className="muted">{first ? "Tell customers who you are. We verify every business before its offers go live." : "Customers see these details on your offers"}</div></div>
-      {!placeLocked && <div className="banner warn" style={{ alignItems: "flex-start" }}><span aria-hidden="true">📍</span><span><b>Please register while you are at your shop.</b> We put your shop on the map using your phone's location, so customers near you see your offers.</span></div>}
       {!first && <StatusBanner />}
       <div className="form" style={{ paddingTop: 12 }}>
         <div className="fld"><label>Business name</label><input maxLength={120} value={f.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Sunrise Bakery" /></div>
@@ -1966,6 +1973,11 @@ function BusinessForm({ first = false }) {
               <span className="hint">Choose carefully: you post offers only in this category. To change it later, contact LastPick support.</span></>}</div>
         <div className="fld"><label>Contact number for customers</label><div className="pfx"><span aria-hidden="true">+91</span><input inputMode="numeric" maxLength={14} value={typePhone(f.phone, { landline: true })} onChange={(e) => set("phone", typePhone(e.target.value, { landline: true }))} placeholder="Mobile, or landline with STD code" /></div>
           <span className="hint">Shown to logged-in customers on your offers.</span></div>
+        {/* 31 Dec 2026: the address in parts, like a postal address; joined into one line for the shop page */}
+        <div className="addr-h">Shop address</div>
+        <div className="fld"><label>Shop / door no. and building</label><input maxLength={60} value={addr.door} onChange={(e) => setAddrPart("door", e.target.value)} placeholder="e.g. Shop 12, Sai Complex" /></div>
+        <div className="fld"><label>Street and area</label><input maxLength={60} value={addr.street} onChange={(e) => setAddrPart("street", e.target.value)} placeholder="e.g. Main Road, Ameerpet" /></div>
+        <div className="fld"><label>Landmark <span className="muted">(optional)</span></label><input maxLength={40} value={addr.landmark} onChange={(e) => setAddrPart("landmark", e.target.value)} placeholder="e.g. Opp. Metro station" /></div>
         {pinEditable && <div className="fld"><label>State</label>
           <select value={f.state} onChange={(e) => set("state", e.target.value)} aria-label="State">
             <option value="">Choose your state</option>
@@ -1989,15 +2001,12 @@ function BusinessForm({ first = false }) {
           <div className="fld"><label>Town / city</label><input maxLength={60} value={f.city} readOnly={placeLocked} style={placeLocked ? { background: "var(--soft)" } : undefined} onChange={(e) => set("city", e.target.value)} placeholder="Filled from pincode" />{!placeLocked && <span className="hint">Filled from the pincode. If it's wrong (for example an old district name), type your town.</span>}</div>
         </div>
         {/* 31 Dec 2026: partners don't set the map location; the LastPick team sets it in Admin (Partners → 📍 No map point) */}
-        <div className="hint" style={{ margin: "-4px 0 12px" }}>📍 Our team adds your shop's map location for Directions. Nothing to do here.</div>
-        <div className="fld"><label>Shop address</label><input maxLength={150} value={f.address} onChange={(e) => set("address", e.target.value)} placeholder="Shop number, building, street" />
-          <span className="hint">For our records. Your shop's place on the map comes from the location above.</span></div>
-        {needsConsent && <div className="muted small" style={{ marginTop: 4 }}>Please read your Partner Agreement for <b>{categoryOf(f.category)?.label}</b> businesses to the end. It changes with the category you pick.</div>}
-        {needsConsent && <TermsBox key={f.category} title={partnerTermsTitle(f.category)} sections={partnerTermsSections(f.category)} getText={() => partnerTermsText(f.category)} read={!!termsDoc && termsDoc.category === f.category} onRead={(doc) => setTermsDoc({ ...doc, category: f.category })} />}
+        <div className="muted small" style={{ margin: "-4px 0 12px" }}>📍 Our team adds your shop to the map. Nothing to do here.</div>
+        {needsConsent && <TermsBox key={f.category} title={partnerTermsTitle(f.category)} sections={partnerTermsSections(f.category)} getText={() => partnerTermsText(f.category)} onRead={(doc) => setTermsDoc({ ...doc, category: f.category })} />}
         {needsConsent && (
           <label className="toggle" style={{ cursor: "pointer", justifyContent: "flex-start", alignItems: "flex-start" }}>
-            <input type="checkbox" aria-label="I agree to the business terms" disabled={!termsDoc || termsDoc.category !== f.category} checked={f.agree && !!termsDoc && termsDoc.category === f.category} onChange={(e) => set("agree", e.target.checked)} style={{ width: 20, height: 20, flex: "none" }} />
-            <span className="small">{termsDoc && termsDoc.category === f.category ? "" : "(Read the whole agreement above first.) "}I have read the entire {APP_NAME} Partner Agreement for {categoryOf(f.category)?.label} businesses above, including the Terms and Conditions, and I agree to it. My details are true, I hold the licences my business needs, and I agree my business contact number is shown to logged-in customers.</span>
+            <input type="checkbox" aria-label="I agree to the business terms" checked={!!f.agree} onChange={(e) => set("agree", e.target.checked)} style={{ width: 20, height: 20, flex: "none" }} />
+            <span className="small">I agree to the {APP_NAME} Partner Agreement. My details are true and customers can see my shop number.</span>
           </label>
         )}
         <button className="btn main" disabled={busy || missing.length > 0} onClick={save}>{busy ? "Saving…" : first ? "Create business" : "Save details"}</button>

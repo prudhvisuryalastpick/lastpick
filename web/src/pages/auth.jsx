@@ -293,7 +293,7 @@ export function Login({ next = "/", start }) {
     if (detailsNow && IS_OWNER_APP && !photo) return setErr("Please add a photo of your shop");
     if (phoneWanted && viaWa && !waOk) return setErr(replyMode ? "Please tick the WhatsApp box to verify your mobile number" : "Please tick the WhatsApp box to get your code on WhatsApp");
     if (detailsNow && IS_OWNER_APP && !bizType) return setErr("Choose your business type");
-    if (detailsNow && (!consent.adult || !consent.agree || !consent.platform)) return setErr("Please tick all the boxes to continue");
+    if (detailsNow && (!consent.adult || !consent.agree || !consent.platform)) return setErr("Please tick the box to agree and continue");
     try { if (IS_OWNER_APP) localStorage.setItem(BIZ_TYPE_KEY, bizType); } catch { /* ignore */ }
     if (!codeSent && mobileOk.current !== mobile.replace(/\D/g, "") + "|" + email.trim().toLowerCase()) { setAskMobile(true); return; }
     setBusy(true);
@@ -450,7 +450,7 @@ export function CompleteProfile() {
     e.preventDefault(); setErr("");
     if (!name.trim()) return setErr("Please enter your name");
     if (!viaPhone && mobileProblem(other)) return setErr(mobileProblem(other));
-    if (!consent.adult) return setErr(`You must be 18 or older to use ${APP_NAME}`);
+    if (!consent.adult) return setErr("Please tick the box to agree and continue");
     if (!consent.agree) return setErr("Please read and agree to the privacy notice to continue");
     if (!consent.platform) return setErr(`Please confirm you understand ${APP_NAME} only connects you with businesses`);
     setBusy(true);

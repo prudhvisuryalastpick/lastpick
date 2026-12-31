@@ -2098,3 +2098,12 @@ input.op.bad { border-color: #C0392B !important; background: #FDECEC !important;
 .cover-f { flex: 0 0 56px; height: 56px; padding: 0; border: 3px solid transparent; border-radius: 10px; overflow: hidden; background: #000; cursor: pointer; }
 .cover-f.on { border-color: var(--brand); }
 .cover-f img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* 31 Dec 2026: Terms as one tappable row; opens a short box */
+.termsbox-wrap.mini .termsbox-head { width: 100%; border: 0; font: inherit; text-align: left; cursor: pointer; align-items: center; color: var(--ink); }
+.termsbox-wrap.mini .termsbox { max-height: 200px; border-top: 1px solid var(--line); }
+.termsbox-wrap.mini:not(:has(.termsbox)) .termsbox-head { border-bottom: 0; }
+.addr-h { font-weight: 800; font-size: 15px; margin: 6px 0 8px; }
+.termsbox-wrap.mini { width: 100%; align-self: stretch; }
+.termsbox-wrap.mini .termsbox-head { display: flex; justify-content: space-between; align-items: center; min-height: 48px; padding: 10px 14px; border-radius: 0; box-shadow: none; }
+.termsbox-wrap.mini .tb-l { display: flex; align-items: center; gap: 8px; font-size: 14.5px; }
+.termsbox-wrap.mini .tb-r { color: var(--brand); font-weight: 800; font-size: 13.5px; white-space: nowrap; }

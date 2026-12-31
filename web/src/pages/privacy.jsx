@@ -35,30 +35,30 @@ function NoticeList() {
 }
 
 // The full Terms and Conditions in a scrolling box. Calls onRead({ text, hash }) once the reader reaches the end.
-export function TermsBox({ onRead, read, title = TERMS_TITLE, sections = TERMS_SECTIONS, getText = termsText }) {
+// 31 Dec 2026: a one-line row ("Read ▾") that opens the document on tap. No forced scrolling: the text and its
+// fingerprint are ready at once (onRead), and scrolled = true once the reader reaches the end.
+export function TermsBox({ onRead, title = TERMS_TITLE, sections = TERMS_SECTIONS, getText = termsText, label }) {
+  const short = label || (/partner agreement/i.test(title) ? "Partner Agreement" : "Terms and Conditions");
   const ref = useRef(null);
-  const [pct, setPct] = useState(0);
-  const done = useRef(false);
-  const check = async () => {
+  const [open, setOpen] = useState(false);
+  const scrolled = useRef(false);
+  const send = async () => { const text = getText(); onRead({ text, hash: await sha256Hex(text), scrolled: scrolled.current }); };
+  const check = () => {
     const el = ref.current;
-    if (!el || done.current) return;
-    const max = el.scrollHeight - el.clientHeight;
-    setPct(max <= 0 ? 100 : Math.min(100, Math.round((el.scrollTop / max) * 100)));
-    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 24) {
-      done.current = true;
-      const text = getText();
-      onRead({ text, hash: await sha256Hex(text) });
-    }
+    if (!el || scrolled.current) return;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 24) { scrolled.current = true; send(); }
   };
-  useEffect(() => { check(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { send(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div className="termsbox-wrap">
-      <div className="termsbox-head"><b>{title}</b><span className="muted small">Version {CONSENT_VERSION}</span></div>
-      <div className="termsbox" ref={ref} onScroll={check} tabIndex={0} aria-label="Terms and Conditions (scroll to read all of it)">
+    <div className="termsbox-wrap mini">
+      <button type="button" className="termsbox-head" aria-expanded={open} onClick={() => setOpen((x) => !x)}>
+        <span className="tb-l"><span aria-hidden="true">📄</span><b>{short}</b></span><span className="tb-r">{open ? "Close ▴" : "Read ▾"}</span>
+      </button>
+      {open && <div className="termsbox" ref={ref} onScroll={check} tabIndex={0} aria-label={title}>
+        <h3 style={{ marginTop: 10 }}>{title}</h3><div className="muted small">Version {CONSENT_VERSION}</div>
         <TermsBody sections={sections} />
         <p className="muted small" style={{ marginTop: 16 }}>End of the document. Our <a className="link" href="#/privacy" target="_blank" rel="noreferrer">Privacy notice</a> is part of these Terms.</p>
-      </div>
-      <div className={"termsbox-foot" + (read ? " ok" : "")}>{read ? "✓ You have read the whole document" : `Scroll to the end to continue · ${pct}% read`}</div>
+      </div>}
     </div>
   );
 }
@@ -71,29 +71,21 @@ function TermsBody({ sections = TERMS_SECTIONS }) {
   ));
 }
 
-// Unticked boxes; all must be ticked to continue (free, specific, informed consent). The agreement box unlocks only
-// after the whole Terms document has been scrolled through.
+// 31 Dec 2026: ONE tick covers age, the Terms, the Privacy notice and "LastPick only connects us".
 export function ConsentBoxes({ value, onChange }) {
-  const set = (k, v) => onChange({ ...value, [k]: v });
+  const valueRef = useRef(value); valueRef.current = value;
+  const tick = (on) => onChange({ ...valueRef.current, adult: on, platform: on, agree: on });
   return (
     <>
-      <TermsBox read={!!value.read} onRead={(doc) => onChange({ ...value, read: true, doc })} />
+      <TermsBox onRead={(doc) => onChange({ ...valueRef.current, read: true, doc })} />
       <label className="toggle" style={{ cursor: "pointer", justifyContent: "flex-start", alignItems: "flex-start" }}>
-        <input type="checkbox" aria-label="I am 18 or older" checked={!!value.adult} onChange={(e) => set("adult", e.target.checked)} style={{ width: 20, height: 20, flex: "none" }} />
-        <span className="small">I am 18 years or older.</span>
-      </label>
-      <label className="toggle" style={{ cursor: "pointer", justifyContent: "flex-start", alignItems: "flex-start" }}>
-        <input type="checkbox" aria-label="I understand LastPick is only a platform" checked={!!value.platform} onChange={(e) => set("platform", e.target.checked)} style={{ width: 20, height: 20, flex: "none" }} />
-        <span className="small">I understand {APP_NAME} only connects me with businesses and people. The deal, payment and service are between us, and {APP_NAME} is not responsible for them. <a className="link" href="#/rules">How it works & rules</a></span>
-      </label>
-      <label className="toggle" style={{ cursor: "pointer", justifyContent: "flex-start", alignItems: "flex-start" }}>
-        <input type="checkbox" aria-label="I agree to the Terms and Conditions" disabled={!value.read} checked={!!value.agree && !!value.read} onChange={(e) => set("agree", e.target.checked)} style={{ width: 20, height: 20, flex: "none" }} />
-        <span className="small">{value.read ? "" : "(Read the whole document above first.) "}I have read the entire {APP_NAME} Terms and Conditions above and the <a className="link" href="#/privacy">Privacy notice</a>, and I agree to them. I can withdraw by deleting my account.</span>
+        <input type="checkbox" aria-label="I agree to the Terms and Conditions" checked={!!value.agree} onChange={(e) => tick(e.target.checked)} style={{ width: 20, height: 20, flex: "none" }} />
+        <span className="small">I am 18 or older and I agree to the {APP_NAME} Terms and Conditions and <a className="link" href="#/privacy">Privacy notice</a>. {APP_NAME} only connects me with businesses; the deal is between us.</span>
       </label>
     </>
   );
 }
-export const consentPayload = (c) => ({ adult: !!c.adult, items: CONSENT_ITEMS, readFull: !!c.read, docText: c.doc?.text, docHash: c.doc?.hash });
+export const consentPayload = (c) => ({ adult: !!c.adult, items: CONSENT_ITEMS, readFull: !!c.doc?.scrolled, docText: c.doc?.text, docHash: c.doc?.hash });
 
 // Shown to anyone logged in who hasn't accepted the current notice (new accounts, older accounts, after a notice change).
 export function ConsentGate() {
@@ -108,7 +100,7 @@ export function ConsentGate() {
   return (
     <div className="pad" style={{ paddingTop: 30 }}>
       <h1 className="title">Terms and privacy</h1>
-      <p className="muted">Before you continue, please read the {APP_NAME} Terms and Conditions (version {CONSENT_VERSION}) to the end, and what we collect and why.</p>
+      <p className="muted">Before you continue, here is what we collect and why. Tap Read to see the full Terms.</p>
       <NoticeList />
       <div className="form" style={{ padding: 0 }}>
         <ConsentBoxes value={c} onChange={setC} />

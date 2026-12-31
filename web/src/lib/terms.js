@@ -1,5 +1,5 @@
 // LastPick Terms and Conditions: ONE document for customers and partners.
-// Shown in full before anyone can agree (they must scroll to the end). The exact text they saw is stored with their
+// Opens on tap before anyone agrees (31 Dec 2026: one tick, no forced scrolling). The exact text they saw is stored with their
 // acceptance (server: consent_documents + consent_log), so it can be shown later if there is ever a dispute.
 // Changing anything here: bump CONSENT_VERSION in lib/config.js AND server/src/util.js, so everyone accepts again.
 // Template wording written for an Indian intermediary platform. Have a lawyer review it before launch.
@@ -139,7 +139,7 @@ export async function sha256Hex(text) {
 
 // ---------------------------------------------------------------------------------------------------------------
 // Partner agreement: the general Terms PLUS rules for the partner's kind of business. Shown in full on the business
-// registration screen; the partner must scroll to the end and agree. The exact text (with the category) is stored.
+// registration screen; the partner ticks once to agree. The exact text (with the category) is stored.
 const COMMON_PARTNER = [
   `I am the owner of this business, or authorised by the owner, and the details I give (name, address, shop location, contact number) are true. ${APP_NAME} may verify them and may refuse or remove my business.`,
   `I will post only genuine same-day offers in my registered category, at real prices, with no hidden charges, and I will honour every offer I post.`,
