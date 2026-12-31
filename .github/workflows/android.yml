@@ -1,54 +1,33 @@
-name: Build Android APKs
+name: Android app build (shared steps)
 
 # Builds the customer app and the partner app with Capacitor, like a release build: an installable APK and a
 # Play Store bundle (.aab) for each. Download them from the GitHub Release "Android apps 1.0.<run>" (Releases page);
 # a short-lived copy is also kept in the run's "Artifacts" section (Actions tab).
 # They talk to the live API on Supabase (secret SUPABASE_PROJECT_ID). Signing: secrets ANDROID_KEYSTORE_BASE64,
 # ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS; without them a temporary key is made (fine for testing, not for Play).
+# 31 Dec 2026: used by "6 · Customer Android app" and "7 · Partner Android app"; never runs by itself and never on a
+# push. Each app is built only when someone presses Run workflow on its own build.
 on:
-  push:
-    branches: [main]
-    paths: ["web/**", "android-assets/**", "android-native/**", ".github/workflows/android.yml"]
-  workflow_dispatch:
+  workflow_call:
     inputs:
-      track:
-        description: "Also send to Google Play? none = only build"
-        type: choice
-        options: [none, internal, production]
-        default: none
-      rollout:
-        description: "Production only: share of users who get it first (0.2 = 20%, 1 = everyone)"
-        default: "0.2"
-      apps:
-        description: "Which apps to send"
-        type: choice
-        options: [both, customer, partner]
-        default: both
+      app: { type: string, required: true } # customer | partner
+      track: { type: string, default: none } # none | internal | production
+      rollout: { type: string, default: "0.2" }
 
 # Sending to Google Play uses the GOOGLE_PLAY_SERVICE_ACCOUNT secret (the same JSON key as in-app payments).
 # In Play Console → Users and permissions, that service account needs "Release to production, exclude devices,
 # and use Play App Signing" and "Release apps to testing tracks" for both apps.
 jobs:
   apk:
-    # a push whose commit message has [web-only] updates the websites only (no Android build)
-    if: ${{ github.event_name != 'push' || !contains(github.event.head_commit.message, '[web-only]') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write # to put the built apps on a GitHub Release
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - variant: customer
-            appId: in.lastpick.app
-            appName: LastPick
-            api: customer
-            host: customer.lastpick.in
-          - variant: owner
-            appId: in.lastpick.partner
-            appName: LastPick Partner
-            api: partner
-            host: partner.lastpick.in
+        include: ${{ fromJSON(inputs.app == 'partner'
+          && '[{"variant":"owner","appId":"in.lastpick.partner","appName":"LastPick Partner","api":"partner","host":"partner.lastpick.in"}]'
+          || '[{"variant":"customer","appId":"in.lastpick.app","appName":"LastPick","api":"customer","host":"customer.lastpick.in"}]') }}
     defaults:
       run:
         working-directory: web
@@ -99,8 +78,9 @@ jobs:
           sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />#' android/app/src/main/AndroidManifest.xml
           # No Google Play billing (Dec 2026): partners pay only on partner.lastpick.in, so the Play listing shows no in-app purchases
           npx cap sync android
-          # every build gets a higher version number (Play Store requires it): 1.0.<build number>
-          sed -i -E "s/versionCode( =)? [0-9]+/versionCode\1 $((100 + ${{ github.run_number }}))/; s/versionName( =)? \"[^\"]*\"/versionName\1 \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
+          # every build gets a higher version number (Play Store requires it). Each app has its own build since 31 Dec
+          # 2026, counting from 400 (the last shared build was 100 + 207): 1.1.<build number>
+          sed -i -E "s/versionCode( =)? [0-9]+/versionCode\1 $((400 + ${{ github.run_number }}))/; s/versionName( =)? \"[^\"]*\"/versionName\1 \"1.1.${{ github.run_number }}\"/" android/app/build.gradle
           grep -E "versionCode|versionName" android/app/build.gradle
 
       - name: Signing key
@@ -147,14 +127,14 @@ jobs:
       - name: Put the apps on the GitHub Release
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          V="1.0.${{ github.run_number }}"; TAG="android-v$V"
           NAME=$([ "${{ matrix.variant }}" = owner ] && echo partner || echo customer)
+          V="1.1.${{ github.run_number }}"; TAG="android-$NAME-v$V"
           mkdir -p out
           cp android/app/build/outputs/apk/release/*.apk "out/lastpick-$NAME-$V.apk"
           cp android/app/build/outputs/bundle/release/*.aab "out/lastpick-$NAME-$V.aab"
           gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
-            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Android apps $V" \
-              --notes "Customer and partner apps, version $V. Upload the .aab files to Play Console; the .apk files install directly on a phone." 2>/dev/null || true
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Android $NAME app $V" \
+              --notes "The $NAME app, version $V. Upload the .aab file to Play Console; the .apk file installs directly on a phone." 2>/dev/null || true
           sleep 3
           gh release upload "$TAG" out/* -R "$GITHUB_REPOSITORY" --clobber
           echo "Release: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"
@@ -168,7 +148,7 @@ jobs:
           retention-days: 3
 
       - name: Send to Google Play (${{ inputs.track }})
-        if: github.event_name == 'workflow_dispatch' && inputs.track != 'none' && !(inputs.track == 'production' && inputs.rollout != '1') && (inputs.apps == 'both' || (inputs.apps == 'customer' && matrix.variant == 'customer') || (inputs.apps == 'partner' && matrix.variant == 'owner'))
+        if: inputs.track != 'none' && !(inputs.track == 'production' && inputs.rollout != '1') 
         uses: r0adkll/upload-google-play@v1.1.3
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT }}
@@ -178,7 +158,7 @@ jobs:
           status: completed
 
       - name: Send to Google Play (production, ${{ inputs.rollout }} of users first)
-        if: github.event_name == 'workflow_dispatch' && inputs.track == 'production' && inputs.rollout != '1' && (inputs.apps == 'both' || (inputs.apps == 'customer' && matrix.variant == 'customer') || (inputs.apps == 'partner' && matrix.variant == 'owner'))
+        if: inputs.track == 'production' && inputs.rollout != '1' 
         uses: r0adkll/upload-google-play@v1.1.3
         with:
           serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT }}

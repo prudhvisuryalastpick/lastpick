@@ -21,7 +21,8 @@ export const PHOTO_ONLY_MAX = 6; // 20 Dec 2026: an offer is up to 6 photos, pri
 // Dec 2026: hotels and travel keep 3 posts a day (POSTS_PER_DAY); every other category posts 10 a day, 1 photo or video each
 export const SHOP_POSTS_PER_DAY = 10;
 export const ADS_POSTS_PER_DAY = SHOP_POSTS_PER_DAY; // Other discounts: like every shop
-export const postsPerDay = (category) => (["stay", "bus"].includes(category) ? POSTS_PER_DAY : SHOP_POSTS_PER_DAY);
+// 31 Dec 2026: every category 10 posts a day (Travel and Hotels too); posts reset at 12 midnight India time
+export const postsPerDay = () => SHOP_POSTS_PER_DAY;
 // one photo or video a post, except hotels (rooms keep up to 6)
 export const onePhotoPost = (category) => category !== "stay";
 // Every offer must be completed within 24 hours: LastPick is only for same-day offers and discounts.

@@ -47,7 +47,7 @@ export const PARTNER_FAQ = [
     ["How do I set my shop location?", "When you register, enter your shop pincode and address. State, city and areas fill in, and we place your shop on the map from them. No GPS needed, so you can register from home. After that, only LastPick support can change it."],
   ]],
   ["Posting offers", [
-    ["How many offers can I post?", "Up to 10 posts a day, each with one photo or video, in your own business category. Hotels and travel: up to 3 posts a day."],
+    ["How many offers can I post?", "Up to 10 posts a day, each with one photo or video, in your own business category. Hotels and travel too. Posts reset at 12 midnight."],
     ["When can I post?", "Any time, day or night, in every category. Offers go live as soon as you post them; there's no scheduling."],
     ["How long does an offer stay live?", "Pick an end time (every 30 minutes, up to 24 hours ahead) or no end time. With no end time it stays live until you end it; after 30 days we ask if it's still on. Travel and hotels post the same way, with photos or videos."],
     ["Can I post in another category?", "No, you post only in the category you picked when you joined. To change it, e-mail support@lastpick.in or call our support number (Contact us)."],

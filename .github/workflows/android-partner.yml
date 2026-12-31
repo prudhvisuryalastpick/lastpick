@@ -1,0 +1,27 @@
+name: "7 · Partner Android app (LastPick Partner)"
+
+# Only by hand (Actions → this workflow → Run workflow). Never runs on a push, so the phone app changes only when you
+# decide. The built .apk and .aab go on a GitHub Release "Android partner app 1.1.<n>"; "none" = only build (you upload to Play).
+on:
+  workflow_dispatch:
+    inputs:
+      track:
+        description: "Also send to Google Play? none = only build"
+        type: choice
+        options: [none, internal, production]
+        default: none
+      rollout:
+        description: "Production only: share of users who get it first (0.2 = 20%, 1 = everyone)"
+        default: "0.2"
+
+concurrency: { group: android-partner, cancel-in-progress: false }
+permissions: { contents: write }
+
+jobs:
+  build:
+    uses: ./.github/workflows/android.yml
+    with:
+      app: partner
+      track: ${{ inputs.track }}
+      rollout: ${{ inputs.rollout }}
+    secrets: inherit

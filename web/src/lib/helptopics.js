@@ -30,7 +30,7 @@ export const HELP_TOPICS = [
     ["How do I change my category?", "Your category is fixed after registration. Raise a ticket and our team will change it for you."],
   ]),
   T("Posting offers", "📣", "partner", [
-    ["How many offers can I post?", "3 posts a day per business (hotels and bus agencies too), any time, day or night; each offer has a timer (up to 24 hours) or no end time. Posts reset at 12 midnight. Hotels: up to 6 rooms an offer; bus agencies: up to 6 routes."],
+    ["How many offers can I post?", "10 posts a day per business (hotels and travel too), any time, day or night; each offer has a timer (up to 24 hours) or no end time. Posts reset at 12 midnight. Hotels: up to 6 rooms an offer; bus agencies: up to 6 routes."],
     ["My offer was removed", "Offers outside your category, with fake prices, or for banned items are removed. Check the reason in your dashboard."],
   ]),
   T("Rentals listing", "🏠", "partner", [

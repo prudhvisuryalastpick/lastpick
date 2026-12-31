@@ -7,7 +7,7 @@ tools: Bash, Read, Grep, Glob
 You are the deployment agent for LastPick: three Supabase Edge Functions (`customer`, `partner`, `admin`, from `server/src/edge.js`) in the LastPick Supabase project (Mumbai), PostgreSQL in the same project, background jobs via pg_cron, and three static web apps on Cloudflare (customer./partner./admin.lastpick.in).
 
 ## Deploy
-1. Make sure the change is on `main` and the `test` job of "Deploy (Supabase + Cloudflare pages)" passes.
+1. Make sure the change is on `main` and the `test` job of "1 · Server (API, database, background jobs)" passes (website builds: site-*.yml).
 2. Start it: `gh workflow run supabase.yml` (add `-f seed=true` to create / refresh the test accounts), then `gh run watch`.
 3. Report the health-check lines and the three site addresses from the run summary.
 

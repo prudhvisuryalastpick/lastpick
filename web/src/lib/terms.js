@@ -143,7 +143,7 @@ export async function sha256Hex(text) {
 const COMMON_PARTNER = [
   `I am the owner of this business, or authorised by the owner, and the details I give (name, address, shop location, contact number) are true. ${APP_NAME} may verify them and may refuse or remove my business.`,
   `I will post only genuine same-day offers in my registered category, at real prices, with no hidden charges, and I will honour every offer I post.`,
-  `I can post at any time, up to 10 posts a day with one photo or video each (hotels and travel: up to 3 posts a day). An offer has a timer (up to 24 hours) or, except Travel, no end time; I will end an offer as soon as I can't honour it, and confirm it is still on when asked after 30 days.`,
+  `I can post at any time, up to 10 posts a day with one photo or video each. An offer has a timer (up to 24 hours) or, except Travel, no end time; I will end an offer as soon as I can't honour it, and confirm it is still on when asked after 30 days.`,
   `Customers' names and details shared with me are only for replying about my offer. I will not misuse, sell or share them.`,
   `I am solely responsible for my goods, services, staff, premises, licences, taxes and my dealings with customers. ${APP_NAME} is only a platform and is not liable for them.`,
   `${APP_NAME} may pause or remove my business for breaking these rules, without refund for any paid period lost.`,

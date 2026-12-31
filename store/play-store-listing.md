@@ -13,7 +13,7 @@ There are two apps: **LastPick** (customers) and **LastPick Partner** (businesse
 | `lastpick-customer-release` → `app-release.aab` | LastPick → Production / Internal testing → Create release |
 | `lastpick-owner-release` → `app-release.aab` | LastPick Partner → Create release |
 
-The two `.aab` files come from GitHub → Actions → **Build Android APKs** → latest run → Artifacts.
+The two `.aab` files come from GitHub → Actions → **6 · Customer Android app** / **7 · Partner Android app** → latest run → its GitHub Release.
 
 **Phone screenshots** (at least 2 per app, up to 8) must be real screenshots of the app. Take them on your phone from the installed APK: Home, an offer, Map and Account for customers; Home, the Post steps and Leads for partners. Don't show any plan or price screens while free mode is on.
 
@@ -95,7 +95,7 @@ The two `.aab` files come from GitHub → Actions → **Build Android APKs** →
 1. **Create the permanent signing key (once):** GitHub → Actions → **Create Android upload key** → Run workflow. Download the artifact `lastpick-upload-key-PRIVATE` (it's kept for 1 day) and follow its README:
    - add the three GitHub secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_KEY_ALIAS` (= `lastpick`)
    - keep the files somewhere safe
-2. **Build signed bundles:** GitHub → Actions → **Build Android APKs** → Run workflow. Every build gets a higher version number automatically.
+2. **Build signed bundles:** GitHub → Actions → **6 · Customer Android app** or **7 · Partner Android app** → Run workflow. Every build gets a higher version number automatically.
 3. **Play Console** (https://play.google.com/console, one-time $25 developer fee):
    1. Create the app. Use App signing by Google Play (the default).
    2. Fill in Store listing (text and images above), App content (privacy policy, ads, data safety, content rating, target audience, app access).

@@ -17,7 +17,7 @@ import { navigate, useApp, useNow } from "../state.jsx";
 import { validPincode } from "../lib/geo.js";
 import { lookupPincode } from "../lib/address.js";
 import { MiniMap, PinPlace } from "./shoplocation.jsx";
-import { Benefits, InviteSteps, WhyCard, whyKind } from "./whylp.jsx";
+import { Benefits, InviteSteps, whyKind } from "./whylp.jsx";
 import { FREE_TEXT_CATEGORIES, GENERIC_NAMES, SALE_CATEGORIES, SALE_TYPES, festivalName, festivalsNow, saleTypeOf, useOfferLists } from "../lib/offerlists.js";
 
 // Every owner page goes through this gate: login -> business profile -> Owner Pro -> page.
@@ -162,8 +162,8 @@ function OfferDashboard() {
       <StatusBanner />
       {business.status === "pending" ? <div className="whyblock">
           <div className="wb-h">While our team checks your shop, see how LastPick works for you:</div>
-          <WhyCard kind={whyKind(business.category)} /><Benefits kind={whyKind(business.category)} /><InviteSteps kind={whyKind(business.category)} /></div>
-        : <div className="whyblock slim"><WhyCard kind={whyKind(business.category)} /></div>}
+          <Benefits kind={whyKind(business.category)} /><InviteSteps kind={whyKind(business.category)} /></div>
+        : null /* "Why LastPick" video hidden (31 Dec 2026) until its wording is updated */}
       {stats && <>
         <JoinedTicker joined={stats.joined} />
       </>}

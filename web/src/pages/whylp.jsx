@@ -164,8 +164,8 @@ export function InviteSteps({ kind = "shop", title = "How to invite your custome
 }
 
 const BENEFITS = {
-  shop: ["Share today's offers with people near you", "Customers within 30 km see your offers", "They call or WhatsApp you directly", "No commission on your sales", "Up to 10 posts a day, each with a photo or video", "Verified badge: customers trust you"],
-  hotel: ["Share room offers the same day", "Travellers within 30 km see your rooms", "Guests book with you directly", "No booking-site commission", "Room photos with today's price", "Verified badge: guests trust you"],
+  shop: ["Share today's offers with people near you", "Customers across Andhra Pradesh and Telangana see your offers", "They call or WhatsApp you directly", "No commission on your sales", "Up to 10 posts a day, each with a photo or video", "Verified badge: customers trust you"],
+  hotel: ["Share room offers the same day", "Travellers across Andhra Pradesh and Telangana see your rooms", "Guests book with you directly", "No booking-site commission", "Room photos with today's price", "Verified badge: guests trust you"],
   travel: ["Share seat and trip offers any time", "Post photos or videos with the prices", "A timer or no end time: your choice", "Passengers call you directly", "No commission on your tickets", "Verified badge: passengers trust you"],
 };
 BENEFITS.all = BENEFITS.shop;

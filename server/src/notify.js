@@ -30,7 +30,7 @@ const TEMPLATES = {
   }),
   business_verified: (n, d) => ({
     subject: `${d.business} is approved on LastPick`,
-    text: `Hi ${n},\n\nGood news: ${d.business} is now verified on LastPick.\n\nYou can post up to 3 offers a day between 4 AM and 11 PM. Post your first offer: ${PARTNER_URL}${sign}`,
+    text: `Hi ${n},\n\nGood news: ${d.business} is now verified on LastPick.\n\nYou can post up to 10 offers a day, any time. Post your first offer: ${PARTNER_URL}${sign}`,
   }),
   business_rejected: (n, d) => ({
     subject: `Update on your LastPick registration`,

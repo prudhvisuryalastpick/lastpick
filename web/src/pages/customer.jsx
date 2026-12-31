@@ -13,7 +13,6 @@ import { navigate, useApp, useNow } from "../state.jsx";
 import { placeLabel } from "../lib/address.js";
 import { saleTypeOf } from "../lib/offerlists.js";
 import { NoticeBell } from "./notices.jsx";
-import { WhyCard } from "./whylp.jsx";
 import { DISTRICTS } from "../lib/districts.js";
 import { GREATER_HYD, HYD_AREAS } from "../lib/hydareas.js";
 
@@ -217,7 +216,7 @@ export function Home() {
       {known && liveTotal === 0 && !noLocation && stats?.partners?.area === 0 && <ComingSoonBanner place={place} />}
       <DistrictPicker />
       <ServedStates />
-      <div className="whyblock slim"><WhyCard kind="customer" /></div>
+      {/* "Why LastPick" video hidden (31 Dec 2026) until its wording is updated for all of AP and Telangana */}
       <QuoteStrip variant="inline" />
       {/* Dec 2026: categories right after the quote, before help and search */}
       <SectionHead title="Shop by category" action="All" onAction={() => setAllCats(true)} />

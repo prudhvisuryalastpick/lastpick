@@ -1,0 +1,20 @@
+name: "5 · Home page (lastpick.in)"
+
+# Runs when website files change; publishes only if this site's built files changed (see site.yml).
+# Actions → this workflow → Run workflow: publish it now, even with no change.
+on:
+  push:
+    branches: [main]
+    paths: ["web/landing/**", "wrangler.home.toml", ".github/workflows/site.yml", ".github/workflows/site-home.yml"]
+  workflow_dispatch:
+
+concurrency: { group: site-home, cancel-in-progress: false }
+permissions: { contents: read, actions: read }
+
+jobs:
+  build:
+    uses: ./.github/workflows/site.yml
+    with:
+      site: home
+      force: ${{ github.event_name == 'workflow_dispatch' }}
+    secrets: inherit

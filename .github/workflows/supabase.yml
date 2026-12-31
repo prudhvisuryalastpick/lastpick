@@ -1,8 +1,9 @@
-name: Deploy (Supabase + Cloudflare pages)
+name: "1 · Server (API, database, background jobs)"
 
-# Every push to main: run all tests (Node server, and the Supabase function code in Node and in Deno), update the
-# database, deploy the 3 API functions to Supabase, schedule the background jobs, and publish the 3 web apps on
-# Cloudflare (free plan).
+# 31 Dec 2026: the server only. Runs when server files change: all tests (Node server, and the Supabase function code
+# in Node and in Deno), update the database, deploy the 3 API functions to Supabase and schedule the background jobs.
+# The websites have their own builds (site-customer, site-partner, site-admin, site-home) and the Android apps too
+# (android-customer, android-partner: only by hand).
 #
 # Repo secrets needed:
 #   SUPABASE_ACCESS_TOKEN   Supabase → Account → Access Tokens
@@ -26,7 +27,7 @@ name: Deploy (Supabase + Cloudflare pages)
 on:
   push:
     branches: [main]
-    paths: ["server/**", "web/**", "supabase/**", "wrangler*.toml", ".github/workflows/supabase.yml"]  # an empty commit does not deploy; after changing secrets use Actions -> Run workflow
+    paths: ["server/**", "supabase/**", ".github/workflows/supabase.yml"]  # an empty commit does not deploy; after changing secrets use Actions -> Run workflow
   workflow_dispatch:
     inputs:
       seed:
@@ -64,15 +65,6 @@ jobs:
       - name: Tests (Supabase function code, in Deno like Supabase)
         run: npm test
         env: { LP_TEST_TARGET: deno }
-      # A screen that uses a name it never defined crashes with "Something went wrong": stop the deploy instead.
-      - name: Web apps - no undefined names
-        working-directory: web
-        run: |
-          out=$(npx --yes -p typescript@5 tsc --noEmit --allowJs --checkJs --jsx preserve --target es2022 --module esnext \
-            --moduleResolution bundler --skipLibCheck src/*.jsx src/**/*.jsx src/**/*.js 2>&1 | grep -E "TS2304|TS2552" || true)
-          if [ -n "$out" ]; then echo "$out"; echo "::error::A web screen uses a name that isn't defined (it would crash)"; exit 1; fi
-          echo "no undefined names"
-
   deploy:
     needs: test
     runs-on: ubuntu-latest
@@ -233,32 +225,6 @@ jobs:
         working-directory: server
         run: node scripts/supabase/cron.mjs
 
-      - name: Build the three web apps
-        working-directory: web
-        env:
-          API: https://${{ secrets.SUPABASE_PROJECT_ID || 'wgdhcseugaqbbmnkgnxv' }}.supabase.co/functions/v1
-          VITE_CUSTOMER_URL: https://customer.lastpick.in
-          VITE_PARTNER_URL: https://partner.lastpick.in
-        run: |
-          npm install --no-audit --no-fund
-          VITE_APP_VARIANT=customer VITE_API_URL=$API/customer npx vite build --outDir dist-customer
-          VITE_APP_VARIANT=owner VITE_API_URL=$API/partner npx vite build --outDir dist-partner
-          VITE_APP_VARIANT=admin VITE_API_URL=$API/admin npx vite build --outDir dist-admin
-          VITE_APP_VARIANT=support VITE_API_URL=$API/admin npx vite build --outDir dist-support
-          node ../server/scripts/cloudflare/headers.mjs dist-customer dist-partner dist-admin dist-support
-
-      - name: Check Cloudflare access
-        run: node server/scripts/cloudflare/check.mjs
-
-      - name: Free the site addresses (remove old AWS DNS records)
-        run: node server/scripts/cloudflare/free-hostnames.mjs
-
-      - name: Publish the web apps on Cloudflare (free)
-        run: |
-          for e in customer partner admin support; do npx --yes wrangler@4 deploy --env $e; done
-          npx --yes wrangler@4 delete --name lastpick-redirect --force >/dev/null 2>&1 || true
-          npx --yes wrangler@4 deploy --config wrangler.home.toml || echo "::warning::Home page on lastpick.in / www not live yet: delete the old DNS records for lastpick.in and www in Cloudflare (DNS → Records), then re-run"
-
       - name: Health check
         run: |
           API="https://$SUPABASE_PROJECT_ID.supabase.co/functions/v1"
@@ -269,17 +235,9 @@ jobs:
               sleep 10
             done
             echo "$s API: $ok"; [ "$ok" = yes ] || echo "::warning::$s API isn't answering yet"
-            curl -fsS -o /dev/null "https://$s.lastpick.in/" && echo "$s site: yes" || echo "::warning::$s.lastpick.in isn't live yet (DNS can take a few minutes)"
           done
-          curl -fsS -o /dev/null "https://support.lastpick.in/" && echo "support desk site: yes" || echo "::warning::support.lastpick.in isn't live yet (DNS can take a few minutes)"
           # photos and files: save, read back and delete a tiny file in Cloudflare R2
           sc=$(curl -fsS -H "x-cron-secret: $CRON_SECRET" "$API/admin/storage-check" 2>/dev/null || echo '{"error":"no answer"}')
           echo "File storage: $sc"
           echo "$sc" | grep -q '"readBack":true' || echo "::warning::File storage check failed: $sc"
-          {
-            echo "### LastPick is deployed"
-            echo "- Customer: https://customer.lastpick.in"
-            echo "- Partner: https://partner.lastpick.in"
-            echo "- Admin: https://admin.lastpick.in"
-            echo "- Support Desk: https://support.lastpick.in"
-          } >> "$GITHUB_STEP_SUMMARY"
+          echo "### LastPick server is deployed (API, database, background jobs)" >> "$GITHUB_STEP_SUMMARY"

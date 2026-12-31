@@ -1,0 +1,107 @@
+name: Website build (shared steps)
+
+# Used by the four website builds (site-customer, site-partner, site-admin, site-home); not run on its own.
+# Builds one website, and publishes it on Cloudflare only if its built files differ from what is live (each site
+# writes a build-id.txt: a fingerprint of all its files). So a change to the admin screens republishes only the
+# admin panel; a change to shared code (buttons, offer cards) republishes every site it changes, so none runs old code.
+# "Run workflow" by hand always publishes.
+on:
+  workflow_call:
+    inputs:
+      site: { type: string, required: true } # customer | partner | admin | home
+      force: { type: boolean, default: false }
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, actions: read }
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      API: https://${{ secrets.SUPABASE_PROJECT_ID || 'wgdhcseugaqbbmnkgnxv' }}.supabase.co/functions/v1
+      SITE: ${{ inputs.site }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+
+      # When the same push also changed the server, wait for the server build first, so a new screen never goes live
+      # before the API it talks to.
+      - name: Wait for the server build of this commit (if any)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          for i in $(seq 1 60); do
+            s=$(gh run list -R "$GITHUB_REPOSITORY" --workflow supabase.yml --commit "$GITHUB_SHA" --json status --jq '.[0].status' 2>/dev/null || true)
+            if [ -z "$s" ] || [ "$s" = completed ]; then echo "server build: ${s:-none for this commit}"; break; fi
+            echo "server build still running ($s)…"; sleep 20
+          done
+
+      - name: Website screens - no undefined names
+        if: inputs.site != 'home'
+        working-directory: web
+        run: |
+          out=$(npx --yes -p typescript@5 tsc --noEmit --allowJs --checkJs --jsx preserve --target es2022 --module esnext \
+            --moduleResolution bundler --skipLibCheck src/*.jsx src/**/*.jsx src/**/*.js 2>&1 | grep -E "TS2304|TS2552" || true)
+          if [ -n "$out" ]; then echo "$out"; echo "::error::A web screen uses a name that isn't defined (it would crash)"; exit 1; fi
+          echo "no undefined names"
+
+      - name: Build
+        if: inputs.site != 'home'
+        working-directory: web
+        env:
+          VITE_CUSTOMER_URL: https://customer.lastpick.in
+          VITE_PARTNER_URL: https://partner.lastpick.in
+        run: |
+          npm install --no-audit --no-fund
+          case "$SITE" in
+            customer) VITE_APP_VARIANT=customer VITE_API_URL=$API/customer npx vite build --outDir dist-customer; DIRS="dist-customer" ;;
+            partner)  VITE_APP_VARIANT=owner VITE_API_URL=$API/partner npx vite build --outDir dist-partner; DIRS="dist-partner" ;;
+            admin)    VITE_APP_VARIANT=admin VITE_API_URL=$API/admin npx vite build --outDir dist-admin
+                      VITE_APP_VARIANT=support VITE_API_URL=$API/admin npx vite build --outDir dist-support; DIRS="dist-admin dist-support" ;;
+          esac
+          node ../server/scripts/cloudflare/headers.mjs $DIRS
+          echo "DIRS=$DIRS" >> "$GITHUB_ENV"
+
+      # A fingerprint of every file of the site, saved as build-id.txt next to it, compared with the live one
+      - name: Changed since what's live?
+        id: diff
+        run: |
+          case "$SITE" in
+            customer) D=web/dist-customer; HOST=customer.lastpick.in ;;
+            partner)  D=web/dist-partner;  HOST=partner.lastpick.in ;;
+            admin)    D=web/dist-admin;    HOST=admin.lastpick.in ;;
+            home)     D=web/landing;       HOST=lastpick.in ;;
+          esac
+          ID=$(cd "$D" && find . -type f ! -name build-id.txt -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-32)
+          [ "$SITE" = admin ] && ID="$ID-$(cd web/dist-support && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -c1-16)"
+          echo "$ID" > "$D/build-id.txt"
+          LIVE=$(curl -fsS "https://$HOST/build-id.txt" 2>/dev/null | head -c 80 || true)
+          echo "this build: $ID"; echo "live:       ${LIVE:-(none)}"
+          if [ "${{ inputs.force }}" = true ] || [ "$ID" != "$LIVE" ]; then echo "publish=yes" >> "$GITHUB_OUTPUT"; else echo "publish=no" >> "$GITHUB_OUTPUT"; echo "No change for $HOST: nothing to publish."; fi
+          echo "HOST=$HOST" >> "$GITHUB_ENV"
+
+      - name: Check Cloudflare access
+        if: steps.diff.outputs.publish == 'yes'
+        run: node server/scripts/cloudflare/check.mjs
+
+      - name: Publish on Cloudflare
+        if: steps.diff.outputs.publish == 'yes'
+        run: |
+          case "$SITE" in
+            customer|partner) npx --yes wrangler@4 deploy --env "$SITE" ;;
+            admin) npx --yes wrangler@4 deploy --env admin; npx --yes wrangler@4 deploy --env support ;;
+            home) npx --yes wrangler@4 deploy --config wrangler.home.toml ;;
+          esac
+
+      - name: Health check
+        if: steps.diff.outputs.publish == 'yes'
+        run: |
+          ok=no
+          for i in $(seq 1 12); do
+            if curl -fsS -o /dev/null "https://$HOST/"; then ok=yes; break; fi
+            sleep 10
+          done
+          echo "$HOST: $ok"
+          [ "$ok" = yes ] || echo "::warning::$HOST isn't answering yet (DNS can take a few minutes)"
+          if [ "$SITE" = admin ]; then curl -fsS -o /dev/null "https://support.lastpick.in/" && echo "support.lastpick.in: yes" || echo "::warning::support.lastpick.in isn't answering yet"; fi
+          echo "### $HOST published" >> "$GITHUB_STEP_SUMMARY"

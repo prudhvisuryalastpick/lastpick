@@ -29,7 +29,7 @@ jobs:
             ANDROID_KEYSTORE_BASE64   = the whole content of upload-key-base64.txt
             ANDROID_KEYSTORE_PASSWORD = the content of password.txt
             ANDROID_KEY_ALIAS         = lastpick
-          Then re-run "Build Android APKs". Keep lastpick-upload.jks and password.txt safe and private.
+          Then run "6 · Customer Android app" / "7 · Partner Android app". Keep lastpick-upload.jks and password.txt safe and private.
           TXT
           keytool -list -v -keystore out/lastpick-upload.jks -storepass "$P" | grep -E "SHA1:|SHA256:" > out/fingerprints.txt
       - uses: actions/upload-artifact@v4

@@ -323,7 +323,7 @@ export const PRICE_GROUPS = [
     cats: ["food", "bakery", "icecream", "beauty", "makeup", "photography", "fashion", "appliances", "ads"], hours: "24×7", allDay: false,
     rules: ["10 offers a day, one photo or video each", "A timer up to 24 hours, or no end time"], packs: () => PLANS.owner.packs },
   { id: "rooms", names: ["Hotel rooms", "Travel"], cats: ["stay", "bus"], hours: "24×7", allDay: false,
-    rules: ["3 offers a day, photos or videos", "A timer up to 24 hours, or no end time"], packs: () => BUS_PACKS },
+    rules: ["10 offers a day, photos or videos", "A timer up to 24 hours, or no end time"], packs: () => BUS_PACKS },
   { id: "rentals", names: ["Home rentals", "Workspace rentals"], sub: "Paid per listing", cats: ["rentals"], hours: "Always on", allDay: true,
     rules: ["Live for the whole pack", "Up to 5 photos and 1 video"], packs: () => RENTALS.packs },
 ];

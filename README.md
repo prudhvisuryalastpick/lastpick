@@ -9,7 +9,7 @@ Local businesses post same-day offers; customers nearby see them and tap "I'm in
 | Admin panel | Cloudflare (free) | https://admin.lastpick.in |
 | API: 3 functions `customer`, `partner`, `admin` (same code as `server/src`) | Supabase Edge Functions | `https://<project>.supabase.co/functions/v1/<name>` |
 | Database (PostgreSQL) + background jobs (pg_cron every 5 min) | Supabase, its own LastPick project, Mumbai | - |
-| Android apps (customer, partner): release APK + Play Store bundle | GitHub Actions (Capacitor) | Actions → Build Android APKs → Artifacts |
+| Android apps (customer, partner): release APK + Play Store bundle, each built only by hand | GitHub Actions (Capacitor) | Actions → "6 · Customer Android app" / "7 · Partner Android app" → Run workflow → GitHub Release |
 
 Supabase's open data API is locked: every table has row-level security and no grants for its public roles, so only the LastPick functions reach the data.
 **Cost:** $0 while testing (Supabase Free + Cloudflare Free); Supabase Pro $25/month at launch. Alternative kept in the repo: the same API on Cloudflare Workers (`wrangler.workers.toml`, manual workflow).
@@ -19,7 +19,7 @@ Supabase's open data API is locked: every table has row-level security and no gr
 1. **Cloudflare:** add `lastpick.in` (Free) and change the nameservers at GoDaddy to Cloudflare's two. Create an API token from the **"Edit Cloudflare Workers"** template (zone lastpick.in).
 2. **Supabase:** create a **new project just for LastPick**, region **Mumbai**. Copy: the **Session pooler** connection string (Connect button, with your database password), the **Project ID** (Project Settings → General), and an **access token** (Account → Access Tokens).
 3. **GitHub → this repo → Settings → Secrets and variables → Actions**, add: `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_ID`, `DATABASE_URL`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `SEED_PASSWORD`.
-4. **Actions → Deploy (Supabase + Cloudflare pages) → Run workflow**, tick *test accounts*. After that every push to `main` deploys.
+4. **Actions → "1 · Server (API, database, background jobs)" → Run workflow**, tick *test accounts*; then run the four website builds once. After that every push to `main` deploys what changed (see "Separate builds" below).
 
 Test accounts (password = `SEED_PASSWORD`): `admin@test.lastpick.in`, `moderator@test.lastpick.in`, `owner@test.lastpick.in`, `customer@test.lastpick.in`.
 
@@ -32,11 +32,27 @@ Test accounts (password = `SEED_PASSWORD`): `admin@test.lastpick.in`, `moderator
 | Database schema | PostgreSQL 16 migrations | `server/migrations/` |
 | API on Supabase Edge Functions | Deno | `supabase/functions/*`, `server/src/edge.js` |
 | Web apps on Cloudflare (static) | Wrangler | `wrangler.toml`, `wrangler.home.toml` (home page `web/landing/`) |
-| Tests (Node server, Supabase code in Node and Deno), deploy on every push | GitHub Actions | `.github/workflows/supabase.yml` |
+| Tests (Node server, Supabase code in Node and Deno), server deploy when server files change | GitHub Actions | `.github/workflows/supabase.yml` ("1 · Server") |
+| Websites, each its own build (publishes only if its files changed) | GitHub Actions | `site-customer.yml`, `site-partner.yml`, `site-admin.yml` (+ support desk), `site-home.yml` (shared steps: `site.yml`) |
+| Android apps, each its own build, only by hand | GitHub Actions | `android-customer.yml`, `android-partner.yml` (shared steps: `android.yml`) |
 | AI agents: CI/CD and deployment | Claude Code | `.claude/agents/` |
 
 ## Planned (after we have good partners)
 
+
+## Separate builds (31 Dec 2026)
+
+| # | Build (Actions name) | Starts by itself when | What it publishes |
+|---|---|---|---|
+| 1 | Server (API, database, background jobs) | `server/`, `supabase/` change | tests, database update, 3 Supabase functions, pg_cron |
+| 2 | Customer website | `web/` changes | customer.lastpick.in, only if its built files changed |
+| 3 | Partner website | `web/` changes | partner.lastpick.in, only if its built files changed |
+| 4 | Admin panel | `web/` changes | admin.lastpick.in and support.lastpick.in, only if changed |
+| 5 | Home page | `web/landing/` changes | lastpick.in |
+| 6 | Customer Android app | never (Run workflow only) | APK + AAB on a GitHub Release |
+| 7 | Partner Android app | never (Run workflow only) | APK + AAB on a GitHub Release |
+
+Each website writes a `build-id.txt` (a fingerprint of its files); a website build compares it with the live one and publishes only when it differs, so an admin-only change republishes only the admin panel, while shared code (buttons, offer cards) republishes every site it changes. A website build waits for the server build of the same commit first. Every build has Run workflow to publish now. Android version numbers continue from 400 (each app counts on its own).
 
 ## Product rules built in
 
@@ -192,7 +208,7 @@ Also: the admin panel only lets admins and moderators log in, and there's an aud
 ## Day to day
 
 - **Logs**: Supabase → Edge Functions → customer / partner / admin → Logs.
-- **Roll back**: re-run an older successful "Deploy (Supabase + Cloudflare pages)" run, or revert the change and push.
+- **Roll back**: re-run an older successful run of the build that changed ("1 · Server" or one of the website builds), or revert the change and push.
 - **Database**: Supabase → Table editor / SQL editor (Pro plan: restore from a daily backup).
 - **Make someone an admin or moderator**: Admin panel → Team.
 

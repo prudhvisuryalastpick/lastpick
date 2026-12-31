@@ -42,15 +42,17 @@ export const SECURITY_HEADERS = {
   "X-Frame-Options": "DENY",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "Permissions-Policy": "geolocation=(self), camera=(), microphone=(), payment=(self)",
-  "Cross-Origin-Opener-Policy": "same-origin",
+  // Google sign-in (31 Dec 2026) opens a small Google window: allow popups to talk back to the page that opened them
+  "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
 };
 export const CSP = [
   "default-src 'self'", "base-uri 'self'", "object-src 'none'", "frame-ancestors 'none'",
   // photos, videos and direct uploads live in Cloudflare R2 (signed links on <account>.r2.cloudflarestorage.com)
   "img-src 'self' data: blob: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://*.r2.cloudflarestorage.com",
   "media-src 'self' blob: https://*.r2.cloudflarestorage.com",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", "font-src 'self' https://fonts.gstatic.com",
-  "script-src 'self' https://checkout.razorpay.com", "connect-src 'self' https://*.supabase.co https://*.r2.cloudflarestorage.com https://api.postalpincode.in https://nominatim.openstreetmap.org https://overpass-api.de https://maps.mail.ru https://overpass.private.coffee", "frame-src https://api.razorpay.com",
+  // Sign in with Google (31 Dec 2026): its button script, styles, frame and checks come from accounts.google.com/gsi/
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style", "font-src 'self' https://fonts.gstatic.com",
+  "script-src 'self' https://checkout.razorpay.com https://accounts.google.com/gsi/client", "connect-src 'self' https://accounts.google.com/gsi/ https://*.supabase.co https://*.r2.cloudflarestorage.com https://api.postalpincode.in https://nominatim.openstreetmap.org https://overpass-api.de https://maps.mail.ru https://overpass.private.coffee", "frame-src https://api.razorpay.com https://accounts.google.com/gsi/",
 ].join("; ");
 
 export function clientIp(req) {

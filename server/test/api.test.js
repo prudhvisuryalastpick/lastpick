@@ -278,13 +278,12 @@ test("partner: business, verification, offers, daily limit", async () => {
   assert.equal(mine.endsAt % (30 * 60000), 0, "ends on the hour or half hour");
   assert.deepEqual(mine.items.map((x) => [x.n, x.t, x.d, x.p]), [["Deluxe room", "flat", 20, 80], ["Suite", "b1g1", 50, 50]]);
   assert.equal(mine.price, 50); // best deal: Buy 1 Get 1 (50%)
-  // Dec 2026: hotels and travel keep 3 posts a day (this business already posted 3 today); shops get 10
+  // 31 Dec 2026: hotels and travel post 10 a day like every shop (this business already posted 3 today)
   const fourth = await p.post("/api/owner/offers", { title: "Fourth", category: "stay", items: [{ n: "Deluxe room", t: "flat", d: 20 }], endsAt: ends });
-  assert.equal(fourth.status, 409);
-  assert.match(fourth.data.error, /3 offers a day/);
+  assert.equal(fourth.status, 200, JSON.stringify(fourth.data));
   const { postsPerDay, onePhotoPost } = await import("../src/util.js");
   assert.equal(postsPerDay("food"), 10); assert.equal(postsPerDay("ads"), 10); assert.equal(postsPerDay("beauty"), 10);
-  assert.equal(postsPerDay("stay"), 3); assert.equal(postsPerDay("bus"), 3);
+  assert.equal(postsPerDay("stay"), 10); assert.equal(postsPerDay("bus"), 10);
   assert.ok(onePhotoPost("food") && onePhotoPost("ads") && !onePhotoPost("stay"));
   // salons are closed on Tuesday: a salon repeat offer rolls from Monday to Wednesday (not counted); others go day by day
   const { ROLL_REPEATS_SQL } = await import("../src/jobs.js");
