@@ -389,7 +389,7 @@ function CustomerWhy() {
         {[["1", "Sign in with Google", "One tap. No phone number needed."], ["2", "Pick a category", "Food, travel, hotels and more across Andhra Pradesh and Telangana."], ["3", "Call or visit", "Call the shop or get directions, and pay them directly."]].map(([n, t, d]) => (
           <div key={n} className="howcard"><span className="num">{n}</span><b>{t}</b><span>{d}</span></div>))}
       </div>
-      <ContactCard style={{ margin: "14px 16px 16px" }} />
+      <ContactCard className="home-why-help" />
     </>
   );
 }

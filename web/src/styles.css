@@ -2107,3 +2107,24 @@ input.op.bad { border-color: #C0392B !important; background: #FDECEC !important;
 .termsbox-wrap.mini .termsbox-head { display: flex; justify-content: space-between; align-items: center; min-height: 48px; padding: 10px 14px; border-radius: 0; box-shadow: none; }
 .termsbox-wrap.mini .tb-l { display: flex; align-items: center; gap: 8px; font-size: 14.5px; }
 .termsbox-wrap.mini .tb-r { color: var(--brand); font-weight: 800; font-size: 13.5px; white-space: nowrap; }
+/* 31 Dec 2026: How it works, tidy spacing: title and text sit together at the top; on wide screens the number sits above */
+.howcard { align-content: start; align-items: start; grid-template-rows: auto 1fr; }
+.howcard b { line-height: 1.25; align-self: center; }
+.howcard span:last-child { margin-top: 2px; }
+.bigbanners + .shead { margin-top: 22px !important; margin-bottom: 8px !important; }
+.home-why-help { margin: 14px 16px 90px !important; }
+@media (min-width: 760px) {
+  .howgrid { gap: 12px; }
+  .howcard { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; gap: 10px; padding: 18px; }
+  .howcard .num { grid-row: auto; width: 40px; height: 40px; font-size: 18px; }
+  .howcard b { align-self: start; }
+  .bigban { min-height: 150px; }
+  .bigban b { font-size: 24px; }
+}
+/* 1 Jan 2027: partner My offers as their shop (grid) */
+.viewpick { display: flex; gap: 6px; margin: 4px 16px 6px; background: rgba(0,0,0,.05); padding: 4px; border-radius: 12px; }
+.viewpick button { flex: 1; border: 0; background: none; font: inherit; font-weight: 700; font-size: 13.5px; padding: 8px; border-radius: 9px; cursor: pointer; color: var(--muted); }
+.viewpick button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+.shoppage.own .sname { font-size: 18px; }
+.sviews { position: absolute; left: 6px; bottom: 6px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 999px; }
+.pacts .pseen { border: 0; background: none; cursor: default; color: var(--muted); font-weight: 700; }

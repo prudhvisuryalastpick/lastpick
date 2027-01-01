@@ -13,9 +13,9 @@ const TOPICS = IS_OWNER_APP ? ["Plans and payments", "Business verification", "P
 const TIMES = ["Morning", "Afternoon", "Evening"];
 
 // The "Need help?" card on the home pages
-export function ContactCard({ style }) {
+export function ContactCard({ style, className = "" }) {
   return (
-    <a className="contactcard" href="#/get-help" style={style}>
+    <a className={"contactcard " + className} href="#/get-help" style={style}>
       <span className="ccic"><Icon d="headset" size={22} stroke={2} /></span>
       <span style={{ flex: 1, minWidth: 0 }}><b>Need help? {IS_OWNER_APP ? "Talk to" : "Contact"} {APP_NAME}</b><small>{IS_OWNER_APP ? "Call back · Message · E-mail" : "Message · E-mail · Call back"}</small></span>
       <span className="chev" aria-hidden="true">›</span>

@@ -21,6 +21,7 @@ import { lookupPincode } from "../lib/address.js";
 import { MiniMap, PinPlace } from "./shoplocation.jsx";
 import { Benefits, InviteSteps, whyKind } from "./whylp.jsx";
 import { FREE_TEXT_CATEGORIES, GENERIC_NAMES, SALE_CATEGORIES, SALE_TYPES, festivalName, festivalsNow, saleTypeOf, useOfferLists } from "../lib/offerlists.js";
+import { OwnShopGrid } from "./post.jsx";
 
 // Every owner page goes through this gate: login -> business profile -> Owner Pro -> page.
 export function OwnerGate({ children, allowWithoutPlan = false }) {
@@ -394,6 +395,8 @@ export function OwnerOffers() {
   const [offers, setOffers] = useState(null);
   const [history, setHistory] = useState(null);
   const [tab, setTab] = useState("current");
+  const [view, setView] = useState(() => { try { return localStorage.getItem("lp-myoffers-view") || "grid"; } catch { return "grid"; } }); // 1 Jan 2027: shop grid or list
+  const pickView = (v) => { setView(v); try { localStorage.setItem("lp-myoffers-view", v); } catch { /* ignore */ } };
   // "Post again": copy a past offer into today's post form. The partner checks it (prices, end time), sees the usual
   // check before posting, and posts; nothing goes live without that. Offers from the last days have every detail
   // (items with quantity, shop sale lines, bus routes, festival); older one-line records have names and prices.
@@ -441,6 +444,14 @@ export function OwnerOffers() {
           
         </>
       ) : !offers ? <Spinner /> : !offers.some((o) => isCurrent(o, now)) ? <Empty icon="🗂️" title="No live offers" action={<a className="btn main" href="#/owner/post">Post an offer</a>}>Ended offers are in History. Anything you need to move: rooms, seats, halls, slots, stock…</Empty>
+        : <>
+        <div className="viewpick" role="group" aria-label="Show as"><button type="button" className={view === "grid" ? "on" : ""} onClick={() => pickView("grid")}>▦ My shop</button><button type="button" className={view === "list" ? "on" : ""} onClick={() => pickView("list")}>☰ List</button></div>
+        {view === "grid" && business ? <OwnShopGrid business={business} posts={offers.filter((o) => isCurrent(o, now)).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))}
+          actionsFor={(o, close) => <>
+            <span className="pseen">👀 {o.views || 0} seen</span>
+            {o.status !== "removed" && (o.editedToday ? <button type="button" disabled title="One edit a day per post">✓ Edited</button> : <button type="button" onClick={() => editOffer(o)}>✏️ Edit</button>)}
+            <button type="button" onClick={() => { close(); setEnding(o); }}>End now</button>
+          </>} />
         : offers.filter((o) => isCurrent(o, now)).map((o) => {
           const live = isCurrent(o, now);
           const label = o.status === "scheduled" ? "Scheduled" : live ? (o.visible === false ? "Waiting" : "Live") : o.status === "removed" ? "Removed" : "Ended";
@@ -464,6 +475,7 @@ export function OwnerOffers() {
             </div>
           );
         })}
+        </>}
       {ending && (
         <Sheet onClose={() => setEnding(null)}>
           <h2 className="title" style={{ fontSize: 19 }}>{ending.category === "ads" ? "End your ad early?" : "End this offer?"}</h2>
