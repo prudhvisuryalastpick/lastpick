@@ -2338,6 +2338,11 @@ test("30 Dec 2026: offers with no end time, 'still on', 59 districts, customer s
     assert.deepEqual(rich.data.hours, { open: "06:00", close: "22:30", closed: [2] });
     assert.equal((await a.post("/api/admin/shops", { name: "Bad", category: "food", phone: "9876501238", city: "Nandyal", pincode: "518501", instagram: "https://evil.example/x" })).status, 400);
     assert.equal((await a.post("/api/admin/shops", { name: "Bad", category: "food", phone: "9876501238", city: "Nandyal", pincode: "518501", hours: { open: "25:00", close: "10:00" } })).status, 400);
+    // 1 Jan 2027: different hours on some days (Sunday 10 AM – 2 PM); a day marked closed or the same as usual is dropped
+    const spd = await a.put(`/api/admin/shops/${rich.data.id}`, { ...rich.data, hours: { open: "10:00", close: "21:00", closed: [2], special: { 0: { open: "10:00", close: "14:00" }, 2: { open: "09:00", close: "12:00" }, 3: { open: "10:00", close: "21:00" } } } });
+    assert.equal(spd.status, 200, JSON.stringify(spd.data));
+    assert.deepEqual(spd.data.hours, { open: "10:00", close: "21:00", closed: [2], special: { 0: { open: "10:00", close: "14:00" } } });
+    assert.equal((await a.put(`/api/admin/shops/${rich.data.id}`, { ...rich.data, hours: { open: "10:00", close: "21:00", closed: [], special: { 0: { open: "10:00", close: "10:00" } } } })).status, 400);
     const ed = await a.put(`/api/admin/shops/${rich.data.id}`, { ...rich.data, name: "Raju Tiffin Centre", hours: { allDay: true, closed: [] }, mapsUrl: "" });
     assert.equal(ed.status, 200, JSON.stringify(ed.data)); assert.equal(ed.data.name, "Raju Tiffin Centre"); assert.equal(ed.data.hours.allDay, true);
     // the team posts more than 10 offers for one shop in a day: no daily limit for team shops

@@ -11,6 +11,7 @@ import { offerPhotoAllowed } from "./owner.jsx";
 import { makeOfferPhoto } from "../lib/image.js";
 import { shrinkVideo } from "../lib/video.js";
 import { useCoverChoice } from "./cover.jsx";
+import { DAYS, hhmm, hoursText } from "../lib/hours.js";
 
 const STATES = ["Andhra Pradesh", "Telangana"];
 const districtName = (k) => (k === GREATER_HYD ? "Greater Hyderabad" : DISTRICTS.find((d) => d.key === k)?.name || "No district");
@@ -43,10 +44,29 @@ function AreaSelect({ value, onChange, areas, label = "Hyderabad area" }) {
 
 
 const MEDIA_MAX = 10, TEAM_VIDEO_SECONDS = 45;
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const HALF_HOURS = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`);
-const hhmm = (t) => { const [h, m] = t.split(":").map(Number); return `${h % 12 || 12}${m ? ":" + String(m).padStart(2, "0") : ""} ${h < 12 ? "AM" : "PM"}`; };
-export const hoursText = (h) => !h ? "" : `${h.allDay ? "Open 24 hours" : `${hhmm(h.open)} – ${hhmm(h.close)}`}${h.closed?.length ? ` · closed ${h.closed.map((d) => DAYS[d]).join(", ")}` : ""}`;
+export { hoursText } from "../lib/hours.js";
+
+// 1 Jan 2027: "Different hours on some days": tap a day, pick its own times (e.g. Sunday 10 AM – 2 PM)
+function SpecialDays({ hours, setHours }) {
+  const sp = hours.special || {};
+  const [on, setOn] = useState(Object.keys(sp).length > 0);
+  const setDay = (d, x) => setHours((h) => { const n = { ...(h.special || {}) }; if (x) n[d] = x; else delete n[d]; return { ...h, special: n }; });
+  if (!on) return <button type="button" className="link small" style={{ background: "none", border: 0, padding: 0, margin: "10px 0 2px", cursor: "pointer", fontWeight: 700 }} onClick={() => setOn(true)}>＋ Different hours on some days</button>;
+  return (
+    <div className="spdays">
+      <div className="muted small" style={{ margin: "10px 0 4px" }}>Different hours on (tap a day):</div>
+      <div className="chips">{DAYS.map((d, i) => { const has = !!sp[i]; const shut = (hours.closed || []).includes(i); return <button key={d} type="button" disabled={shut} title={shut ? "Marked closed" : undefined} className={"chip small " + (has ? "on" : "")} aria-pressed={has}
+        onClick={() => setDay(i, has ? null : { open: hours.open, close: hours.close })}>{d}</button>; })}</div>
+      {Object.keys(sp).map(Number).filter((i) => !(hours.closed || []).includes(i)).sort().map((i) => (
+        <div key={i} className="gap spday" style={{ marginTop: 8, alignItems: "center" }}>
+          <b style={{ width: 40 }}>{DAYS[i]}</b>
+          <select value={sp[i].open} onChange={(e) => setDay(i, { ...sp[i], open: e.target.value })} aria-label={`${DAYS[i]} opens at`}>{HALF_HOURS.map((t) => <option key={t} value={t}>Opens {hhmm(t)}</option>)}</select>
+          <select value={sp[i].close} onChange={(e) => setDay(i, { ...sp[i], close: e.target.value })} aria-label={`${DAYS[i]} closes at`}>{HALF_HOURS.map((t) => <option key={t} value={t}>Closes {hhmm(t)}</option>)}</select>
+        </div>))}
+    </div>
+  );
+}
 
 export function AddShops({ toast }) {
   const [district, setDistrict] = useState("");
@@ -188,6 +208,7 @@ function ShopSheet({ shop, district, areas, toast, onClose, onDone, onDeleted })
         {hours && <><div className="muted small" style={{ marginBottom: 4 }}>Closed on (tap the days it's closed):</div>
           <div className="chips">{DAYS.map((d, i) => { const off = (hours.closed || []).includes(i); return <button key={d} type="button" className={"chip small " + (off ? "on" : "")} aria-pressed={off}
             onClick={() => setHours((h) => ({ ...h, closed: off ? h.closed.filter((x) => x !== i) : [...(h.closed || []), i].sort() }))}>{d}</button>; })}</div>
+          {!hours.allDay && <SpecialDays hours={hours} setHours={setHours} />}
           <span className="hint">{hoursText(hours)}</span></>}
       </div>
       {err && <div className="error" role="alert">{err}</div>}

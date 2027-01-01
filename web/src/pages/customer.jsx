@@ -15,6 +15,7 @@ import { saleTypeOf } from "../lib/offerlists.js";
 import { NoticeBell } from "./notices.jsx";
 import { DISTRICTS } from "../lib/districts.js";
 import { PostCard } from "./post.jsx";
+import { openText } from "../lib/hours.js";
 import { GREATER_HYD, HYD_AREAS } from "../lib/hydareas.js";
 
 // Offers load when the page opens, when the customer taps Refresh or pulls the page down, and when the app comes
@@ -497,21 +498,8 @@ function AllCategories({ value, onPick, onClose }) {
 // manual pincode: ask the user to turn location on.
 // The shop's working hours (31 Dec 2026), India time: "Open now · closes 10 PM", "Closed now · opens 9 AM", "Closed today"
 function OpenNow({ hours: h }) {
-  const t = new Date(Date.now() + 5.5 * 3600000);
-  const day = t.getUTCDay(), mins = t.getUTCHours() * 60 + t.getUTCMinutes();
-  const m = (x) => { const [a, b] = x.split(":").map(Number); return a * 60 + b; };
-  const lab = (x) => { const [a, b] = x.split(":").map(Number); return `${a % 12 || 12}${b ? ":" + String(b).padStart(2, "0") : ""} ${a < 12 ? "AM" : "PM"}`; };
-  const closedDay = (d) => (h.closed || []).includes(d);
-  let text, open;
-  if (h.allDay) { open = !closedDay(day); text = open ? "Open now · 24 hours" : "Closed today"; }
-  else {
-    const o = m(h.open), c = m(h.close), late = c <= o; // late: closes after midnight
-    const inToday = late ? mins >= o : mins >= o && mins < c;
-    const fromYesterday = late && mins < c && !closedDay((day + 6) % 7);
-    open = (inToday && !closedDay(day)) || fromYesterday;
-    text = open ? `Open now · closes ${lab(h.close)}` : closedDay(day) ? "Closed today" : mins < o ? `Closed now · opens ${lab(h.open)}` : "Closed now · opens tomorrow";
-  }
-  return <div className="small" style={{ marginTop: 4, fontWeight: 600, color: open ? "#137333" : "#B3261E" }}>🕘 {text}</div>;
+  const r = openText(h);
+  return r ? <div className="small" style={{ marginTop: 4, fontWeight: 600, color: r.open ? "#137333" : "#B3261E" }}>🕘 {r.text}</div> : null;
 }
 
 function LocationScreen({ status, onRetry }) {

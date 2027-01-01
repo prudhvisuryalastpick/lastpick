@@ -13,6 +13,16 @@ export function cleanHours(h) {
   const open = t(h.open), close = t(h.close);
   if (!open || !close) throw bad("Pick the opening and closing time");
   if (open === close) throw bad("The closing time must be different from the opening time");
-  return { open, close, closed };
+  // 1 Jan 2027: different hours on some days, e.g. { "0": { open: "10:00", close: "14:00" } } for Sunday
+  const special = {};
+  for (const [k, x] of Object.entries(h.special && typeof h.special === "object" ? h.special : {})) {
+    const d = Number(k);
+    if (!Number.isInteger(d) || d < 0 || d > 6 || closed.includes(d) || !x) continue;
+    const so = t(x.open), sc = t(x.close);
+    if (!so || !sc) throw bad("Pick the opening and closing time for each day with different hours");
+    if (so === sc) throw bad("The closing time must be different from the opening time");
+    if (so !== open || sc !== close) special[d] = { open: so, close: sc };
+  }
+  return Object.keys(special).length ? { open, close, closed, special } : { open, close, closed };
 }
 

@@ -24,19 +24,8 @@ export const Ico = ({ n, size = 18, className = "" }) => (
   <svg viewBox="0 0 24 24" width={size} height={size} className={"pic " + className} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{SVG[n]}</svg>
 );
 
-// The shop's working hours, India time: "Open now · closes 10 PM", "Closed now · opens 9 AM", "Closed today"
-export function openText(h) {
-  if (!h) return null;
-  const t = new Date(Date.now() + 5.5 * 3600000);
-  const day = t.getUTCDay(), mins = t.getUTCHours() * 60 + t.getUTCMinutes();
-  const m = (x) => { const [a, b] = x.split(":").map(Number); return a * 60 + b; };
-  const lab = (x) => { const [a, b] = x.split(":").map(Number); return `${a % 12 || 12}${b ? ":" + String(b).padStart(2, "0") : ""} ${a < 12 ? "AM" : "PM"}`; };
-  const closedDay = (d) => (h.closed || []).includes(d);
-  if (h.allDay) return closedDay(day) ? { open: false, text: "Closed today" } : { open: true, text: "Open now · 24 hours" };
-  const o = m(h.open), c = m(h.close), late = c <= o;
-  const isOpen = ((late ? mins >= o : mins >= o && mins < c) && !closedDay(day)) || (late && mins < c && !closedDay((day + 6) % 7));
-  return { open: isOpen, text: isOpen ? `Open now · closes ${lab(h.close)}` : closedDay(day) ? "Closed today" : mins < o ? `Closed now · opens ${lab(h.open)}` : "Closed now · opens tomorrow" };
-}
+export { openText } from "../lib/hours.js";
+import { openText } from "../lib/hours.js";
 
 const clock = (t) => {
   const s = new Date(t).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }).replace(":00", "");
@@ -92,7 +81,7 @@ async function share(offer, toast) {
   } catch { /* closed */ }
 }
 
-export function PostCard({ offer }) {
+export function PostCard({ offer, ownerActions }) {
   const { toast } = useApp();
   const slides = slidesOf(offer);
   const [i, setI] = useState(0);
@@ -113,11 +102,11 @@ export function PostCard({ offer }) {
         {slides.length > 1 && <span className="pcount">{i + 1}/{slides.length}</span>}
       </div>
       {slides.length > 1 && <div className="pdots">{slides.map((_, k) => <i key={k} className={k === i ? "on" : ""} />)}</div>}
-      <div className="pacts">
+      {ownerActions ? <div className="pacts">{ownerActions}</div> : <div className="pacts">
         <button type="button" className="call" disabled={calling} onClick={call}><Ico n="phone" />{calling ? "…" : "Call"}</button>
         {dir && <a className="dir" href={dir} target="_blank" rel="noreferrer"><Ico n="nav" />Directions</a>}
         <button type="button" onClick={() => share(offer, toast)}><Ico n="share" />Share</button>
-      </div>
+      </div>}
       <a className="pcap" href={"#/offer/" + offer.id}>
         <b>{b.name}</b> {offer.title}
         <span className="pwhen"><span className={offer.alwaysOn ? "every" : "timed"}>{offer.alwaysOn ? "Every day" : `Ends ${clock(offer.endsAt)}`}</span>
@@ -128,6 +117,38 @@ export function PostCard({ offer }) {
 }
 
 // A shop's page: details, Call · Directions · Instagram · YouTube, and a grid of its posts (tap one to open it)
+// 31 Dec 2026 → 1 Jan 2027: the partner's own shop, as customers see it: details, counts and a grid of live posts.
+// Tapping a post opens it with the partner's actions (passed in) instead of Call · Directions.
+export function OwnShopGrid({ business: s, posts, actionsFor }) {
+  const [open, setOpen] = useState(null);
+  const oh = openText(s.hours);
+  const photos = posts.reduce((n, o) => n + slidesOf(o).filter((x) => !x.priceCard && !x.vd).length, 0);
+  const videos = posts.reduce((n, o) => n + slidesOf(o).filter((x) => x.vd).length, 0);
+  const cur = open && posts.find((o) => o.id === open);
+  return (
+    <div className="shoppage own">
+      <div className="shoptop">
+        <span className="pav big" style={{ background: catStyle(s.category).ink }}>{(s.name || "?").slice(0, 1).toUpperCase()}</span>
+        <div className="sstats"><div><b>{posts.length}</b>posts</div><div><b>{photos}</b>photos</div><div><b>{videos}</b>videos</div></div>
+      </div>
+      <h2 className="sname">{s.name}</h2>
+      <div className="sline">{categoryOf(s.category)?.label}{[s.area, s.city].filter(Boolean).length ? " · " + [s.area, s.city].filter(Boolean).join(", ") : ""}</div>
+      {oh && <div className={"sline " + (oh.open ? "pok" : "pno")}><Ico n="clock" size={14} /> {oh.text}</div>}
+      <div className="sline muted">This is how customers see your shop. Tap a post to edit or end it.</div>
+      <div className="sgrid" style={{ marginTop: 10 }}>{posts.map((o) => { const sl = slidesOf(o); const c = sl[0]; return (
+        <button type="button" key={o.id} className="scell" onClick={() => setOpen(o.id)} aria-label={o.title}>
+          {c.priceCard ? <span className="scprice" style={{ background: catStyle(o.category).tint, color: catStyle(o.category).ink }}><Icon d={catStyle(o.category).icon} size={26} /></span> : <img src={c.thumb || c.img} alt="" loading="lazy" />}
+          {sl.length > 1 ? <span className="smark"><Ico n="multi" size={15} /></span> : c.vd ? <span className="smark"><Ico n="play" size={15} /></span> : null}
+          <span className="sviews">👀 {o.views || 0}</span>
+        </button>); })}</div>
+      {cur && <div className="postsheet" role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) setOpen(null); }}>
+        <div className="postsheet-in"><button type="button" className="psclose" aria-label="Close" onClick={() => setOpen(null)}>✕</button>
+          <PostCard offer={{ ...cur, businessId: s.id, business: { ...s, ...(cur.business || {}) } }} ownerActions={actionsFor(cur, () => setOpen(null))} /></div>
+      </div>}
+    </div>
+  );
+}
+
 export function ShopPage({ id }) {
   const [data, setData] = useState(undefined);
   const [open, setOpen] = useState(null);
